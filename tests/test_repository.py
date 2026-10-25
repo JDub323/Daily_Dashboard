@@ -939,3 +939,28 @@ def test_the_drink_window_is_clipped_to_the_browsers_today(repo):
         repo.add_drink(TODAY - dt.timedelta(days=offset), 9, [], 1.0)
     got = repo.drink_history(28, before=TODAY)
     assert [entry.date for entry in got] == [TODAY - dt.timedelta(days=3), TODAY]
+
+
+def test_a_retired_threads_connection_is_closed(tmp_path):
+    """The threadpool retires idle workers and starts new ones all day. Each
+    used to leave its connection open for good: 248 handles after ten days,
+    then "unable to open database file" on every request."""
+    import threading
+
+    db = Database(tmp_path / "threads.db")
+    seen: list[sqlite3.Connection] = []
+
+    def request() -> None:
+        seen.append(db.conn)
+        db.conn.execute("SELECT 1")
+
+    for _ in range(50):
+        worker = threading.Thread(target=request)
+        worker.start()
+        worker.join()
+
+    assert db.open_connections <= 2  # this thread's, and the last worker's
+    with pytest.raises(sqlite3.ProgrammingError):
+        seen[0].execute("SELECT 1")  # closed once its thread was gone
+    db.conn.execute("SELECT 1")  # this thread's own is untouched
+    db.close()

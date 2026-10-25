@@ -2601,11 +2601,18 @@ def port_is_free(host: str, port: int) -> bool:
     failure needs to be a sentence about the port -- not a stack trace buried
     under whatever else is on the console.
 
-    Deliberately no SO_REUSEADDR: the question being asked is "is someone
-    already listening here", and SO_REUSEADDR would let the bind succeed
-    against a socket in TIME_WAIT and answer the wrong question.
+    The question is "is someone already listening here", and on Linux and
+    macOS that needs SO_REUSEADDR. Without it the bind also fails for about a
+    minute after any shutdown, on the closed connections still in TIME_WAIT,
+    so a restart was refused as "already in use" with nothing listening. With
+    it, a live listener still refuses the bind (EADDRINUSE), which is the
+    answer wanted; uvicorn binds the same way. Not on Windows, where
+    SO_REUSEADDR lets a second socket take a port that is in use, and where
+    TIME_WAIT never blocked a bind to begin with.
     """
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if os.name != "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind((host, port))
         except OSError:

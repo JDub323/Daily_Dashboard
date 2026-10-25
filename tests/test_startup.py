@@ -57,6 +57,22 @@ def test_the_probe_does_not_leave_the_port_bound():
         real.bind(("127.0.0.1", port))  # would raise if the probe held it
 
 
+def test_a_port_left_in_time_wait_is_free_again():
+    """A restart right after a shutdown: the old server's closed connections
+    linger in TIME_WAIT for a minute, but nothing is listening, so the new
+    server can bind (uvicorn uses SO_REUSEADDR) and the probe has to agree."""
+    with socket.socket() as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        accepted, _ = listener.accept()
+        accepted.close()  # the server side closes first, so it holds TIME_WAIT
+        client.close()
+    assert server.port_is_free("127.0.0.1", port)
+
+
 def test_main_refuses_to_start_on_an_occupied_port(settings, monkeypatch, caplog):
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))

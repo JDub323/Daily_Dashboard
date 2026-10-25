@@ -70,12 +70,20 @@ class Database:
     connections plus WAL turn that back into the intended `busy_timeout` wait.
 
     Migrations run once, on the connection opened here at startup.
+
+    A connection is closed once its thread is gone. The threadpool retires a
+    worker after a few idle seconds and starts a fresh one for the next burst,
+    so threads come and go all day; keeping every connection ever opened leaked
+    one file handle per retired thread. After ten days of uptime there were
+    248 handles open on dashboard.db, and from there every request failed with
+    "unable to open database file" until a restart. Now the count tracks the
+    live threads: each new connection first closes those whose thread exited.
     """
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
         self._local = threading.local()
-        self._all: list[sqlite3.Connection] = []
+        self._all: list[tuple[threading.Thread, sqlite3.Connection]] = []
         self._lock = threading.Lock()
         # Migrate up front so a schema failure is a startup failure, not a
         # surprise on whichever request happens to open the second connection.
@@ -84,8 +92,20 @@ class Database:
     def _adopt(self, conn: sqlite3.Connection) -> sqlite3.Connection:
         self._local.conn = conn
         with self._lock:
-            self._all.append(conn)
+            # A dead thread can't be using its connection, so closing it here
+            # (from another thread; check_same_thread is off) is safe.
+            orphans = [c for t, c in self._all if not t.is_alive()]
+            self._all = [(t, c) for t, c in self._all if t.is_alive()]
+            self._all.append((threading.current_thread(), conn))
+        for orphan in orphans:
+            with suppress(sqlite3.Error):
+                orphan.close()
         return conn
+
+    @property
+    def open_connections(self) -> int:
+        with self._lock:
+            return len(self._all)
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -96,7 +116,7 @@ class Database:
 
     def close(self) -> None:
         with self._lock:
-            connections, self._all = self._all, []
+            connections, self._all = [c for _, c in self._all], []
         for conn in connections:
             with suppress(sqlite3.Error):
                 conn.close()
