@@ -9,10 +9,11 @@
 # [library] is the dictionary: what a token means, what it is called on screen,
 # and which SessionKind a log of it lands in. Hand-owned.
 #
-# [[block]] is the schedule, and it is a TRANSCRIPTION of
-# "8_10_26-12_31_26 TOURNAMENT PREP.xlsx", which stays the source of truth.
-# Re-translating that sheet overwrites every [[block]] below. If you hand-edit
-# a block and then ask for a re-translation, say what you changed or it is gone.
+# [[block]] is the schedule, and it is a TRANSCRIPTION of two sources. Weeks 3-7
+# come from "8_10_26-12_31_26 TOURNAMENT PREP.xlsx"; weeks 10-13 come from
+# "Boxing_Athleticism_Block_1.pdf" (its weeks 1-4). Re-translating either
+# overwrites the blocks it owns. If you hand-edit a block and then ask for a
+# re-translation, say what you changed or it is gone.
 #
 # --- the notation ----------------------------------------------------------
 #
@@ -43,7 +44,7 @@ name = "tournament prep"
 
 # What the current blocks are chasing. Printed in the header beside the maths
 # topic; edit it when the emphasis of the camp changes.
-phase = "Explosiveness"
+phase = "Athleticism"
 
 # Week 0. A Sunday, and checked at startup that it is one -- the sheet's grid
 # runs Sunday to Saturday and an off-by-one here would silently shift the whole
@@ -157,6 +158,106 @@ kind = "strength"
 focus = "strength.general.1x20"
 detail = "Sets of 20 on every basic movement of the body. Low volume, joint support, a deload rather than a session."
 
+# --- Boxing Athleticism, Block 1 ---
+#
+# Session names only, at John's choice: the week-by-week loads stay in the PDF
+# and nothing here varies by week. The hamstring work is `other.rehab` rather
+# than `strength` for the reason neck and core are `other` -- half an hour of
+# bridges and slider curls folded into lifting would inflate strength volume.
+
+[library.POW]
+name = "power"
+label = "power lift"
+kind = "strength"
+focus = "strength.general.full"
+detail = "Block 1 Monday, pre-practice, 60 min. CNS warm-up, hang clean, push press, squat (contrast from week 2), bench contrast."
+
+[library.ATH]
+name = "athletic"
+label = "athletic work"
+kind = "strength"
+focus = "strength.general.full"
+detail = "Block 1 Tuesday, pre-practice, ~40 min. Med ball, hamstring speed progression, calisthenics skills, shadowboxing."
+
+[library.STR]
+name = "strength"
+label = "strength lift"
+kind = "strength"
+focus = "strength.general.full"
+detail = "Block 1 Thursday, pre-practice, 60 min. Squat, bench, deadlift slot, overhead press, weighted pull-up, Nordics."
+
+[library.HAM]
+name = "hamstring session"
+label = "hamstring rehab"
+kind = "other"
+focus = "other.rehab"
+detail = "Block 1 Sunday, after the run, ~30 min. Hinges, bridges, slider curls, Nordics, by the stage the checks put you in."
+
+[library.HCK]
+name = "hamstring checks"
+label = "hamstring checks"
+kind = "other"
+focus = "other.rehab"
+detail = "Every row is a check (Hamstring page of the PDF). Pass to move on a stage."
+
+[library.IB]
+name = "bike intervals"
+label = "intervals"
+kind = "conditioning"
+focus = "cardio.hiit.interval_bike"
+detail = "Block 1 Tuesday and Thursday AM, on the bike until the hamstring is 100%."
+
+# Steady cardio is one token per machine, so a jog-then-bike morning is two
+# logs rather than one log whose leaf would have to pick a side.
+[library.JOG]
+name = "easy run"
+label = "easy run"
+kind = "roadwork"
+focus = "cardio.steady.run"
+detail = "Zone 2, conversational."
+
+[library.BIKE]
+name = "easy bike"
+label = "easy bike"
+kind = "roadwork"
+focus = "cardio.steady.bike"
+detail = "Zone 2."
+
+[library.STM]
+name = "stairmaster"
+label = "stairmaster"
+kind = "roadwork"
+focus = "cardio.steady.stairmaster"
+detail = "Zone 2."
+
+[library.MIT]
+name = "mitts"
+label = "mitts"
+kind = "boxing"
+focus = "boxing.mitts"
+detail = "After practice, Tuesday and Thursday."
+
+[library.RTS]
+name = "return to sport"
+label = "return to sport"
+kind = "conditioning"
+focus = "cardio.hiit.lower"
+detail = "Strides to 95%, full-speed cuts, shuttles. Only if Wednesday's Block C checks passed."
+
+[library.REC]
+name = "athletic recovery"
+label = "recovery"
+kind = "other"
+focus = "other.mobility"
+detail = "Saturday, optional: easy movement and stretching, or the day off."
+
+[library.RUN]
+name = "fun run"
+label = "fun run"
+kind = "roadwork"
+focus = "cardio.steady.run"
+detail = "Friday's club practice."
+
 # --- the parts of a club practice ---
 #
 # Logged separately rather than as one session, which is not how session-RPE is
@@ -223,11 +324,55 @@ points = 3
 # 2026-10-03, so the two barely overlap.
 starts = 2026-10-01
 
+# Closed rather than edited, so the Fridays already lived keep the practice
+# they were asked for. From 2026-10-25 Friday is a fun run, below.
+ends = 2026-10-24
+
 # Offered on the card as toggles, never prescribed: the plan cannot know in
 # advance which practices contained them. An extra that today's blocks already
 # prescribe is ticked off rather than logged again -- which is what stops a neck
 # workout done at practice from being entered twice.
 extras = ["SPAR", "N"]
+
+# Monday to Thursday from 2026-10-25, split in two around Thanksgiving: no
+# practice Thursday 26 or Friday 27 November. A gap between two rows is the
+# only way to skip a date -- `[[recurring]]` has no exceptions list, and a
+# second row of the same name is one card on any day, since the two never
+# both run.
+[[recurring]]
+name = "practice"
+do = "HIIT+TECH"
+days = ["mon", "tue", "wed", "thu"]
+optional_days = ["sat"]
+points = 3
+starts = 2026-10-25
+ends = 2026-11-25
+extras = ["SPAR", "N"]
+
+[[recurring]]
+name = "practice"
+do = "HIIT+TECH"
+days = ["mon", "tue", "wed", "thu"]
+optional_days = ["sat"]
+points = 3
+starts = 2026-11-28
+extras = ["SPAR", "N"]
+
+# Friday's practice is a run. Priced like the rest of practice.
+[[recurring]]
+name = "fun run"
+do = "RUN"
+days = ["fri"]
+points = 3
+starts = 2026-10-25
+ends = 2026-11-25
+
+[[recurring]]
+name = "fun run"
+do = "RUN"
+days = ["fri"]
+points = 3
+starts = 2026-11-28
 
 
 # --- the schedule ----------------------------------------------------------
@@ -289,3 +434,59 @@ tue = "UFC+C2"
 wed = "VO2 * A3+N"
 thu = "LC"
 fri = "UC+C2 * A3+N"
+
+# --- Boxing Athleticism, Block 1 -------------------------------------------
+#
+# The PDF's weeks 1-4, Oct 25 - Nov 21. Camp weeks 10-13 rather than 11-14
+# because the September illness (camp_break 1) shifted every later week by one.
+#
+# The slots follow the PDF's rows: AM cardio, then pre-practice, then after
+# practice. Practice itself is the [[recurring]] layer. Only the main path is
+# written: the PDF's "If behind" fallbacks log as whatever was actually done.
+
+[[block]]
+weeks = "10"
+source = "Athleticism B1 wk 1"
+sun = "JOG+HAM"
+mon = "POW * N"
+tue = "IB * ATH * MIT"
+wed = "JOG+BIKE+N"
+thu = "IB * STR * MIT"
+fri = "JOG+STM+N"
+sat = "REC'"
+
+# Sunday is the Block B test day: the jog is one of the checks.
+[[block]]
+weeks = "11"
+source = "Athleticism B1 wk 2"
+sun = "JOG+HCK"
+mon = "POW * N"
+tue = "IB * ATH * MIT"
+wed = "JOG+N"
+thu = "IB * STR * MIT"
+fri = "STM+N"
+sat = "REC'"
+
+[[block]]
+weeks = "12"
+source = "Athleticism B1 wk 3"
+sun = "JOG+HAM"
+mon = "POW * N"
+tue = "IB * ATH * MIT"
+wed = "JOG+N"
+thu = "IB * STR * MIT"
+fri = "STM+N"
+sat = "REC'"
+
+# Wednesday's run is the Block C checks. Saturday's return-to-sport session is
+# optional because it only happens if those checks passed.
+[[block]]
+weeks = "13"
+source = "Athleticism B1 wk 4"
+sun = "JOG+HAM"
+mon = "POW * N"
+tue = "IB * ATH * MIT"
+wed = "HCK+N"
+thu = "IB * STR * MIT"
+fri = "STM+N"
+sat = "RTS'"

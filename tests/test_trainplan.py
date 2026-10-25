@@ -497,13 +497,17 @@ def test_the_fight_is_the_wednesday_of_the_last_week_of_the_program() -> None:
     assert trainplan.camp_week(plan, plan.fight) == plan.weeks - 1
 
 
-def test_the_vjp_block_is_five_weeks_and_stops(tmp_path: Path) -> None:
-    """Weeks 8-18 are blank on purpose: VJP is five weeks long and what comes
-    after is not decided. A plan that invented something for them would be
-    worse than one that says nothing."""
+def test_the_unwritten_weeks_stay_unwritten(tmp_path: Path) -> None:
+    """Weeks 8-9 are blank on purpose: VJP is five weeks long, and Block 1 was
+    written into weeks 10-13 only, four weeks of an eight-week block. A plan
+    that invented something for the gaps would be worse than one that says
+    nothing. Dates here assume no break; the real September one moves Block 1
+    a week later."""
     plan = real()
-    assert trainplan.plan_ends(plan) == dt.date(2026, 10, 3)
+    assert trainplan.plan_ends(plan) == dt.date(2026, 11, 14)
     assert trainplan.week_planned(plan, dt.date(2026, 10, 5)) is False
+    assert trainplan.week_planned(plan, dt.date(2026, 10, 18)) is True
+    assert trainplan.week_planned(plan, dt.date(2026, 11, 15)) is False
 
 
 def test_the_neck_ab_test_is_preserved_across_weeks_three_and_four() -> None:
@@ -541,7 +545,7 @@ def test_the_plan_reaches_the_browser_on_the_health_panel(client) -> None:
     assert plan["week"] == 3
     assert plan["weeks"] == 28
     assert plan["week_planned"] is True
-    assert plan["ends"] == "2026-10-03"
+    assert plan["ends"] == "2026-11-14"
 
     assert [b["token"] for b in plan["today"]] == ["LFC", "N", "A3"]
     assert [b["label"] for b in plan["today"]] == ["strength training", "neck", "cardio"]
@@ -919,7 +923,7 @@ def test_the_week_that_was_interrupted_runs_again_in_full(client) -> None:
     assert plan["week"] == 4
     assert [b["token"] for b in plan["today"]] == ["UFC", "C1"]
     assert [b["key"] for b in plan["today"]] == ["2026-09-22:UFC", "2026-09-22:C1"]
-    assert plan["ends"] == "2026-10-17"
+    assert plan["ends"] == "2026-11-28"
 
 
 def test_the_camp_cannot_be_paused_twice_over(client) -> None:

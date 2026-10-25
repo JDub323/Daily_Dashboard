@@ -784,6 +784,7 @@ export const SESSION_TREE = [
           { value: "upper", label: "upper" },
           { value: "full", label: "full" },
           { value: "interval_run", label: "interval run" },
+          { value: "interval_bike", label: "interval bike" },
         ],
       },
       {
@@ -795,6 +796,7 @@ export const SESSION_TREE = [
           { value: "run", label: "run" },
           { value: "stairmaster", label: "stairmaster" },
           { value: "elliptical", label: "elliptical" },
+          { value: "bike", label: "bike" },
         ],
       },
     ],

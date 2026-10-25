@@ -462,10 +462,12 @@ SESSION_FOCUS: Mapping[str, SessionKind] = MappingProxyType(
         "cardio.hiit.upper": SessionKind.conditioning,
         "cardio.hiit.full": SessionKind.conditioning,
         "cardio.hiit.interval_run": SessionKind.conditioning,
+        "cardio.hiit.interval_bike": SessionKind.conditioning,
         "cardio.steady.incline": SessionKind.roadwork,
         "cardio.steady.run": SessionKind.roadwork,
         "cardio.steady.stairmaster": SessionKind.roadwork,
         "cardio.steady.elliptical": SessionKind.roadwork,
+        "cardio.steady.bike": SessionKind.roadwork,
         # --- strength ---
         "strength.vjp.lower_french_contrast": SessionKind.strength,
         "strength.vjp.upper_french_contrast": SessionKind.strength,
