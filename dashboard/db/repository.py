@@ -2333,10 +2333,14 @@ class Repository:
         focus: str | None = None,
         quality: int | None = None,
         started: str | None = None,
+        lifts: Sequence[tuple[str, int, int | None, int | None, float | None]] = (),
     ) -> d.TrainingSession:
         """Append a session. Never an upsert -- two-a-days are the normal case,
         and a second session today is a second row, not a correction of the
         first.
+
+        `lifts` is `(lift, sets, reps, seconds, weight)` per row of the table,
+        written in the same transaction as the session they belong to.
 
         `focus` is trusted here. Whether it agrees with `kind` is settled at the
         request boundary, where the tree lives -- see
@@ -2370,6 +2374,11 @@ class Repository:
             if plan_key and "plan_key" in str(error):
                 raise ValueError(f"{plan_key} is already logged") from None
             raise
+        self.conn.executemany(
+            "INSERT INTO lift_log (session_id, lift, sets, reps, seconds, weight) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [(row["id"], *entry) for entry in lifts],
+        )
         return d.TrainingSession(**dict(row))
 
     def add_sessions(
@@ -2398,6 +2407,34 @@ class Repository:
             "SELECT * FROM training_session WHERE date = ? ORDER BY id", (_iso(date),)
         ).fetchall()
         return [d.TrainingSession(**dict(r)) for r in rows]
+
+    def last_lifts(self, lifts: Sequence[str], before: dt.date) -> dict[str, d.LiftLog]:
+        """The most recent row of each of `lifts` logged on a day before
+        `before`. Strictly before: "last time" beside today's target means the
+        last session, not the set you typed a minute ago."""
+        if not lifts:
+            return {}
+        marks = ", ".join("?" for _ in lifts)
+        rows = self.conn.execute(
+            "SELECT l.*, s.date FROM lift_log l "
+            "JOIN training_session s ON s.id = l.session_id "
+            f"WHERE l.lift IN ({marks}) AND s.date < ? "
+            "ORDER BY s.date DESC, l.id DESC",
+            (*lifts, _iso(before)),
+        ).fetchall()
+        out: dict[str, d.LiftLog] = {}
+        for row in rows:
+            out.setdefault(row["lift"], d.LiftLog(**dict(row)))
+        return out
+
+    def lifts_of(self, session_id: int) -> list[d.LiftLog]:
+        rows = self.conn.execute(
+            "SELECT l.*, s.date FROM lift_log l "
+            "JOIN training_session s ON s.id = l.session_id "
+            "WHERE l.session_id = ? ORDER BY l.id",
+            (session_id,),
+        ).fetchall()
+        return [d.LiftLog(**dict(r)) for r in rows]
 
     def sessions(self) -> list[d.TrainingSession]:
         """Every session ever logged, oldest first.

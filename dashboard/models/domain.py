@@ -8,6 +8,7 @@ aggregated; JSON for validated leaf blobs that are only ever rendered whole
 from __future__ import annotations
 
 import datetime as dt
+from typing import Literal
 
 from pydantic import Field, computed_field
 
@@ -1083,6 +1084,78 @@ class PlanGroup(Base):
     earned; leaving it out entirely would mean a Saturday you did go was worth
     nothing. So it joins the total only on a day it is actually logged.
     """
+
+
+LiftMeasure = Literal["load", "hold", "reps"]
+"""What a logged row asks for: lb x sets x reps, seconds x sets, or sets x reps
+at bodyweight. A Nordic has no weight and a front lever has no reps, and a box
+asking for either would be a box you learn to leave blank."""
+
+
+class LiftTarget(Base):
+    """The exact numbers in a row's target -- what "as written" fills in.
+
+    Only the parts that are exact. "8-10 s" and "RPE 7" are targets a person
+    reads, and turning either into a number here would be the plan deciding
+    what you did."""
+
+    sets: int | None = None
+    reps: int | None = None
+    seconds: int | None = None
+    weight: float | None = None
+
+
+class WorkoutRow(Base):
+    """One line of a day's table, compiled for one week -- see `workouts.toml`."""
+
+    tag: str | None = None
+    name: str
+    sets: int | None = None
+    reps: str | None = None
+    effort: str | None = None
+    load: str | None = None
+    """This week's target, as the PDF writes it."""
+
+    between: bool = False
+    """The mobility drill done in the rest of the lift above it."""
+
+    how: str | None = None
+    """The exercise note itself, resolved out of `[howto]`."""
+
+    lift: str | None = None
+    """Set on the rows that get a box: the id "last time" is looked up by."""
+
+    measure: LiftMeasure | None = None
+    target: LiftTarget | None = None
+
+
+class Workout(Base):
+    """What a prescribed block consists of, for one day.
+
+    Beside the block rather than on it: `PrescribedBlock` is compiled for the
+    last seven days on every health read, and a table of twenty rows riding on
+    each of those would be weight nobody reads. This is only ever built for
+    today."""
+
+    title: str | None = None
+    summary: str | None = None
+    note: str | None = None
+    rest: str | None = None
+    rows: list[WorkoutRow] = Field(default_factory=list)
+
+
+class LiftLog(Base):
+    """One row of what you actually lifted -- a child of the session it was
+    logged with, so deleting the session takes it along."""
+
+    id: int
+    session_id: int
+    date: dt.date
+    lift: str
+    sets: int
+    reps: int | None = None
+    seconds: int | None = None
+    weight: float | None = None
 
 
 class CampBreak(Base):

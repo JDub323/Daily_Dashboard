@@ -1,0 +1,503 @@
+# The workouts: what a prescribed block actually consists of, row by row.
+#
+# training.toml says *which* sessions a day asks for (`POW * N`); this file says
+# what is in them -- the PDF's day tables, transcribed. Read by the server and
+# never written to, like training.toml. What you actually lifted is
+# `lift_log`, a table, and never this file.
+#
+# Source: "Boxing_Athleticism_Block_1.pdf", weeks 1-4 only (camp weeks 10-13 --
+# the September break shifted every later week by one, see training.toml).
+# Weeks 5-8 are still to be added on request.
+#
+# --- the shape -------------------------------------------------------------
+#
+# A [[workout]] is one (weeks, day, token): the block `POW` asks for on a
+# Monday of camp week 10. `day` is part of the key because one token means
+# different work on different days -- `IB` on a Tuesday is not `IB` on a
+# Thursday.
+#
+# Either `summary` (one line, for cardio) or `rows` (a table, for the lifts),
+# or both.
+#
+# A row is one line of the PDF's table:
+#
+#   tag      the PDF's left column: WU, CNS, 1, 3A, B, +, Rec ...
+#   name     what it is
+#   sets     how many
+#   reps     as the PDF writes it -- "3", "3/side", "20 s", "~7 min"
+#   effort   the tempo / effort column
+#   load     this week's target, as the PDF writes it -- "145 (70%)"
+#   between  true for the mobility drill done in the rest of the lift above
+#   how      a key into [howto], for the exercise notes
+#   lift     an id, and the row gets a box to log what you did. The id is what
+#            "last time" is looked up by, so the same lift keeps the same id
+#            across weeks and days (squat on Monday and Thursday is one lift).
+#   measure  what the box asks for: "load" (lb x sets x reps, the default),
+#            "hold" (seconds x sets) or "reps" (sets x reps, bodyweight)
+#   only     the weeks the row appears in, when a workout covers several and
+#            the row drops out of one
+#
+# Any of tag, name, sets, reps, effort, load, title, note and summary can vary
+# by week: `load = { 12 = "205 (75%)", 13 = "220 (80%)" }`. That is the whole
+# reason a workout can cover several weeks -- the PDF's weeks 3 and 4 are the
+# same sessions about 5% heavier, and writing them out twice would hide the
+# difference between them. A week left out of the table has no value that week.
+#
+# The "as written" button on the phone fills in whatever of the target is an
+# exact number: sets, a whole-number `reps`, a whole-number of seconds, and a
+# weight read off the front of `load`. A range ("8-10 s") or "RPE 7" fills
+# nothing for that field.
+
+rest = "Rest: CNS 45–60 s · lifts 2–3 min, the ↔ drill in the rest · contrast 20–30 s between A–D, 3 min between rounds · athletic drills: full recovery."
+
+[howto]
+med_ball = "Side-on to a wall. Scoop: load the back hip and throw across the body at hip height. Slam: rotate and slam beside the front foot. Pass: chest height, quick hands."
+iso_bench = "Pins ~2 in. above your chest; press a light bar into them as hard as you can for 5 s."
+iso_split = "Split stance at the bottom position, bar against the pins on your back; drive up into the pins for 5 s per side."
+iso_calf = "Heels hanging off a plate in a deep stretch, bar pinned above; push up into it for 5 s per side."
+scap_primer = "Quadruped wrist rolls · dip scap retraction (on dip bars, shoulders down and up, arms straight) · pull-up scap retraction (hang, pull shoulder blades down) · push-up scap (plank, pinch and spread) · row scap (inverted row position, squeeze only) · tuck front lever hold."
+box_jump = "Jump onto a secure stack of bumper plates or a stable bench, land soft, step down."
+db_squat_jump = "Light DBs at your sides, quarter-squat dip, jump as high as possible, land soft and reset."
+plyo_pushup = "Push hard enough for the hands to leave the floor; land soft and go straight into the next rep."
+shot_put = "Med ball at the shoulder in your stance; drive off the back foot and 'punch' it into the wall. The closest throw to a rear straight."
+hang_clean = "Start from mid-thigh (weeks 1–2), then just above the knee. Hinge only to the start position: snappy hips, fast elbows."
+skater = "Skater: jump sideways off one leg, stick the landing on the other for 1 s. Line hops: quick two-foot hops side to side over a line."
+skips_bounds = "Power skips: exaggerated skips for distance. Bounds: exaggerated running strides with long air time. Bounds load the hamstring most, so they come last."
+slip_roll = "Rope at chin height between two racks. Move along it in your stance, slipping and rolling under; add a counter after each roll later."
+levers = "Front lever: hang, shoulders depressed, arms straight, body horizontal (tuck → advanced tuck with back flat → one leg out). Planche lean: push-up position, lean forward with locked elbows. L-sit: tuck → one leg out → full."
+ankle_rocks = "Foot a few inches from the wall; drive the knee over the toes to the wall, heel down."
+ext_rotation = "Elbow at shoulder height and bent 90°; rotate the hand up against a light band. Rotator cuff health for punching."
+hip_flexor = "Kneel, tuck the pelvis under, squeeze the back glute, shift forward slightly. Opens the hips between deadlift sets without loading the hamstring."
+open_books = "Lie on your side with knees bent; rotate the top arm open and follow it with your eyes."
+copenhagen = "Side plank with the top leg on a bench: knee on the bench = short lever, ankle on the bench = long lever. Groin and adductors."
+rehab = "Bridges, slider curls, RDLs, Nordics, active knee extension: see the appendix in the Hamstring Recovery Program."
+pullup = "By RPE: log the weight you added, 0 for bodyweight."
+
+
+# === week 1 (camp week 10) · Oct 25-31 · ramp-up 1 ========================
+
+[[workout]]
+weeks = "10"
+day = "sun"
+token = "JOG"
+summary = "Easy jog 10–12 min."
+
+[[workout]]
+weeks = "10"
+day = "sun"
+token = "HAM"
+title = "Hamstring · Block B · after the jog · ~30 min"
+note = "Your first Nordic session: 2–3 days of muscle soreness is normal."
+rows = [
+  { tag = "H1", name = "Marching + A-skips", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "+", name = "Single-leg bridge, heel on bench, knee ~30°", sets = 3, reps = "10–12/side", effort = "Normal", how = "rehab" },
+  { tag = "+", name = "Slider leg curl", sets = 3, reps = "8", effort = "3 s lower", how = "rehab" },
+  { tag = "H2", name = "DB or backpack RDL", sets = 3, reps = "8", effort = "Normal", load = "RPE 6–7", lift = "db_rdl", how = "rehab" },
+  { tag = "+", name = "Single-leg RDL (hold the rack)", sets = 2, reps = "8/side", effort = "Normal", load = "BW → light", lift = "sl_rdl" },
+  { tag = "H3", name = "Nordic curl, partial range, ankles under a loaded bar [B]", sets = 2, reps = "3", effort = "Slow lower", load = "As deep as you control", lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "Rec", name = "Belly breathing 3 min · supine figure-4 stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "10"
+day = "mon"
+token = "POW"
+title = "Power · pre-practice · 60 min"
+note = "50–70%: every rep fast, 4+ reps left in the tank. Very sore from Sunday's Nordics? Swap hang cleans for light hang high pulls."
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball rotation scoop toss", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation slam", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Isometric bench pin press", sets = 1, reps = "5 s", effort = "Max effort", how = "iso_bench" },
+  { tag = "+", name = "Low pogo hops [B]", sets = 2, reps = "20", effort = "Explosive" },
+  { tag = "1", name = "Hang clean, high hang (mid-thigh) [B]", sets = 4, reps = "3", effort = "Explosive", load = "90 (50%)", lift = "hang_clean", how = "hang_clean" },
+  { name = "Deep squat hold with overhead reach", sets = 4, reps = "20 s", between = true },
+  { tag = "2", name = "Push press", sets = 3, reps = "3", effort = "Explosive", load = "100 (60%)", lift = "push_press" },
+  { name = "Band pull-aparts", sets = 3, reps = "15", between = true },
+  { tag = "3", name = "Back squat, speed (contrast starts week 2)", sets = 3, reps = "3", effort = "Fast up / 2 s down", load = "165 (60%)", lift = "back_squat" },
+  { name = "Ankle knee-to-wall rocks", sets = 3, reps = "10/side", between = true, how = "ankle_rocks" },
+  { tag = "4A", name = "Bench press", sets = 1, reps = "3", effort = "Normal", load = "145 (70%)", lift = "bench_press" },
+  { tag = "B", name = "Plyo push-up (hands leave the floor)", sets = 1, reps = "4", effort = "Explosive", how = "plyo_pushup" },
+  { tag = "C", name = "Med ball chest pass to wall (8–12 lb)", sets = 1, reps = "4", effort = "Explosive" },
+  { tag = "D", name = "Light med ball shot-put punch throw (4–6 lb)", sets = 1, reps = "3/side", effort = "Fast", how = "shot_put" },
+  { tag = "Rec", name = "Belly breathing 3 min · couch stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "10"
+day = "tue"
+token = "IB"
+summary = "Bike 6 × (1:00 hard / 1:00 easy)."
+
+[[workout]]
+weeks = "10"
+day = "tue"
+token = "ATH"
+title = "Athletic · pre-practice · ~40 min"
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball slam", sets = 2, reps = "5", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation pass", sets = 2, reps = "5/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Handstand, chest-to-wall hold", sets = 2, reps = "20–30 s", effort = "Controlled", lift = "handstand", measure = "hold" },
+  { tag = "1", name = "Marching + A-skips [B]", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "+", name = "Low pogo hops [B]", sets = 2, reps = "20", effort = "Explosive" },
+  { tag = "+", name = "Single-leg bridge, heel on bench, knee ~30°", sets = 3, reps = "10–12/side", effort = "Normal", how = "rehab" },
+  { tag = "+", name = "Slider leg curl", sets = 3, reps = "8", effort = "3 s lower", how = "rehab" },
+  { tag = "MB", name = "Med ball rotational scoop toss", sets = 2, reps = "4/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball shot-put punch throw (rear hand)", sets = 2, reps = "4/side", effort = "Explosive", how = "shot_put" },
+  { tag = "SK", name = "Tuck front lever hold (log your best)", sets = 4, reps = "8–10 s", effort = "Hold", lift = "front_lever", measure = "hold", how = "levers" },
+  { tag = "+", name = "Planche lean", sets = 4, reps = "10–15 s", effort = "Hold", lift = "planche_lean", measure = "hold", how = "levers" },
+  { tag = "+", name = "Tuck L-sit", sets = 3, reps = "10 s", effort = "Hold", lift = "l_sit", measure = "hold", how = "levers" },
+  { tag = "BX", name = "Shadowboxing", sets = 3, reps = "2 min", effort = "~70% footwork" },
+  { tag = "+", name = "Slip & roll under a rope", sets = 3, reps = "1:30", effort = "Rhythmic", how = "slip_roll" },
+  { tag = "Rec", name = "Static stretch-out: couch 60 s/side · doorway pec 45 s/side · child's pose 60 s · belly breathing 2 min" },
+]
+
+[[workout]]
+weeks = "10"
+day = "wed"
+token = "JOG"
+summary = "Jog 15 min, then the bike."
+
+[[workout]]
+weeks = "10"
+day = "wed"
+token = "BIKE"
+summary = "Bike zone 2, 20 min."
+
+[[workout]]
+weeks = "10"
+day = "thu"
+token = "IB"
+summary = "Bike 3 × (3 × 1:15 hard / 1:00 easy), 4 min between."
+
+[[workout]]
+weeks = "10"
+day = "thu"
+token = "STR"
+title = "Strength · pre-practice · 60 min"
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Scap & wrist primer: wrist rolls 10 · dip scap 8 · pull-up scap 8 · push-up scap 10 · row scap 10 · tuck front lever 10 s", sets = 1, reps = "1 round", effort = "Controlled", how = "scap_primer" },
+  { tag = "+", name = "Isometric split squat pin pull at bottom", sets = 2, reps = "5 s/side", effort = "~50% effort [B]", how = "iso_split" },
+  { tag = "+", name = "Isometric calf raise at bottom", sets = 2, reps = "5 s/side", effort = "Max effort", how = "iso_calf" },
+  { tag = "1", name = "Back squat", sets = 3, reps = "5", effort = "Normal", load = "180 (65%)", lift = "back_squat" },
+  { name = "Ankle knee-to-wall rocks", sets = 3, reps = "10/side", between = true, how = "ankle_rocks" },
+  { tag = "2", name = "Bench press", sets = 2, reps = "5", effort = "Normal", load = "145 (70%)", lift = "bench_press" },
+  { name = "Band external rotation at 90/90", sets = 2, reps = "12/side", between = true, how = "ext_rotation" },
+  { tag = "3", name = "DB RDL, deadlift slot [B] (straight sets, 2 min rest)", sets = 3, reps = "8", effort = "Normal", load = "RPE 6–7", lift = "db_rdl", how = "rehab" },
+  { name = "Half-kneeling hip flexor stretch", sets = 3, reps = "30 s/side", between = true, how = "hip_flexor" },
+  { tag = "4", name = "Overhead press", sets = 2, reps = "5", effort = "Normal", load = "95 (70%)", lift = "ohp" },
+  { name = "Thoracic open books", sets = 2, reps = "6/side", between = true, how = "open_books" },
+  { tag = "5", name = "Weighted neutral-grip pull-up", sets = 3, reps = "5", effort = "Normal", load = "RPE 6", lift = "pullup", how = "pullup" },
+  { name = "Copenhagen plank, short lever", sets = 3, reps = "15 s/side", between = true, how = "copenhagen" },
+  { tag = "6", name = "Nordic curl, partial range [B]", sets = 2, reps = "4", effort = "Slow lower", load = "72 h after Sunday", lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "Rec", name = "Belly breathing 3 min · doorway pec stretch 45 s/side" },
+]
+
+[[workout]]
+weeks = "10"
+day = "fri"
+token = "JOG"
+summary = "Jog 15–18 min, then the Stairmaster."
+
+[[workout]]
+weeks = "10"
+day = "fri"
+token = "STM"
+summary = "Stairmaster zone 2, 15 min."
+
+
+# === week 2 (camp week 11) · Nov 1-7 · ramp-up 2, contrasts start =========
+
+[[workout]]
+weeks = "11"
+day = "sun"
+token = "JOG"
+summary = "Easy jog 20 min. It is one of the Block B checks: no tightness the next morning."
+
+[[workout]]
+weeks = "11"
+day = "sun"
+token = "HCK"
+title = "Block B test day · after the jog · every row is a check"
+note = "Pass all of them and Block C starts Monday. Fail one: repeat week 1's hamstring rows, retest every 1–2 days, and swap the [C] rows for their fallbacks."
+rows = [
+  { tag = "H1", name = "Marching + A-skips", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "+", name = "Single-leg bridge, heel on bench, knee ~30°", sets = 3, reps = "max/side", effort = "Normal", load = "Injured ≥ 90% of healthy", how = "rehab" },
+  { tag = "+", name = "Slider leg curl", sets = 3, reps = "8", effort = "3 s lower", load = "Pain-free", how = "rehab" },
+  { tag = "H2", name = "DB or backpack RDL", sets = 3, reps = "8", effort = "Normal", load = "RPE 6–7, pain-free", lift = "db_rdl", how = "rehab" },
+  { tag = "+", name = "Nordic curl, partial range", sets = 2, reps = "5", effort = "Slow lower", load = "Pain-free", lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "+", name = "Straight-leg raise test", sets = 1, reps = "each side", effort = "Slow", load = "Range improving" },
+  { tag = "Rec", name = "Belly breathing 3 min · supine figure-4 stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "11"
+day = "mon"
+token = "POW"
+title = "Power · pre-practice · 60 min"
+note = "Still in Block B? Hang clean → light hang high pull, squat contrast → week 1's speed squat, lateral line hops → week 1's pogo hops."
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball rotation scoop toss", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation slam", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Isometric bench pin press", sets = 1, reps = "5 s", effort = "Max effort", how = "iso_bench" },
+  { tag = "+", name = "Lateral line hops [C]", sets = 2, reps = "10 s", effort = "Quick", how = "skater" },
+  { tag = "1", name = "Hang clean, high hang [C]", sets = 4, reps = "3", effort = "Explosive", load = "105 (60%)", lift = "hang_clean", how = "hang_clean" },
+  { name = "Deep squat hold with overhead reach", sets = 4, reps = "20 s", between = true },
+  { tag = "2", name = "Push press", sets = 3, reps = "3", effort = "Explosive", load = "110 (65%)", lift = "push_press" },
+  { name = "Band pull-aparts", sets = 3, reps = "15", between = true },
+  { tag = "3A", name = "Back squat", sets = 2, reps = "3", effort = "Normal", load = "195 (70%)", lift = "back_squat" },
+  { tag = "B", name = "Box jump onto plate stack or bench (step down)", sets = 2, reps = "4", effort = "Explosive", how = "box_jump" },
+  { tag = "C", name = "DB squat jump (10–20 lb DBs)", sets = 2, reps = "4", effort = "Explosive", how = "db_squat_jump" },
+  { tag = "D", name = "Pogo hops", sets = 2, reps = "10", effort = "Fast, stiff" },
+  { tag = "4A", name = "Bench press", sets = 2, reps = "3", effort = "Normal", load = "160 (75%)", lift = "bench_press" },
+  { tag = "B", name = "Plyo push-up (hands leave the floor)", sets = 2, reps = "4", effort = "Explosive", how = "plyo_pushup" },
+  { tag = "C", name = "Med ball chest pass to wall (8–12 lb)", sets = 2, reps = "4", effort = "Explosive" },
+  { tag = "D", name = "Light med ball shot-put punch throw (4–6 lb)", sets = 2, reps = "3/side", effort = "Fast", how = "shot_put" },
+  { tag = "Rec", name = "Belly breathing 3 min · couch stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "11"
+day = "tue"
+token = "IB"
+summary = "Bike 8 × (1:00 hard / 1:00 easy)."
+
+[[workout]]
+weeks = "11"
+day = "tue"
+token = "ATH"
+title = "Athletic · Block C Speed 1 · pre-practice · ~40 min"
+note = "Still in Block B? Swap the speed rows (pogo hops to strides) for week 1's Tuesday rehab rows."
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball slam", sets = 2, reps = "5", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation pass", sets = 2, reps = "5/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Handstand, chest-to-wall hold", sets = 2, reps = "20–30 s", effort = "Controlled", lift = "handstand", measure = "hold" },
+  { tag = "HW", name = "Active knee extension (lying)", sets = 2, reps = "10/side", effort = "Slow", how = "rehab" },
+  { tag = "+", name = "Isometric bridge, heel on bench, knee ~30°", sets = 2, reps = "30 s", effort = "70–80% effort", how = "rehab" },
+  { tag = "+", name = "Marching + A-skips", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "1", name = "Pogo hops [C]", sets = 2, reps = "20", effort = "Explosive" },
+  { tag = "+", name = "Squat jumps [C]", sets = 3, reps = "5", effort = "Explosive" },
+  { tag = "+", name = "Lateral line hops [C]", sets = 3, reps = "10 s", effort = "Quick", how = "skater" },
+  { tag = "+", name = "Strides [C]", sets = 4, reps = "60 m", effort = "60% speed" },
+  { tag = "MB", name = "Med ball rotational scoop toss", sets = 3, reps = "4/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball shot-put punch throw (rear hand)", sets = 3, reps = "4/side", effort = "Explosive", how = "shot_put" },
+  { tag = "SK", name = "Tuck front lever hold", sets = 4, reps = "10 s", effort = "Hold", lift = "front_lever", measure = "hold", how = "levers" },
+  { tag = "+", name = "Planche lean", sets = 4, reps = "12–15 s", effort = "Hold", lift = "planche_lean", measure = "hold", how = "levers" },
+  { tag = "+", name = "Tuck L-sit", sets = 3, reps = "10 s", effort = "Hold", lift = "l_sit", measure = "hold", how = "levers" },
+  { tag = "BX", name = "Shadowboxing", sets = 3, reps = "2 min", effort = "~80%" },
+  { tag = "+", name = "Slip & roll under a rope", sets = 3, reps = "1:30", effort = "Rhythmic", how = "slip_roll" },
+  { tag = "Rec", name = "Static stretch-out: couch 60 s/side · doorway pec 45 s/side · child's pose 60 s · belly breathing 2 min" },
+]
+
+[[workout]]
+weeks = "11"
+day = "wed"
+token = "JOG"
+summary = "Easy run 25 min."
+
+[[workout]]
+weeks = "11"
+day = "thu"
+token = "IB"
+summary = "Bike 4 × 4 min at 85–90% HRmax / 3 min easy."
+
+[[workout]]
+weeks = "11"
+day = "thu"
+token = "STR"
+title = "Strength · Block C Strength 1 · pre-practice · 60 min"
+note = "Still in Block B? Barbell RDL → DB RDL 3 × 8."
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Scap & wrist primer: wrist rolls 10 · dip scap 8 · pull-up scap 8 · push-up scap 10 · row scap 10 · tuck front lever 10 s", sets = 1, reps = "1 round", effort = "Controlled", how = "scap_primer" },
+  { tag = "+", name = "Isometric split squat pin pull at bottom", sets = 2, reps = "5 s/side", effort = "~70% effort", how = "iso_split" },
+  { tag = "+", name = "Isometric calf raise at bottom", sets = 2, reps = "5 s/side", effort = "Max effort", how = "iso_calf" },
+  { tag = "1", name = "Back squat", sets = 3, reps = "5", effort = "Normal", load = "195 (70%)", lift = "back_squat" },
+  { name = "Ankle knee-to-wall rocks", sets = 3, reps = "10/side", between = true, how = "ankle_rocks" },
+  { tag = "2", name = "Bench press", sets = 2, reps = "5", effort = "Normal", load = "160 (75%)", lift = "bench_press" },
+  { name = "Band external rotation at 90/90", sets = 2, reps = "12/side", between = true, how = "ext_rotation" },
+  { tag = "3", name = "Barbell RDL, deadlift slot [C] (straight sets)", sets = 3, reps = "6", effort = "Normal", load = "125 (45%) · RPE 6–7", lift = "rdl", how = "rehab" },
+  { name = "Half-kneeling hip flexor stretch", sets = 3, reps = "30 s/side", between = true, how = "hip_flexor" },
+  { tag = "4", name = "Overhead press", sets = 2, reps = "5", effort = "Normal", load = "100 (72.5%)", lift = "ohp" },
+  { name = "Thoracic open books", sets = 2, reps = "6/side", between = true, how = "open_books" },
+  { tag = "5", name = "Weighted neutral-grip pull-up", sets = 3, reps = "5", effort = "Normal", load = "RPE 7", lift = "pullup", how = "pullup" },
+  { name = "Copenhagen plank, short lever", sets = 3, reps = "15 s/side", between = true, how = "copenhagen" },
+  { tag = "6", name = "Single-leg RDL", sets = 3, reps = "8/side", effort = "Normal", load = "Light DB", lift = "sl_rdl" },
+  { tag = "+", name = "Slider leg curl", sets = 2, reps = "8", effort = "3 s lower", how = "rehab" },
+  { tag = "+", name = "Nordic curl, partial range", sets = 2, reps = "4", effort = "Slow lower", lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "Rec", name = "Belly breathing 3 min · doorway pec stretch 45 s/side" },
+]
+
+[[workout]]
+weeks = "11"
+day = "fri"
+token = "STM"
+summary = "Stairmaster zone 2, 30 min."
+
+
+# === weeks 3 & 4 (camp weeks 12-13) · Nov 8-21 · build ====================
+#
+# The same sessions both weeks, about 5% heavier in week 4. Block C finishes:
+# Strength 2 and 4 on the Sundays, Speed 3 and 4 on the Tuesdays, the checks on
+# Wednesday Nov 18, and return to sport on Saturday Nov 21 if they pass.
+
+[[workout]]
+weeks = "12-13"
+day = "sun"
+token = "JOG"
+summary = { 12 = "Light run 25 min + strides 60 m: 5 × 70%.", 13 = "Light run 25 min + strides 60 m: 4 × 85%." }
+
+[[workout]]
+weeks = "12-13"
+day = "sun"
+token = "HAM"
+title = { 12 = "Hamstring · Block C Strength 2 · after the run · ~30 min", 13 = "Hamstring · Block C Strength 4 · after the run · ~30 min" }
+rows = [
+  { tag = "HW", name = "Active knee extension · isometric bridge at ~30°", sets = 2, reps = "10/side · 30 s", effort = "Warm-up", how = "rehab" },
+  { tag = "H1", name = { 12 = "Barbell RDL", 13 = "Trap bar or RDL" }, sets = 3, reps = { 12 = "6", 13 = "5" }, effort = "Normal", load = { 12 = "140 (50%) · RPE 7", 13 = "180 (65%) · RPE 7–8" }, lift = "rdl", how = "rehab" },
+  { tag = "+", name = "Single-leg RDL", sets = 3, reps = "8/side", effort = "Normal", load = "DB", lift = "sl_rdl" },
+  { tag = "H2", name = "Nordic curl", sets = { 12 = 2, 13 = 3 }, reps = "5", effort = "Slow lower", load = { 12 = "A little deeper", 13 = "Full range: a CHECK" }, lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "+", name = "Slider leg curl", sets = 2, reps = "8", effort = "3 s lower", how = "rehab", only = [12] },
+  { tag = "Rec", name = "Belly breathing 3 min · supine figure-4 stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "12-13"
+day = "mon"
+token = "POW"
+title = "Power · pre-practice · 60 min"
+note = "Adjust by feel: a top set at RPE 6 or easier → add 5–10 lb next week; RPE 9+ → hold the weight."
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball rotation scoop toss", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation slam", sets = 1, reps = "3/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Isometric bench pin press", sets = 1, reps = "5 s", effort = "Max effort", how = "iso_bench" },
+  { tag = "+", name = "Skater jumps, stick each landing [C]", sets = 2, reps = "3/side", effort = "Explosive", how = "skater" },
+  { tag = "1", name = "Hang clean, from above the knee", sets = 4, reps = "3", effort = "Explosive", load = { 12 = "120 (70%)", 13 = "130 (75%)" }, lift = "hang_clean", how = "hang_clean" },
+  { name = "Deep squat hold with overhead reach", sets = 4, reps = "20 s", between = true },
+  { tag = "2", name = "Push press", sets = 3, reps = "3", effort = "Explosive", load = { 12 = "120 (70%)", 13 = "130 (75%)" }, lift = "push_press" },
+  { name = "Band pull-aparts", sets = 3, reps = "15", between = true },
+  { tag = "3A", name = "Back squat", sets = 2, reps = "3", effort = "Normal", load = { 12 = "205 (75%)", 13 = "220 (80%)" }, lift = "back_squat" },
+  { tag = "B", name = "Box jump onto plate stack or bench (step down)", sets = 2, reps = "4", effort = "Explosive", how = "box_jump" },
+  { tag = "C", name = "DB squat jump (10–20 lb DBs)", sets = 2, reps = "4", effort = "Explosive", how = "db_squat_jump" },
+  { tag = "D", name = "Pogo hops", sets = 2, reps = "10", effort = "Fast, stiff" },
+  { tag = "4A", name = "Bench press", sets = 2, reps = "3", effort = "Normal", load = { 12 = "165 (77.5%)", 13 = "175 (82.5%)" }, lift = "bench_press" },
+  { tag = "B", name = "Plyo push-up (hands leave the floor)", sets = 2, reps = "4", effort = "Explosive", how = "plyo_pushup" },
+  { tag = "C", name = "Med ball chest pass to wall (8–12 lb)", sets = 2, reps = "4", effort = "Explosive" },
+  { tag = "D", name = "Light med ball shot-put punch throw (4–6 lb)", sets = 2, reps = "3/side", effort = "Fast", how = "shot_put" },
+  { tag = "Rec", name = "Belly breathing 3 min · couch stretch 60 s/side" },
+]
+
+[[workout]]
+weeks = "12-13"
+day = "tue"
+token = "IB"
+summary = { 12 = "Bike 2 × 10 × (0:30 hard / 0:30 easy).", 13 = "Bike 5 × (3:00 hard / 2:00 easy)." }
+
+[[workout]]
+weeks = "12-13"
+day = "tue"
+token = "ATH"
+title = { 12 = "Athletic · Block C Speed 3 · pre-practice · ~40 min", 13 = "Athletic · Block C Speed 4 · pre-practice · ~40 min" }
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball slam", sets = 2, reps = "5", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation pass", sets = 2, reps = "5/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Handstand, wall shoulder taps", sets = 2, reps = "8", effort = "Controlled" },
+  { tag = "HW", name = "Active knee extension (lying)", sets = 2, reps = "10/side", effort = "Slow", how = "rehab" },
+  { tag = "+", name = "Isometric bridge, heel on bench, knee ~30°", sets = 2, reps = "30 s", effort = "70–80% effort", how = "rehab" },
+  { tag = "+", name = "Marching + A-skips", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "1", name = "Broad jumps [C]", sets = 3, reps = "3", effort = { 12 = "~80% effort", 13 = "Max effort" } },
+  { tag = "+", name = "Skater jumps, stick [C]", sets = 3, reps = "5/side", effort = "Explosive", how = "skater", only = [12] },
+  { tag = "+", name = { 12 = "Power skips for distance [C]", 13 = "Bounds [C]" }, sets = { 12 = 2, 13 = 3 }, reps = "20 m", effort = { 12 = "~70%", 13 = "~75%" }, how = "skips_bounds" },
+  { tag = "+", name = "Strides, 60 m [C]", sets = { 12 = 5, 13 = 4 }, reps = "60 m", effort = { 12 = "80% speed", 13 = "90% speed" } },
+  { tag = "+", name = "Cuts [C]", sets = 3, reps = "4 each way", effort = "Stay low", load = { 12 = "45° · 50% speed", 13 = "45° + 90° · 70–80%" } },
+  { tag = "MB", name = "Med ball rotational scoop toss", sets = 3, reps = "4/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball shot-put punch throw (rear hand)", sets = 3, reps = "4/side", effort = "Explosive", how = "shot_put" },
+  { tag = "SK", name = "Advanced tuck front lever", sets = 4, reps = "8 s", effort = "Hold", lift = "front_lever", measure = "hold", how = "levers" },
+  { tag = "+", name = "Planche lean, lean further", sets = 4, reps = "12 s", effort = "Hold", lift = "planche_lean", measure = "hold", how = "levers" },
+  { tag = "+", name = "Tuck L-sit", sets = 3, reps = "15 s", effort = "Hold", lift = "l_sit", measure = "hold", how = "levers" },
+  { tag = "BX", name = "Shadowboxing", sets = 3, reps = "2 min", effort = "Full-speed footwork" },
+  { tag = "+", name = "Slip & roll under a rope", sets = 3, reps = "1:30", effort = "Rhythmic", how = "slip_roll" },
+  { tag = "Rec", name = "Static stretch-out: couch 60 s/side · doorway pec 45 s/side · child's pose 60 s · belly breathing 2 min" },
+]
+
+[[workout]]
+weeks = "12"
+day = "wed"
+token = "JOG"
+summary = "Easy run 30 min."
+
+# Week 4's Wednesday run is the Block C checks, from the PDF's Hamstring page.
+[[workout]]
+weeks = "13"
+day = "wed"
+token = "HCK"
+title = "Block C checks"
+summary = "All pain-free at the injured spot: full-intensity practice incl. explosive footwork · full-range Nordics 3 × 5 · explosive plyos · a full week with no next-morning tightness · bridge and curl strength about even side to side."
+note = "Pass: return to sport starts Saturday. Fail: no RTS session Saturday, Thursday's deadlift stays 3 × 5 at week 3 weight, and next week repeats this Tuesday."
+
+[[workout]]
+weeks = "12-13"
+day = "thu"
+token = "IB"
+summary = { 12 = "Bike 3 × (3 × 1:30 hard / 1:00 easy), 4 min between.", 13 = "Bike 4 × 4 min." }
+
+[[workout]]
+weeks = "12-13"
+day = "thu"
+token = "STR"
+title = { 12 = "Strength · Block C Strength 3 · pre-practice · 60 min", 13 = "Strength · pre-practice · 60 min" }
+note = { 12 = "Adjust by feel: a top set at RPE 6 or easier → add 5–10 lb next week; RPE 9+ → hold the weight.", 13 = "Failed Wednesday's checks? The deadlift stays 3 × 5 at week 3 weight." }
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Scap & wrist primer: wrist rolls 10 · dip scap 8 · pull-up scap 8 · push-up scap 10 · row scap 10 · tuck front lever 10 s", sets = 1, reps = "1 round", effort = "Controlled", how = "scap_primer" },
+  { tag = "+", name = "Isometric split squat pin pull at bottom", sets = 2, reps = "5 s/side", effort = "Max effort", how = "iso_split" },
+  { tag = "+", name = "Isometric calf raise at bottom", sets = 2, reps = "5 s/side", effort = "Max effort", how = "iso_calf" },
+  { tag = "1", name = "Back squat", sets = 3, reps = "4", effort = "Normal", load = { 12 = "205 (75%)", 13 = "220 (80%)" }, lift = "back_squat" },
+  { name = "Ankle knee-to-wall rocks", sets = 3, reps = "10/side", between = true, how = "ankle_rocks" },
+  { tag = "2", name = "Bench press", sets = 2, reps = "4", effort = "Normal", load = { 12 = "165 (77.5%)", 13 = "175 (82.5%)" }, lift = "bench_press" },
+  { name = "Band external rotation at 90/90", sets = 2, reps = "12/side", between = true, how = "ext_rotation" },
+  { tag = "3", name = "Deadlift, trap bar or conventional (straight sets)", sets = { 12 = 3, 13 = 1 }, reps = "5", effort = "Normal", load = { 12 = "180 (65%) · RPE 7", 13 = "205 (75%) [RTS]" }, lift = "deadlift" },
+  { name = "Half-kneeling hip flexor stretch", sets = 3, reps = "30 s/side", between = true, how = "hip_flexor" },
+  { tag = "4", name = "Overhead press", sets = 2, reps = "4", effort = "Normal", load = { 12 = "100 (75%)", 13 = "110 (80%)" }, lift = "ohp" },
+  { name = "Thoracic open books", sets = 2, reps = "6/side", between = true, how = "open_books" },
+  { tag = "5", name = "Weighted neutral-grip pull-up", sets = 3, reps = "4", effort = "Normal", load = { 12 = "RPE 7", 13 = "RPE 8" }, lift = "pullup", how = "pullup" },
+  { name = "Copenhagen plank, short lever", sets = 3, reps = "15 s/side", between = true, how = "copenhagen" },
+  { tag = "6", name = "Single-leg RDL", sets = 3, reps = "8/side", effort = "Normal", load = "Heavier DB", lift = "sl_rdl", only = [12] },
+  { tag = { 12 = "+", 13 = "6" }, name = "Nordic curl", sets = { 12 = 3, 13 = 2 }, reps = { 12 = "4", 13 = "5" }, effort = "Slow lower", load = { 12 = "As deep as you control" }, lift = "nordic", measure = "reps", how = "rehab" },
+  { tag = "Rec", name = "Belly breathing 3 min · doorway pec stretch 45 s/side" },
+]
+
+[[workout]]
+weeks = "12-13"
+day = "fri"
+token = "STM"
+summary = { 12 = "Stairmaster zone 2, 30 min.", 13 = "Stairmaster zone 2, 35 min." }
+
+# Return to sport 1 is the PDF's week 5 Tuesday session, run a few days early.
+[[workout]]
+weeks = "13"
+day = "sat"
+token = "RTS"
+title = "Return to sport 1 · ~35 min · only if Wednesday's checks passed"
+rows = [
+  { tag = "WU", name = "1GBS Baseball Dynamics", sets = 1, reps = "~7 min", effort = "Easy → brisk" },
+  { tag = "CNS", name = "Med ball slam", sets = 2, reps = "5", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball rotation pass", sets = 2, reps = "5/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Handstand, chest-to-wall hold", sets = 2, reps = "20–30 s", effort = "Controlled", lift = "handstand", measure = "hold" },
+  { tag = "HW", name = "Marching + A-skips", sets = 2, reps = "20 m", effort = "Rhythmic" },
+  { tag = "1", name = "Strides", sets = 4, reps = "60 m", effort = "95% speed" },
+  { tag = "+", name = "Full-speed cuts, 45° and 90°", sets = 3, reps = "4 each way", effort = "Full speed" },
+  { tag = "+", name = "5-10-5 shuttle", sets = 4, reps = "1", effort = "95%" },
+  { tag = "MB", name = "Med ball rotational scoop toss", sets = 2, reps = "4/side", effort = "Explosive", how = "med_ball" },
+  { tag = "+", name = "Med ball shot-put punch throw (rear hand)", sets = 2, reps = "4/side", effort = "Explosive", how = "shot_put" },
+  { tag = "SK", name = "Front lever · planche lean · L-sit (your week 4 versions)", sets = 3, reps = "8 s each", effort = "Hold", how = "levers" },
+  { tag = "BX", name = "Shadowboxing", sets = 3, reps = "2 min", effort = "~80%" },
+  { tag = "+", name = "Slip & roll under a rope", sets = 3, reps = "1:30", effort = "Rhythmic", how = "slip_roll" },
+  { tag = "Rec", name = "Static stretch-out: couch 60 s/side · doorway pec 45 s/side · child's pose 60 s · belly breathing 2 min" },
+]

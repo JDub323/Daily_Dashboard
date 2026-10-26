@@ -29,6 +29,7 @@ from . import (
     spelling,
     trainplan,
     tricks,
+    workouts,
 )
 from .config import Settings
 from .db.repository import ARGUMENT_AREA, PROOF_AREA, TRICK_AREA, Repository
@@ -719,6 +720,10 @@ def training_plan(
         return None
     breaks = repo.camp_breaks()
     blocks = trainplan.prescription(program, today, breaks)
+    week = trainplan.camp_week(program, today, breaks)
+    # The day tables, for today only -- see `domain.Workout` for why they are
+    # not on the blocks -- and the last time each lift in them was logged.
+    found = workouts.for_blocks(workouts.workouts(cfg.path("workouts")), week, today, blocks)
     return api.TrainingPlan(
         name=program.name,
         fight=program.fight,
@@ -727,13 +732,15 @@ def training_plan(
         # the illness is the true and useful fact here, and the panel should go
         # on printing it in the same large type it always has.
         days_out=trainplan.days_out(program, today),
-        week=trainplan.camp_week(program, today, breaks),
+        week=week,
         weeks=program.weeks,
         today=blocks,
         groups=trainplan.groups(program, today, blocks, breaks),
         week_planned=trainplan.week_planned(program, today, breaks),
         ends=trainplan.plan_ends(program, breaks),
         paused=camp_pause(program, breaks, today),
+        workouts=found,
+        lifts_last=repo.last_lifts(workouts.lifts_in(found), before=today),
     )
 
 

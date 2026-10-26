@@ -90,6 +90,11 @@ import {
 } from "./held.js";
 import { enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn } from "./queue.js";
 import { count, tallies } from "./tally.js";
+// The boxes under a workout's lifts — draft, validation, "as written". Imports
+// nothing.
+import {
+  asWritten, canFill, clearLiftDraft, fieldsOf, lastLine, liftDraft, liftEntries, setLiftDraft,
+} from "./lifts.js";
 import {
   clock,
   clockTime,
@@ -441,6 +446,13 @@ let session = { pick: null, path: [], rpe: null, started: "", minutes: "", quali
  *  the second the only way to say you had chosen it would be a button that
  *  never lights — which reads as a tap that did not register. */
 const FREEHAND = "free";
+
+/** Which rows of the open workout have their exercise note showing, by
+ *  `<plan key>#<row>`. Memory only: a note opened is a question asked once. */
+let openHow = new Set();
+
+/** The lift rows that failed the last `log`, so their boxes go red. */
+let badLifts = new Set();
 
 // --- talking to the server ----------------------------------------------------
 
@@ -2279,6 +2291,120 @@ function tests() {
 const planToken = (entry) => String(entry.plan_key ?? "").split(":")[1] ?? "";
 
 /**
+ * A block's workout: the PDF's day table for this week, under the block once
+ * it is picked.
+ *
+ * Read top to bottom as the session runs, so it is the table and nothing
+ * more — tag, exercise, sets × reps, then the effort and this week's load on
+ * the line under. The mobility drill done in the rest of the lift above is
+ * indented under it with ↔, as the PDF draws it. A name with an exercise note
+ * behind it is a button; tapping it opens the note in place.
+ *
+ * The lifts and holds get boxes, filled as you go: they are a draft (see
+ * `lifts.js`), so locking the phone between sets loses nothing, and they post
+ * with the session when it is logged. Typing does not redraw — a redraw
+ * rebuilds the field and closes the keyboard under the thumb, the same reason
+ * the minutes box holds its value on `input`.
+ */
+function workoutView(block, workout) {
+  const day = today();
+  const values = liftDraft(block.key, day);
+  const last = panel?.plan?.lifts_last ?? {};
+
+  const box = (row, field) => {
+    const input = el("input.amount.wo-in", {
+      type: "text",
+      inputmode: field === "weight" ? "decimal" : "numeric",
+      value: values[row.lift]?.[field] ?? "",
+      placeholder: { weight: "lb", sets: "sets", reps: "reps", seconds: "sec" }[field],
+      "aria-label": `${row.name} ${field}`,
+      class: badLifts.has(row.lift) ? "bad" : "",
+    });
+    input.addEventListener("input", () => {
+      const held = liftDraft(block.key, day);
+      held[row.lift] = { ...held[row.lift], [field]: input.value };
+      setLiftDraft(block.key, day, held);
+      if (badLifts.delete(row.lift)) {
+        input.closest(".wo-log")?.querySelectorAll(".bad").forEach((n) => n.classList.remove("bad"));
+      }
+    });
+    return input;
+  };
+
+  // The boxes get the row to themselves, so "sets" and "reps" fit; the fill
+  // sits under them beside last time, which is the other number you compare
+  // the target against.
+  const logLine = (row) =>
+    el("div.wo-log", null,
+      el("div.row", null, ...fieldsOf(row.measure).map((field) => box(row, field))),
+      last[row.lift] || canFill(row)
+        ? el("div.wo-foot", null,
+            el("span.wo-last", { text: lastLine(last[row.lift]) }),
+            canFill(row)
+              ? el("button.wo-fill", {
+                  text: "as written",
+                  onclick: () => {
+                    const held = liftDraft(block.key, day);
+                    held[row.lift] = { ...held[row.lift], ...asWritten(row) };
+                    setLiftDraft(block.key, day, held);
+                    badLifts.delete(row.lift);
+                    draw();
+                  },
+                })
+              : null,
+          )
+        : null,
+    );
+
+  const rowView = (row, index) => {
+    const id = `${block.key}#${index}`;
+    const open = openHow.has(id);
+    const dose = row.sets != null && row.reps ? `${row.sets} × ${row.reps}` : row.reps ?? "";
+    const name = row.how
+      ? el("button.wo-name.wo-howto", {
+          text: row.name,
+          "aria-expanded": open,
+          onclick: () => {
+            if (open) openHow.delete(id);
+            else openHow.add(id);
+            draw();
+          },
+        })
+      : el("span.wo-name", { text: row.name });
+    const meta = row.between ? "between sets" : row.effort;
+    return el("li.wo-row", { class: [row.between && "between", row.tag === "Rec" && "rec"].filter(Boolean).join(" ") },
+      el("div.wo-line", null,
+        // `+` and `↔` are glyphs the display face draws as specks.
+        el(row.between || row.tag === "+" ? "span.wo-tag.sym" : "span.wo-tag", {
+          text: row.between ? "↔" : row.tag ?? "",
+        }),
+        name,
+        dose ? el("span.wo-dose", { text: dose }) : null,
+      ),
+      meta || row.load
+        ? el("div.wo-meta", null,
+            meta ? el("span", { text: meta }) : null,
+            row.load ? el("span.wo-load", { text: row.load }) : null,
+          )
+        : null,
+      open ? el("p.wo-how", { text: row.how }) : null,
+      row.lift ? logLine(row) : null,
+    );
+  };
+
+  return el("div.q.wo", null,
+    el("div.q-head", null,
+      el("span.q-name", { text: "the workout" }),
+      workout.title ? el("span.q-hint", { text: workout.title }) : null,
+    ),
+    workout.summary ? el("p.wo-summary", { text: workout.summary }) : null,
+    workout.note ? el("p.wo-note", { text: workout.note }) : null,
+    workout.rows.length ? el("ol.wo-rows", null, ...workout.rows.map(rowView)) : null,
+    workout.rest ? el("p.wo-rest", { text: workout.rest }) : null,
+  );
+}
+
+/**
  * A training session: what, how hard, how long.
  *
  * --- answering the plan -----------------------------------------------------
@@ -2322,6 +2448,8 @@ function sessionLog() {
         session = { ...session, pick: null };
       }
       const block = open.find((b) => b.key === session.pick) ?? null;
+      // The day table, where `workouts.toml` has one for this block.
+      const workout = block ? panel?.plan?.workouts?.[block.key] ?? null : null;
 
       // What is left to ask about *what this was*, in three cases.
       //
@@ -2414,6 +2542,18 @@ function sessionLog() {
         if (!Number.isInteger(mins) || mins < 1 || mins > 600) {
           return void minutes.classList.add("bad");
         }
+        // A row half-filled is refused rather than dropped: the numbers you
+        // typed between sets are the one part of this form you cannot
+        // reconstruct afterwards.
+        const { lifts, bad } = workout
+          ? liftEntries(workout.rows, liftDraft(block.key, today()))
+          : { lifts: [], bad: [] };
+        if (bad.length) {
+          badLifts = new Set(bad);
+          const first = workout.rows.find((row) => row.lift === bad[0]);
+          draw();
+          return void toast(`finish or clear ${first?.name ?? bad[0]}`);
+        }
         // Dated by the start, not the clock: a session begun at 11:15pm and
         // logged after midnight is yesterday's. See `dateForTime`.
         const body = {
@@ -2437,8 +2577,15 @@ function sessionLog() {
         if (focus) body.focus = focus;
         // The one line the laptop's plan card is waiting for.
         if (block) body.plan_key = block.key;
+        // Omitted when empty, like `note`: a block with no table posts the
+        // body it always did.
+        if (lifts.length) body.lifts = lifts;
         session = { pick: null, path: [], rpe: null, started: "", minutes: "", quality: null, note: "" };
-        send("/api/session", body, "session");
+        badLifts = new Set();
+        // Cleared only once the entry is in the queue. The queue is the record
+        // from here; a draft left behind would be offered again as the start
+        // of a second session.
+        if (send("/api/session", body, "session") && block) clearLiftDraft(block.key, today());
       };
 
       /** Answer "what did you do" with one of today's prescribed blocks.
@@ -2514,6 +2661,9 @@ function sessionLog() {
               ),
             )
           : null,
+        // What the picked block consists of. Above the questions about it,
+        // because it is read during the session and they are answered after.
+        workout ? workoutView(block, workout) : null,
         // The tree, one row per level, each row the children of the answer
         // above it. Answering grows the form by a row and un-answering shrinks
         // it, so the depth on screen is the depth you have actually reached.
@@ -3332,7 +3482,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v23";
+const BUILD = "log-v24";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

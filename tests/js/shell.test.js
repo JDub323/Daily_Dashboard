@@ -24,6 +24,7 @@
 // should be rewritten rather than deleted.
 
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -89,6 +90,19 @@ describe("the phone's offline shell", () => {
     }
 
     assert.deepEqual(missing, [], `the offline app would fail to load:\n  ${missing.join("\n  ")}`);
+  });
+
+  // The other way a module graph fails whole. `app.js` is a 3800-line module
+  // nothing else imports, so no other test ever parses it -- and an import
+  // named like a function it already declares (`setDraft`, 2026-10-26) is a
+  // SyntaxError that leaves the title screen up forever and every test green.
+  it("parses, every module of it", () => {
+    const broken = files
+      .filter((f) => f.endsWith(".js"))
+      .map((file) => [file, spawnSync(process.execPath, ["--check", file], { encoding: "utf8" })])
+      .filter(([, run]) => run.status !== 0)
+      .map(([file, run]) => `${path.relative(ROOT, file)}: ${run.stderr.trim().split("\n").at(-1)}`);
+    assert.deepEqual(broken, [], `the app would not load:\n  ${broken.join("\n  ")}`);
   });
 
   it("stamps the title screen with the version that decides the cache", () => {

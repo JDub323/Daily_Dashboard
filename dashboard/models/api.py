@@ -64,6 +64,7 @@ from .domain import (
     FeelLog,
     Investigation,
     InvestigationDay,
+    LiftLog,
     MathProblem,
     MealLog,
     Paper,
@@ -80,6 +81,7 @@ from .domain import (
     Trick,
     WordGrade,
     WordOfDay,
+    Workout,
 )
 
 # --- requests --------------------------------------------------------------
@@ -464,6 +466,31 @@ PlanKey = Annotated[str | None, Field(default=None, min_length=3, max_length=64)
 """`<date>:<token>`, or None for a session logged freehand."""
 
 
+class LiftEntry(Base):
+    """One row of the table, as done: lb x sets x reps, seconds x sets, or sets
+    x reps at bodyweight.
+
+    The id is checked for shape and not against `workouts.toml`. The file is
+    edited and the phone's queue is not: an entry sent after a lift was renamed
+    would otherwise come back a 422, which is what the queue drops -- and a set
+    of numbers you lifted is worth more than agreement with today's file."""
+
+    lift: str = Field(pattern=r"^[a-z][a-z_]{1,31}$")
+    sets: int = Field(ge=1, le=20)
+    reps: int | None = Field(default=None, ge=1, le=100)
+    seconds: int | None = Field(default=None, ge=1, le=600)
+    weight: float | None = Field(default=None, ge=0, le=1500)
+    """Pounds. On a weighted pull-up, the weight added; None at bodyweight."""
+
+    @model_validator(mode="after")
+    def _reps_or_seconds(self) -> LiftEntry:
+        if (self.reps is None) == (self.seconds is None):
+            raise ValueError(f"{self.lift}: give reps or seconds, exactly one")
+        if self.seconds is not None and self.weight is not None:
+            raise ValueError(f"{self.lift}: a hold has no weight")
+        return self
+
+
 class SessionRequest(DateBody):
     kind: SessionKind
     rpe: int = Field(ge=1, le=10)
@@ -492,6 +519,25 @@ class SessionRequest(DateBody):
     plan_key: PlanKey = None
     """Which prescribed block this answers. Defaulted, so the freehand form --
     which stays -- posts exactly the body it always did."""
+
+    lifts: list[LiftEntry] = Field(default_factory=list, max_length=40)
+    """What was lifted, row by row, when the block had a table -- see
+    `workouts.py`. Rides on the session rather than being its own write, so the
+    phone's queue proves one delivery for both and a session can never land
+    without the lifts it was logged with, or the other way round.
+
+    Defaulted for the reason every field above it is: a body queued by a build
+    before this existed is still a legal body."""
+
+    @model_validator(mode="after")
+    def _one_line_per_lift(self) -> SessionRequest:
+        """A lift appears once per session. The table gives each lift one box,
+        so a second line for the same one is a client bug, and the UNIQUE
+        index would refuse it with a 500 rather than a sentence."""
+        names = [entry.lift for entry in self.lifts]
+        if len(names) != len(set(names)):
+            raise ValueError("the same lift is listed twice")
+        return self
 
     @model_validator(mode="after")
     def _focus_agrees_with_kind(self) -> SessionRequest:
@@ -1722,6 +1768,14 @@ class TrainingPlan(Base):
     paused: CampPause | None = None
     """Set only while the camp is stopped. Its presence is the state -- there
     is no boolean beside it that could disagree with it."""
+
+    workouts: dict[str, Workout] = Field(default_factory=dict)
+    """Today's tables, by the plan key of the block each belongs to. Only the
+    blocks `workouts.toml` describes are here -- neck and practice are not."""
+
+    lifts_last: dict[str, LiftLog] = Field(default_factory=dict)
+    """The last time each of today's lifts was logged, before today -- what the
+    phone prints beside this week's target."""
 
 
 class MealFills(Base):

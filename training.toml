@@ -160,8 +160,9 @@ detail = "Sets of 20 on every basic movement of the body. Low volume, joint supp
 
 # --- Boxing Athleticism, Block 1 ---
 #
-# Session names only, at John's choice: the week-by-week loads stay in the PDF
-# and nothing here varies by week. The hamstring work is `other.rehab` rather
+# Session names only, at John's choice: nothing here varies by week. The day
+# tables and their week-by-week loads are in workouts.toml (2026-10-26), which
+# meets this file on (week, day, token). The hamstring work is `other.rehab` rather
 # than `strength` for the reason neck and core are `other` -- half an hour of
 # bridges and slider curls folded into lifting would inflate strength volume.
 

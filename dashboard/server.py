@@ -2183,6 +2183,7 @@ def _register(app: FastAPI) -> None:
             focus=body.focus,
             quality=body.quality,
             started=body.started,
+            lifts=[(e.lift, e.sets, e.reps, e.seconds, e.weight) for e in body.lifts],
         )
         return state.health_panel(cfg, repo, body.date)
 

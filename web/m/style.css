@@ -1520,3 +1520,74 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
   touch-action: manipulation;
 }
 .ping-go.quiet { color: var(--faint); border-color: var(--border); }
+
+/* --- the workout ------------------------------------------------------------
+   A picked block's day table, read while the session runs. One row per line of
+   the PDF: the tag in a narrow display-face column, the exercise, the dose
+   right-aligned in tabular digits so a column of `4 × 3` reads down the
+   screen. The load is the one gold thing on a row — it is the number you walk
+   to the bar with. Everything else stays at body or meta size: this is read
+   between sets at arm's length, and a third type size would be one too many.
+
+   `--wo-in` is the tag column plus its gap, in pixels rather than `ch`: the
+   tag, the line under it and the boxes are three different fonts, and a `ch`
+   indent measured in each lands in three different places. */
+.wo { --wo-in: calc(34px + var(--s2)); }
+.wo-summary { margin: 0 0 var(--s3); }
+.wo-note, .wo-rest { margin: 0 0 var(--s3); font-size: var(--t-meta); color: var(--faint); line-height: 1.5; }
+.wo-rest { margin: var(--s3) 0 0; }
+.wo-rows { list-style: none; margin: 0; padding: 0; }
+.wo-row {
+  padding: var(--s2) 0;
+  background: repeating-linear-gradient(90deg, var(--border) 0 3px, transparent 3px 7px)
+              top / 100% 1px no-repeat;
+}
+.wo-row:first-child { background: none; }
+.wo-line { display: flex; align-items: baseline; gap: var(--s2); }
+.wo-tag {
+  flex: none; width: 34px;
+  font-family: var(--font-display); font-weight: 700; font-size: 9px;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--tab-text);
+}
+.wo-tag.sym { font-family: inherit; font-size: var(--t-body); letter-spacing: 0; }
+.wo-name { flex: 1; min-width: 0; }
+/* A name with an exercise note behind it. A dotted rule rather than a cap: it
+   is a word you can ask about, not an answer. */
+.wo-howto {
+  font: inherit; color: inherit; text-align: left;
+  background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation;
+  text-decoration: underline dotted color-mix(in srgb, var(--tab) 60%, transparent);
+  text-underline-offset: 3px;
+}
+.wo-dose { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.wo-meta {
+  display: flex; flex-wrap: wrap; gap: 0 var(--s3);
+  padding-left: var(--wo-in);
+  font-size: var(--t-meta); color: var(--faint);
+}
+.wo-load { color: var(--gold-text); }
+.wo-how {
+  margin: var(--s2) 0 0 var(--wo-in);
+  font-size: var(--t-meta); color: var(--dim); line-height: 1.5;
+}
+/* The drill done in the rest of the lift above: indented under it, quieter. */
+.wo-row.between { padding-left: var(--s4); }
+.wo-row.between .wo-name, .wo-row.between .wo-dose { color: var(--dim); }
+.wo-row.rec .wo-name { color: var(--dim); font-size: var(--t-meta); }
+
+/* The boxes. 40px tall, since they sit inside a list rather than being the
+   question; 16px type all the same, because iOS zooms on anything smaller. */
+.wo-log { padding-left: var(--wo-in); }
+.wo-log .row { margin-top: var(--s2); }
+.wo-in { min-height: 40px; padding: 0 var(--s1); text-align: center; }
+.wo-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.wo-last { font-size: var(--t-meta); color: var(--faint); font-variant-numeric: tabular-nums; }
+/* Quieter than `log`: it fills boxes, it does not write anything. */
+.wo-fill {
+  flex: none; min-height: 36px; padding: 0 var(--s3);
+  font-family: var(--font-display); font-weight: 700; font-size: 9px;
+  letter-spacing: .14em; text-transform: uppercase;
+  color: var(--tab-text); background: none; border-radius: 0; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--tab) 40%, transparent);
+  touch-action: manipulation;
+}

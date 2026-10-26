@@ -104,6 +104,12 @@ class PathSettings(Base):
     rather than as an error. See `dashboard/trainplan.py`.
     """
 
+    workouts: str = "workouts.toml"
+    """What the plan's blocks consist of -- the day tables, row by row, with
+    each week's loads. Read-only and optional like `training`; an absent file
+    means the phone shows a block's name and no table. See
+    `dashboard/workouts.py`."""
+
     usage: str = "usage.json"
     """How often each phone screen is opened, per day -- `{date: {screen: n}}`.
 

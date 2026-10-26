@@ -2424,6 +2424,43 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT, WITHOUT ROWID;
         """,
     ),
+    (
+        40,
+        """
+        -- What was lifted: one row per line of a workout table, as done.
+        --
+        -- He asked to see the day's workout on the phone and to log the PDF's
+        -- "Done" column as he goes. A child of `training_session` rather than
+        -- a table of its own days, because a lift is part of a session --
+        -- the session carries the RPE and minutes the load model reads, and
+        -- this carries what the bar weighed. Deleting the session takes its
+        -- lifts with it.
+        --
+        -- `lift` is an id from `workouts.toml` (`back_squat`), identity in
+        -- migration 33's sense: boundary-validated for shape, never CHECKed
+        -- against a list, because the file is edited and the rows are not.
+        --
+        -- Three shapes, told apart by which columns are set: a lift is
+        -- weight x sets x reps, a hold is seconds x sets, and a bodyweight
+        -- move (a Nordic) is sets x reps with no weight. A weighted pull-up's
+        -- weight is the weight added.
+        CREATE TABLE lift_log (
+            id          INTEGER PRIMARY KEY,
+            session_id  INTEGER NOT NULL REFERENCES training_session (id) ON DELETE CASCADE,
+            lift        TEXT NOT NULL CHECK (length(lift) BETWEEN 2 AND 32),
+            sets        INTEGER NOT NULL CHECK (sets BETWEEN 1 AND 20),
+            reps        INTEGER CHECK (reps IS NULL OR reps BETWEEN 1 AND 100),
+            seconds     INTEGER CHECK (seconds IS NULL OR seconds BETWEEN 1 AND 600),
+            weight      REAL CHECK (weight IS NULL OR weight BETWEEN 0 AND 1500),
+            CHECK ((reps IS NULL) <> (seconds IS NULL)),
+            CHECK (seconds IS NULL OR weight IS NULL),
+            UNIQUE (session_id, lift)
+        ) STRICT;
+
+        -- "Last time" is looked up by lift, newest first.
+        CREATE INDEX lift_log_lift ON lift_log (lift);
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

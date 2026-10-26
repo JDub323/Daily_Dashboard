@@ -55,6 +55,8 @@ spelling = "spelling.json"  # the hand-curated word pool, read-only to the serve
 # What the day asks of you. Read-only to the server, hand-edited, and optional
 # -- no file means no camp is on. See dashboard/trainplan.py.
 training = "training.toml"
+# What those blocks consist of: the day tables, with each week's loads.
+workouts = "workouts.toml"
 # The write-ups, one markdown file per topic. The one directory here that is a
 # source rather than an export: they are opened in a real editor, and the server
 # only ever creates one that is missing -- it never rewrites one that exists.
