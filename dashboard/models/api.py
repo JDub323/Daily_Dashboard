@@ -1788,6 +1788,16 @@ class MealFills(Base):
     flags: list[MealFlag] = Field(default_factory=list)
 
 
+class UsualDrink(Base):
+    """A drink a name is usually had with -- see `menu.usual_drinks`. The
+    whole of what the phone posts for it, so logging it again is that body
+    with the meal's date and hour put on it."""
+
+    name: DrinkName | None = None
+    tags: list[DrinkTag] = Field(default_factory=list)
+    amount: float
+
+
 class MealName(Base):
     """One entry on the meal menu, as `dashboard/menu.py` reads it today.
 
@@ -1805,8 +1815,9 @@ class MealName(Base):
     """The slug before the dot, or None for a base meal."""
 
     live: bool = False
-    """On the menu: earned (three times inside three weeks) or given, and eaten
-    inside the last thirty days."""
+    """On the menu: earned (twice inside three weeks) or given, and eaten
+    inside the last thirty days -- both counted in days the log was kept, and
+    a base meal counting its variations' meals as its own."""
 
     rank: int = 0
     """Position among its siblings, 0 first. Moves at most once a week -- see
@@ -1815,6 +1826,10 @@ class MealName(Base):
 
     fills: MealFills | None = None
     """None until it has been logged at least once (or its parent has)."""
+
+    drinks: list[UsualDrink] = Field(default_factory=list)
+    """What the phone logs with it when the name is tapped, at most two.
+    Borrowed from the parent exactly when `fills` is."""
 
     hours: list[int] = Field(default_factory=lambda: [0] * 24)
     """How many times it was eaten at each hour over the last thirty days --

@@ -2695,6 +2695,28 @@ class Repository:
         ).fetchall()
         return self._meals(rows)
 
+    def meal_days(self, before: dt.date) -> list[dt.date]:
+        """Every day any meal was logged, up to `before` -- the menu's clock;
+        see `menu.Kept` for why a day with nothing logged does not move it."""
+        return [
+            dt.date.fromisoformat(r[0])
+            for r in self.conn.execute(
+                "SELECT DISTINCT date FROM meal_log WHERE date <= ? ORDER BY date", (_iso(before),)
+            )
+        ]
+
+    def meal_drinks(self, before: dt.date) -> list[d.DrinkLog]:
+        """Every drink on a day a named meal was eaten, up to `before` -- what
+        `menu.usual_drinks` learns from. Whole history for the reason
+        `named_meals` is: a name's last ten meals can be months apart."""
+        rows = self.conn.execute(
+            "SELECT * FROM drink_log WHERE date <= ? AND date IN "
+            "(SELECT DISTINCT date FROM meal_log WHERE preset IS NOT NULL) "
+            "ORDER BY date, hour, minute, id",
+            (_iso(before),),
+        ).fetchall()
+        return self._drinks(rows)
+
     def delete_meal(self, entry_id: int) -> bool:
         cur = self.conn.execute("DELETE FROM meal_log WHERE id = ?", (entry_id,))
         return cur.rowcount > 0

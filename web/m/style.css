@@ -860,6 +860,31 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
   color: var(--tab-text);
 }
 
+/* What a one-tap just wrote, while it can still be taken back. In the meal hue,
+   not gold: nothing is wrong, it is a receipt. */
+.just {
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border: 1px solid color-mix(in srgb, var(--hue-meals) 45%, transparent);
+  background: color-mix(in srgb, var(--hue-meals) 8%, transparent);
+  font-size: var(--t-meta);
+}
+.just-head { display: flex; align-items: center; gap: var(--s2); }
+.just-what { flex: 1; min-width: 0; color: var(--lit-meals); }
+.just-act, .just-drink {
+  font: inherit;
+  color: var(--fg);
+  background: none;
+  border: 1px solid var(--border-soft);
+  border-radius: 0;
+  min-height: 36px;
+  padding: 0 var(--s3);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.just-drinks { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.just-drink { color: var(--lit-drinks); border-color: color-mix(in srgb, var(--hue-drinks) 35%, transparent); }
+
 /* The eat tab's list holds both logs; the clock column says which each row is. */
 .entry[data-log="meals"] .entry-at  { color: var(--off-meals); }
 .entry[data-log="drinks"] .entry-at { color: var(--off-drinks); }

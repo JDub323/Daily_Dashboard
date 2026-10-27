@@ -156,6 +156,11 @@ export function mealName(menu, slug) {
  *  the parent's for a variation never eaten on its own. */
 export const mealFills = (menu, slug) => mealItem(menu, slug)?.fills ?? null;
 
+/** The drinks a name is usually had with, as `{ name, tags, amount }` — what
+ *  the phone logs beside it on a one-tap. Learned on the laptop
+ *  (`menu.usual_drinks`); a menu from before that has none. */
+export const mealDrinks = (menu, slug) => mealItem(menu, slug)?.drinks ?? [];
+
 const byRank = (a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.label.localeCompare(b.label);
 
 /**

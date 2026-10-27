@@ -54,7 +54,7 @@
 import {
   applicableSteps, BATHROOM_STEPS, CHECKIN_ITEMS, drinkNameLabel, DRINK_STEPS,
   FEEL_NOTE_MAX, FEEL_STEPS, feelWords, SEVERITY,
-  focusLabel, focusLevels, forcedPath, likelyMeals, MEAL_LABEL_MAX, MEAL_STEPS, mealFills,
+  focusLabel, focusLevels, forcedPath, likelyMeals, MEAL_LABEL_MAX, MEAL_STEPS, mealDrinks, mealFills,
   mealItem, mealMatches, mealName, mealTree, missingSteps, newMealSlug, openBlocks, parseAmount, prunedDraft, prunedTree, QUALITY_ANCHOR, RPE_ANCHOR,
   sameMeal, sessionFocus, SESSION_TREE, sessionKind, stepOptions, toShown, toStored,
   withNamed,
@@ -88,7 +88,7 @@ import {
   forget, forgetDay, recall, recallDay, recallMenu, remember, rememberDay, rememberMenu,
   stillTrue,
 } from "./held.js";
-import { enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn } from "./queue.js";
+import { drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn } from "./queue.js";
 import { count, tallies } from "./tally.js";
 // The boxes under a workout's lifts — draft, validation, "as written". Imports
 // nothing.
@@ -482,6 +482,112 @@ function send(path, body, label) {
   if (!entry) toast(`could not save that ${label} — the phone’s storage is full`);
   draw();
   return entry;
+}
+
+/**
+ * The meal a one-tap just logged, and the drinks it brought with it, while
+ * they can still be taken back: `{ meal, drinks }` of queue entries, or null.
+ *
+ * A tap on a name used to only *pick* it, because a write on the tap made a
+ * stray thumb a meal you found out about by noticing the row appear (see
+ * `answer` in `quickLog`). That was the right call for a form and the wrong
+ * one for five plates eaten in rotation: every one of them was a tap and a
+ * commit and then the whole drink ladder for the milk that always comes with
+ * it. So the tap writes, and this card is what makes a wrong one free again —
+ * it says what was written, in words, and takes it back. It can, because a
+ * write is only a queue entry until the send button is pressed.
+ *
+ * So it stays exactly that long: until the send, or the next meal. It had a
+ * twelve-second timer first, and a queued row has no × (see `entryList`), so
+ * a wrong tap noticed at thirteen seconds could not be taken back at all
+ * until the laptop had it.
+ */
+let justLogged = null;
+
+function forgetJust() {
+  justLogged = null;
+}
+
+/** Log a named meal and its usual drinks in one go. `body` is the meal's,
+ *  already dated and filled. */
+function oneTap(body) {
+  const meal = send("/api/meal", body, "meal");
+  if (!meal) return;
+  const drinks = mealDrinks(mealMenu(), body.preset)
+    .map((drink) => send("/api/drink", {
+      date: body.date,
+      hour: body.hour,
+      tags: [...drink.tags],
+      name: drink.name ?? null,
+      amount: drink.amount,
+    }, "drink"))
+    .filter(Boolean);
+  // With nothing it is usually had with, it is the old flow from here: the
+  // drink ladder comes up and asks.
+  if (!drinks.length) {
+    intake = "drinks";
+    offered = true;
+  }
+  justLogged = { meal, drinks };
+  draw();
+}
+
+/** Whether a queue entry is still only on this phone. Once sent, taking it
+ *  back is a delete from the list like any other row. */
+const stillHere = (entry) => pending().some((one) => one.id === entry.id);
+
+function justCard() {
+  if (justLogged && !stillHere(justLogged.meal)) forgetJust();
+  if (!justLogged) return null;
+  const { meal, drinks } = justLogged;
+  const gone = () => {
+    forgetJust();
+    toast("already sent — delete it from the list below");
+    draw();
+  };
+  const undo = () => {
+    if (!stillHere(meal)) return gone();
+    for (const entry of [meal, ...drinks]) if (stillHere(entry)) drop(entry.id);
+    forgetJust();
+    intake = "meals";
+    offered = false;
+    draw();
+  };
+  // The meal back into the form, as it was logged, to change before logging
+  // it again. The drinks stay: they were right or they have their own ×.
+  const edit = () => {
+    if (!stillHere(meal)) return gone();
+    drop(meal.id);
+    const { preset, size, quality, flags } = meal.body;
+    MEALS.load({ preset, size, quality, flags });
+    forgetJust();
+    intake = "meals";
+    offered = false;
+    draw();
+  };
+  const unDrink = (entry) => {
+    if (stillHere(entry)) drop(entry.id);
+    justLogged = { meal, drinks: drinks.filter((one) => one !== entry) };
+    draw();
+  };
+  return el("div.just", { role: "status" },
+    el("div.just-head", null,
+      el("span.just-what", {
+        text: `logged ${INTAKE.meals.describe(meal.body)} · ${entryClock(meal.body.hour, meal.body.minute)}`,
+      }),
+      el("button.just-act", { text: "edit", onclick: edit }),
+      el("button.just-act", { text: "undo", onclick: undo }),
+    ),
+    drinks.length
+      ? el("div.just-drinks", null,
+          ...drinks.map((entry) =>
+            el("button.just-drink", {
+              text: `+ ${INTAKE.drinks.describe(entry.body)} ×`,
+              "aria-label": `take back ${INTAKE.drinks.describe(entry.body)}`,
+              onclick: () => unDrink(entry),
+            })))
+      : null,
+  );
 }
 
 /**
@@ -1080,10 +1186,15 @@ function stepRow(step, draftValues, answer) {
  * per keystroke would rebuild the `<input>` under the thumb and drop the
  * keyboard after every letter.
  */
-function menuRow(step, draft, answer, picker) {
+function menuRow(step, draft, answer, picker, tap) {
   const all = mealMenu();
   const chosen = draft[step.name] ?? null;
   const redraw = () => draw();
+  // An empty form is the one-tap case: a name that knows what it fills in is
+  // logged by the tap (`oneTap`). Anything already answered means a meal is
+  // being put together by hand — an edit, or a size picked first — and there
+  // a name only picks, as it always did.
+  const fresh = Object.keys(draft).length === 0;
 
   const pick = (slug, { toggle = true } = {}) => {
     picker.view = null;
@@ -1093,12 +1204,16 @@ function menuRow(step, draft, answer, picker) {
     // row — the only way to say "some other meal" once one is picked.
     answer(step.name, toggle && slug === chosen ? null : slug);
   };
+  // Guarded against a scroll the way a todo tick is: a write on the tap is
+  // only safe if a thumb dragging the menu past is not a tap.
   const cap = (item, text = mealName(all, item.slug)) =>
     el("button.opt", {
       class: item.slug === chosen ? "on" : "",
       "aria-pressed": item.slug === chosen,
       text,
-      onclick: () => pick(item.slug),
+      ...safeTap(() => {
+        if (!(fresh && tap?.(item.slug))) pick(item.slug);
+      }),
     });
   const grid = (caps) => el(optsClass(caps.map((c) => c.textContent)), null, ...caps);
 
@@ -1126,7 +1241,7 @@ function menuRow(step, draft, answer, picker) {
   return el("div.q.q-menu", null,
     el("div.q-head", null,
       el("span.q-name", { text: "what" }),
-      !chosen ? el("span.q-hint", { text: step.hint }) : null,
+      !chosen ? el("span.q-hint", { text: fresh ? "a tap logs it, drinks and all" : step.hint }) : null,
     ),
     // Off while the menu or the box is open, which is also when the ladder
     // gives this row the screen (`focus` in `quickLog`): opening either one is
@@ -1154,7 +1269,7 @@ function menuTree(all, chosen, cap, grid, picker, redraw) {
   const tree = mealTree(all);
   if (!tree.length) {
     return el("p.menu-note", {
-      text: "nothing on the menu yet — name what you ate, and three times in three weeks puts it here",
+      text: "nothing on the menu yet — name what you ate, and twice in three weeks puts it here",
     });
   }
   const open = picker.branch ? tree.find((root) => root.slug === picker.branch) : null;
@@ -1247,7 +1362,7 @@ function nameBox(all, chosen, cap, grid, picker, pick, redraw) {
  * rather than reimplemented, so there is one answer to whether a urine entry
  * is asked for a solidity and it is not this file's.
  */
-function quickLog({ id, label, steps, path, describe, empty, rows, remove, enrich, list, logged }) {
+function quickLog({ id, label, steps, path, describe, empty, rows, remove, enrich, list, logged, tap }) {
   let answers = {};
   /** Where the meal's name row is: which of its two buttons is open, which base
    *  meal the tree is opened at, what is in the name box, and whether a new
@@ -1256,9 +1371,40 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
   const fresh = () => ({ view: null, branch: null, typed: "", under: true });
   let picker = fresh();
 
+  /** A name tapped on an empty form, logged whole by `tap` — or false, for a
+   *  name that has never been eaten and so has nothing to fill in, which
+   *  falls back to being picked. The body is built exactly as `commit` builds
+   *  it, from the hour bar. */
+  const tapped = (slug) => {
+    const fills = tap ? mealFills(mealMenu(), slug) : null;
+    if (!fills) return false;
+    const body = {
+      date: dateForHour(hour),
+      hour,
+      preset: slug,
+      size: fills.size,
+      quality: fills.quality,
+      flags: [...(fills.flags ?? [])],
+    };
+    enrich?.(body);
+    answers = {};
+    picker = fresh();
+    resetLadder(id);
+    tap(body);
+    return true;
+  };
+
   return {
     id,
     label,
+    /** Put an entry back into the form, every row answered and closed, to be
+     *  changed and logged again — the one-tap card's `edit`. */
+    load(draft) {
+      answers = prunedDraft(steps, { ...draft });
+      picker = fresh();
+      resetLadder(id);
+      for (const name of Object.keys(answers)) settle(id, name, { pass: true });
+    },
     render() {
       const asked = applicableSteps(steps, answers);
 
@@ -1360,7 +1506,7 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
         label: step.menu ? "what" : step.graded ? "off" : step.name,
         complete: !step.multi && !step.graded && answers[step.name] != null,
         full: () => step.field ? amountRow(step, answers, answer)
-          : step.menu ? menuRow(step, answers, answer, picker)
+          : step.menu ? menuRow(step, answers, answer, picker, tapped)
           : step.graded ? gradedRow(step, answers, answer)
           : stepRow(step, answers, answer),
         mini: () => said(step),
@@ -1705,7 +1851,9 @@ const MEALS = quickLog({
   logged: () => {
     intake = "drinks";
     offered = true;
+    forgetJust();
   },
+  tap: oneTap,
 });
 
 const DRINKS = quickLog({
@@ -1939,6 +2087,7 @@ function eatScreen() {
           },
         })),
     ),
+    justCard(),
     offered && intake === "drinks"
       ? el("p.offer", { text: "meal logged — anything to drink with it?" })
       : null,
@@ -3482,7 +3631,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v24";
+const BUILD = "log-v25";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

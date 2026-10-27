@@ -7,17 +7,28 @@ said.
 
 The rules, all of them his choices (2026-09-23):
 
-- **A name earns its place** by being eaten three times inside three weeks.
-  Until then it exists -- the phone's name box finds it -- but the tree does
-  not draw it, so a one-off does not cost a slot on a screen you read twice a
-  day.
+- **A name earns its place** by being eaten twice inside three weeks. Until
+  then it exists -- the phone's name box finds it -- but the tree does not
+  draw it, so a one-off does not cost a slot on a screen you read twice a day.
+  It was three times until 2026-10-26: with a handful of plates eaten in
+  rotation, the third time was a week of typing the same name into the box.
 - **It loses its place** after thirty days uneaten, and eating it once more puts
   it straight back. Earned is for good; only *recent* is lost.
+- **Every one of those clocks counts days the log was kept**, not days on the
+  calendar -- see `Kept`. A month off the log is not a month of not eating
+  chicken and rice, and reading it as one emptied the whole menu on the first
+  morning back.
+- **A base meal's standing is its family's.** Chicken and rice eaten once plain
+  and once with salsa has been eaten twice; the variation still earns its own
+  slot inside the branch on its own meals.
 - **What it fills in is learned**, never set: the answers given most often over
   its last ten meals. Tap a name, correct the quality, log it, and the next tap
   is a little more right. A variation with no meals of its own borrows its
   parent's.
 - **The order moves once a week.** See `rank_anchor`.
+- **The drinks that come with it are learned too** -- see `usual_drinks`. The
+  phone logs them with the meal, so the plate that always comes with milk is
+  one tap and not two ladders.
 
 Pure, like `health.py`, and like `health.py` it never feeds a name into a
 score. It reads `size`, `quality` and `flags` only to hand them back as
@@ -26,6 +37,7 @@ suggestions.
 
 from __future__ import annotations
 
+import bisect
 import datetime as dt
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Sequence
@@ -35,12 +47,14 @@ from .models import api
 from .models import domain as d
 from .models.common import MealFlag
 
-EARN_LOGS = 3
+EARN_LOGS = 2
 EARN_DAYS = 21
 HIDE_DAYS = 30
 FILL_LOGS = 10
 HOUR_DAYS = 30
 RANK_DAYS = 30
+DRINK_MINUTES = 60
+USUAL_DRINKS = 2
 
 T = TypeVar("T", bound=Hashable)
 
@@ -60,14 +74,45 @@ def rank_anchor(today: dt.date) -> dt.date:
     return today - dt.timedelta(days=(today.weekday() + 1) % 7)
 
 
-def earned(dates: Sequence[dt.date]) -> bool:
-    """Whether any three consecutive meals fall inside one 21-day window.
+class Kept:
+    """The days the meal log was kept, and the distance between two dates
+    counted in them.
 
-    `dates` sorted. Consecutive is enough: if any three are inside a window, the
-    three nearest each other are."""
-    span = dt.timedelta(days=EARN_DAYS - 1)
+    Every window on this menu -- earning, fading, the likely-now hours, the
+    rank -- used to be measured on the calendar, which is the right clock for
+    a log that is always kept and the wrong one for this log. It went a month
+    without a meal in it (2026-09-26 to 10-26, the dashboard paused for part
+    of that), and on the first morning back every name had been "uneaten" for
+    thirty days: the menu was empty exactly when it was wanted most. A day
+    with no meal logged at all is a day the log says nothing about, so it
+    does not move any of these clocks.
+
+    Today always counts, logged or not -- it is the day being looked at, and a
+    morning with breakfast still to come is not a gap. `None` means every
+    calendar day was kept, which is the old reading and what the tests of the
+    rules themselves use.
+    """
+
+    def __init__(self, days: Iterable[dt.date] | None, today: dt.date) -> None:
+        self.days = None if days is None else sorted({*days, today})
+
+    def between(self, since: dt.date, until: dt.date) -> int:
+        """Kept days after `since`, up to and including `until`."""
+        if self.days is None:
+            return (until - since).days
+        return bisect.bisect_right(self.days, until) - bisect.bisect_right(self.days, since)
+
+
+def earned(dates: Sequence[dt.date], kept: Kept | None = None) -> bool:
+    """Whether any two consecutive meals fall inside one 21-day window, of kept
+    days.
+
+    `dates` sorted. Consecutive is enough: if any two are inside a window, the
+    two nearest each other are."""
+    kept = kept or Kept(None, dt.date.max)
     return any(
-        dates[i + EARN_LOGS - 1] - dates[i] <= span for i in range(len(dates) - EARN_LOGS + 1)
+        kept.between(dates[i], dates[i + EARN_LOGS - 1]) <= EARN_DAYS - 1
+        for i in range(len(dates) - EARN_LOGS + 1)
     )
 
 
@@ -102,10 +147,66 @@ def learned(meals: Sequence[d.MealLog]) -> api.MealFills | None:
     )
 
 
+def _minute(hour: int, minute: int | None) -> int:
+    return hour * 60 + (minute or 0)
+
+
+def usual_drinks(meals: Sequence[d.MealLog], drinks: Sequence[d.DrinkLog]) -> list[api.UsualDrink]:
+    """What these meals, oldest first, are usually drunk with.
+
+    A drink goes with a meal if it was logged the same day within an hour of
+    it -- the phone hands you the drink ladder straight after a meal, so most
+    land on the same minute. The same rule as a flag in `learned`, over the
+    same last ten meals: a drink is usual if it came with more than half of
+    them, and at exactly half if it came with the latest. At most two, the
+    commonest first, and the nearer in time where that ties.
+
+    A drink is the whole of what the phone would post -- name, tags and
+    amount -- because that is what gets logged again. Milk at 1 and milk at 2
+    are two different habits, and averaging them would log a drink nobody had.
+    """
+    recent = list(meals)[-FILL_LOGS:]
+    if not recent or not drinks:
+        return []
+    by_day: dict[dt.date, list[d.DrinkLog]] = defaultdict(list)
+    for drink in drinks:
+        by_day[drink.date].append(drink)
+
+    seen: Counter[tuple] = Counter()
+    gap: dict[tuple, int] = {}
+    last: set[tuple] = set()
+    for meal in recent:
+        at = _minute(meal.hour, meal.minute)
+        near: dict[tuple, int] = {}
+        for drink in by_day.get(meal.date, []):
+            apart = abs(_minute(drink.hour, drink.minute) - at)
+            if apart <= DRINK_MINUTES:
+                key = (drink.name, tuple(drink.tags), drink.amount)
+                near[key] = min(apart, near.get(key, apart))
+        for key, apart in near.items():
+            seen[key] += 1
+            gap[key] = min(apart, gap.get(key, apart))
+        last = set(near)
+
+    usual = [
+        key
+        for key, on in seen.items()
+        if on * 2 > len(recent) or (on * 2 == len(recent) and key in last)
+    ]
+    usual.sort(key=lambda key: (-seen[key], gap[key]))
+    return [
+        api.UsualDrink(name=name, tags=list(tags), amount=amount)
+        for name, tags, amount in usual[:USUAL_DRINKS]
+    ]
+
+
 def meal_menu(
     names: Iterable[tuple[str, str, dt.date | None]],
     meals: Sequence[d.MealLog],
     today: dt.date,
+    *,
+    kept: Iterable[dt.date] | None = None,
+    drinks: Sequence[d.DrinkLog] = (),
 ) -> list[api.MealName]:
     """Every name, with its standing as of `today`.
 
@@ -114,7 +215,12 @@ def meal_menu(
     its slug spelled out -- and so is a variation's missing parent, because the
     write path makes both impossible and a menu that dropped them would be
     hiding the bug.
+
+    `kept` is every day any meal was logged (`Repository.meal_days`); None
+    reads every calendar day as kept. `drinks` is every drink on a day a named
+    meal was eaten (`Repository.meal_drinks`).
     """
+    clock = Kept(kept, today)
     by_slug: dict[str, list[d.MealLog]] = defaultdict(list)
     for meal in meals:
         if meal.preset and meal.date <= today:
@@ -125,16 +231,26 @@ def meal_menu(
         table.setdefault(slug, (slug.rpartition(".")[2].replace("_", " "), None))
 
     anchor = rank_anchor(today)
-    window = dt.timedelta(days=RANK_DAYS - 1)
+
+    def family(slug: str) -> list[d.MealLog]:
+        """A base meal's own meals and its variations', oldest first. A
+        variation's family is itself."""
+        if "." in slug:
+            return by_slug.get(slug, [])
+        rows = [
+            meal
+            for other, mine in by_slug.items()
+            if other == slug or other.startswith(f"{slug}.")
+            for meal in mine
+        ]
+        return sorted(rows, key=lambda meal: (meal.date, meal.hour, meal.minute or 0, meal.id))
 
     def weight(slug: str) -> int:
-        """Meals in the thirty days up to the anchor. A base meal counts its
-        variations too: chicken and rice eaten five ways is eaten a lot."""
+        """Meals in the thirty kept days up to the anchor. A base meal counts
+        its variations too: chicken and rice eaten five ways is eaten a lot."""
         return sum(
-            anchor - window <= meal.date <= anchor
-            for other, rows in by_slug.items()
-            if other == slug or other.startswith(f"{slug}.")
-            for meal in rows
+            meal.date <= anchor and clock.between(meal.date, anchor) < RANK_DAYS
+            for meal in family(slug)
         )
 
     # Rank within each level: by weight, then by label so that ties -- every
@@ -153,19 +269,22 @@ def meal_menu(
         rows = by_slug.get(slug, [])
         dates = [meal.date for meal in rows]
         parent, dot, _ = slug.partition(".")
-        latest = max([*dates[-1:], *([given] if given else [])], default=None)
+        standing = [meal.date for meal in family(slug)]
+        latest = max([*standing[-1:], *([given] if given else [])], default=None)
         live = (
-            (given is not None or earned(dates))
+            (given is not None or earned(standing, clock))
             and latest is not None
-            and (today - latest).days < HIDE_DAYS
+            and clock.between(latest, today) < HIDE_DAYS
         )
         hours = [0] * 24
         for meal in rows:
-            if (today - meal.date).days < HOUR_DAYS:
+            if clock.between(meal.date, today) < HOUR_DAYS:
                 hours[meal.hour] += 1
         fills = learned(rows)
+        usual = usual_drinks(rows, drinks)
         if fills is None and dot:
             fills = learned(by_slug.get(parent, []))
+            usual = usual_drinks(by_slug.get(parent, []), drinks)
         out.append(
             api.MealName(
                 slug=slug,
@@ -174,6 +293,7 @@ def meal_menu(
                 live=live,
                 rank=rank[slug],
                 fills=fills,
+                drinks=usual,
                 hours=hours,
                 count=len(rows),
                 last=dates[-1] if dates else None,

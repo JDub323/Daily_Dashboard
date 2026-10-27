@@ -884,7 +884,13 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
         drinks_today=repo.drinks_on(today),
         feel_today=feels_today,
         feel=feel_panel,
-        meal_menu=menu.meal_menu(repo.meal_names(), repo.named_meals(today), today),
+        meal_menu=menu.meal_menu(
+            repo.meal_names(),
+            repo.named_meals(today),
+            today,
+            kept=repo.meal_days(today),
+            drinks=repo.meal_drinks(today),
+        ),
         loads=sorted(loads.items()),
         derived=api.HealthDerived(
             acwr=health.acwr(sessions, today),
