@@ -592,3 +592,26 @@ def test_search_output_with_no_header_is_refused():
 def test_empty_search_output_is_no_rows_rather_than_an_error():
     assert feeds._parse_search("") == []
     assert feeds._parse_search("id\tstart_date\ttitle\n") == []
+
+
+def test_a_delete_is_refused_when_the_search_matches_more_than_its_event(fetcher, monkeypatch):
+    """`gcalcli delete` removes every row of its fuzzy search, not just the
+    exact title -- so a neighbour sharing the words must stop the delete."""
+    calls: list[tuple[str, ...]] = []
+
+    def run(self, args, *, timeout=None):
+        calls.append(tuple(args))
+        out = SEARCH_TSV + (
+            "zz9\t2027-08-25\t\t2027-08-26\t\tReading 01 — Operating Systems\n"
+        )
+        return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=out, stderr="")
+
+    monkeypatch.setattr(feeds.Feeds, "_run_gcalcli", run)
+    with pytest.raises(feeds.FeedError, match="would delete all of them"):
+        fetcher.delete_calendar_event(
+            calendar="Homework",
+            title="Operating Systems Reading 01",
+            date=dt.date(2027, 8, 25),
+            event_id="rl0lrl4pdf14idhvmt7h60e3os",
+        )
+    assert not any("delete" in call for call in calls)

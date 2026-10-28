@@ -505,7 +505,7 @@ def _write_line(
     parsed = resolved.parsed
     assert parsed is not None  # callers check `line.error` first
     series = uuid.uuid4().hex[:12] if resolved.recurrence else None
-    subject = resolved.hits[0].name if resolved.hits else None
+    subject = resolved.subject
     written = 0
 
     if resolved.undated:

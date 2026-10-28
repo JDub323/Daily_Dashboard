@@ -64,11 +64,19 @@ export const keyFor = (aliases) => {
  * the event has to stand on its own in a calendar that knows nothing about
  * aliases.
  *
- * Only ever a prefix, and only when something is left over: a title that *is*
- * its subject keeps it, because an empty row is worse than a repeated one.
+ * Only ever a prefix or the `— Subject` suffix, and only when something is left
+ * over: a title that *is* its subject keeps it, because an empty row is worse
+ * than a repeated one. The suffix is how titles are written since `todo.py`
+ * started putting the item first, so the week grid can tell classes' homework
+ * apart; the prefix is every row stored before that.
  */
 export function shorten(title, subject) {
-  if (!subject || !title.toLowerCase().startsWith(subject.toLowerCase())) return title;
+  if (!subject) return title;
+  const tail = ` — ${subject}`;
+  if (title.toLowerCase().endsWith(tail.toLowerCase()) && title.length > tail.length) {
+    return title.slice(0, -tail.length);
+  }
+  if (!title.toLowerCase().startsWith(subject.toLowerCase())) return title;
   const rest = title.slice(subject.length).replace(/^[\s:—–-]+/, "");
   if (!rest) return title;
   // Recapitalised: what follows the subject is mid-sentence in the stored

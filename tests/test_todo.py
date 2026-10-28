@@ -34,11 +34,11 @@ def read(text: str, today: dt.date = SUNDAY) -> todo.Resolved:
     "text,title",
     [
         # The line the whole feature was described with.
-        ("fpm Thornhill Chapter 3 due thursday", "US Foreign Policy Making Thornhill Chapter 3"),
+        ("fpm Thornhill Chapter 3 due thursday", "Thornhill Chapter 3 — US Foreign Policy Making"),
         # Anywhere in the line, not just at the front. An alias that only
         # worked leading would be a keyword, and keywords have to be
         # remembered in a way that substitutions do not.
-        ("new os homework friday", "Operating Systems homework"),
+        ("new os homework friday", "Homework — Operating Systems"),
         ("finish the os project by monday", "Finish the Operating Systems project"),
         # ...but only as a whole word. This is what makes a two-letter subject
         # name safe to hand out.
@@ -46,7 +46,8 @@ def read(text: str, today: dt.date = SUNDAY) -> todo.Resolved:
         ("oscillation notes friday", "Oscillation notes"),
         ("ratio problems friday", "Ratio problems"),
         # Case folds on the way in and the expansion is verbatim on the way out.
-        ("FPM memo tuesday", "US Foreign Policy Making memo"),
+        # A leading subject is moved to the end -- see `item_first` below.
+        ("FPM memo tuesday", "Memo — US Foreign Policy Making"),
     ],
 )
 def test_an_alias_is_a_whole_word_substitution(text, title):
@@ -75,6 +76,42 @@ def test_which_aliases_fired_is_reported():
 def test_a_subject_can_name_its_own_calendar():
     assert read("ra pset friday").hits[0].calendar == "Tests"
     assert read("os pset friday").hits[0].calendar is None
+
+
+# --- item first ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "title,subject,want",
+    [
+        # The week grid cuts a title at the cell's edge, so the item goes first.
+        ("Operating Systems Reading 08", "Operating Systems", "Reading 08 — Operating Systems"),
+        ("Operating Systems: quiz", "Operating Systems", "Quiz — Operating Systems"),
+        # Mid-sentence it is grammar, not a label, and stays put.
+        ("Finish the Operating Systems project", "Operating Systems", "Finish the Operating Systems project"),
+        # A title that is only its subject has nothing to put first.
+        ("Operating Systems", "Operating Systems", "Operating Systems"),
+        # Whole words: a subject that is a prefix of a longer word is not a lead.
+        ("Operating Systemsish notes", "Operating Systems", "Operating Systemsish notes"),
+        ("Fix the coffee table", None, "Fix the coffee table"),
+    ],
+)
+def test_a_leading_subject_moves_to_the_end(title, subject, want):
+    assert todo.item_first(title, subject) == want
+
+
+def test_a_subject_typed_out_in_full_is_still_its_class():
+    """A pasted syllabus says the name, not the alias, and hit nothing --
+    which filed every one of those rows under no class at all."""
+    got = read("operating systems Homework 5 friday")
+    assert got.hits == ()
+    assert got.subject == "Operating Systems"
+    assert got.parsed.title == "Homework 5 — Operating Systems"
+
+
+def test_the_subject_is_the_first_alias_that_fired():
+    assert read("fpm and os both due friday").subject == "US Foreign Policy Making"
+    assert read("buy banjos saturday").subject is None
 
 
 # --- the due date rule -----------------------------------------------------
@@ -127,7 +164,7 @@ def test_every_weekday_supplies_the_first_occurrence():
     case for it anywhere."""
     got = read("os reading every tuesday")
     assert got.ok
-    assert got.parsed.title == "Operating Systems reading"
+    assert got.parsed.title == "Reading — Operating Systems"
     assert got.dates()[0] == dt.date(2026, 7, 28)
     assert len(got.dates()) == todo.DEFAULT_RECUR_WEEKS
 
@@ -260,7 +297,7 @@ def test_todo_still_expands_aliases():
     line = read("todo os reading")
     assert line.undated
     assert line.parsed is not None
-    assert line.parsed.title == "Operating Systems reading"
+    assert line.parsed.title == "Reading — Operating Systems"
     assert [h.key for h in line.hits] == ["os"]
 
 

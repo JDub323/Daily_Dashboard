@@ -111,8 +111,14 @@ describe("shorten", () => {
     assert.equal(shorten(FPM, FPM), FPM);
   });
 
-  it("only ever strips a prefix", () => {
+  it("takes the subject off the end, where titles put it now", () => {
+    // `todo.py` writes the item first so the week grid can tell classes apart.
+    assert.equal(shorten(`Reading: SGT ch 8 — ${FPM}`, FPM), "Reading: SGT ch 8");
+  });
+
+  it("only ever strips a prefix or the dashed suffix", () => {
     assert.equal(shorten(`Notes on ${FPM}`, FPM), `Notes on ${FPM}`);
+    assert.equal(shorten(` — ${FPM}`, FPM), ` — ${FPM}`);
   });
 
   it("does nothing without a subject", () => {

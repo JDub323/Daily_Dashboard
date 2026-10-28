@@ -1068,7 +1068,7 @@ def test_the_good_lines_commit_and_the_bad_ones_come_back(client, monkeypatch):
     # The expansion is read from the real config.toml, so this string tracks
     # `[todo.subjects].fpm` and has to be updated when the class is renamed.
     assert [line["title"] for line in body["written"]] == [
-        "US National Security Policy Making Thornhill Chapter 3",
+        "Thornhill Chapter 3 — US National Security Policy Making",
         "Read ch4",
     ]
     # Was "todo: fix the printer", which is now a *writable* line -- see
@@ -1089,7 +1089,7 @@ def test_an_alias_expands_as_a_word_not_as_a_substring(client, monkeypatch):
         "/api/calendar/preview",
         json={"text": "new os homework friday\nbuy banjos saturday", "today": DATE},
     ).json()["lines"]
-    assert lines[0]["title"] == "Operating Systems homework"
+    assert lines[0]["title"] == "Homework — Operating Systems"
     assert [h["key"] for h in lines[0]["aliases"]] == ["os"]
     assert lines[1]["title"] == "Buy banjos"
     assert lines[1]["aliases"] == []

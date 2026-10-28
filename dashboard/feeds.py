@@ -599,6 +599,17 @@ class Feeds:
                 f"{len(exact)} events on {calendar} named {title!r} on {date}"
                 " — left alone rather than guessing which to delete"
             )
+        # The exact filter above decides *which* event is meant; it does not
+        # narrow what gets deleted. `gcalcli delete` reruns this same fuzzy
+        # search and removes every row of it, so a second event sharing the
+        # words -- "Reading 08 — Operating Systems" beside "Operating Systems
+        # Reading 08" -- goes too. That is how 31 events were lost on
+        # 2026-10-27. Anything but a lone match is refused.
+        if len(rows) != 1:
+            raise FeedError(
+                f"{len(rows)} events on {calendar} match {title!r} on {date}"
+                " — gcalcli would delete all of them, so none were deleted"
+            )
 
         self.gcalcli(
             "delete", title, str(date), str(end),

@@ -76,6 +76,26 @@ recurrence phrases above it, and it is `RESERVED` so no alias can shadow it.
 
 Repeating something with no date is a contradiction rather than a shorthand,
 and is refused as one -- "todo water the plants every tuesday" has no reading.
+
+--- item first -------------------------------------------------------------
+
+An alias expands where it was typed, which is almost always the front:
+
+    os reading 08 nov 3  ->  Operating Systems Reading 08
+
+and on the week grid a column of those is a column of "Operating Systems…" cut
+off at the cell's edge -- every class's events look alike and the one word
+that says *which* homework is the one that got truncated. So a title that
+leads with its subject is turned around before it is written anywhere:
+
+    Operating Systems Reading 08  ->  Reading 08 — Operating Systems
+
+Only a leading subject moves. "finish the os project" keeps its subject where
+the sentence put it, because there it is grammar rather than a label.
+
+The subject is also recognised when it was typed out in full rather than
+abbreviated -- a syllabus pasted line by line says "Object Oriented SWE
+Homework 5", hits no alias, and was otherwise filed as belonging to no class.
 """
 
 from __future__ import annotations
@@ -151,6 +171,9 @@ class Resolved(NamedTuple):
     hits: tuple[AliasHit, ...]
     recurrence: Recurrence | None
     error: str | None = None
+    subject: str | None = None
+    """The class this line is for: the first alias that fired, or a subject's
+    full name typed at the front. What the `todo` row is filed under."""
     undated: bool = False
     """The line began with `todo`. It has a title and no date, and it writes a row
     without an event -- see the module docstring. `parsed` is still set, because
@@ -219,6 +242,40 @@ def expand(
         return name
 
     return pattern.sub(swap, text), hits
+
+
+def _leads(title: str, subject: str) -> bool:
+    """Does `title` begin with `subject` as whole words?"""
+    n = len(subject)
+    return title[:n].lower() == subject.lower() and (len(title) == n or not title[n].isalnum())
+
+
+def subject_of(title: str, hits: list[AliasHit], subjects: dict[str, object]) -> str | None:
+    """The class a line is for. An alias wins; failing that, a name typed out.
+
+    Longest name first, for the reason `compile_aliases` sorts its keys.
+    """
+    if hits:
+        return hits[0].name
+    names = {getattr(s, "name", None) or str(s) for s in subjects.values()}
+    for name in sorted(names, key=len, reverse=True):
+        if _leads(title, name):
+            return name
+    return None
+
+
+def item_first(title: str, subject: str | None) -> str:
+    """`Operating Systems Reading 08` -> `Reading 08 — Operating Systems`.
+
+    A title that *is* its subject, or does not start with it, is left alone.
+    The subject is written as config spells it, whatever case was typed.
+    """
+    if not subject or not _leads(title, subject):
+        return title
+    rest = title[len(subject) :].lstrip(" \t:—–-")
+    if not rest:
+        return title
+    return f"{rest[0].upper()}{rest[1:]} — {subject}"
 
 
 def _cut(text: str, span: tuple[int, int]) -> str:
@@ -309,6 +366,10 @@ def resolve(
         body, weeks = _horizon(body, today, default_weeks)
 
     parsed = calparse.parse(body, today)
+    # After the parse, because only the title is turned around -- the dates
+    # and clocks have already been read out of the text and are gone from it.
+    subject = subject_of(parsed.title, hits, subjects)
+    parsed = parsed._replace(title=item_first(parsed.title, subject))
 
     if undated:
         if interval is not None:
@@ -321,7 +382,7 @@ def resolve(
             return Resolved(raw, None, tuple(hits), None, "nothing left for a title")
         # `parsed` rides along for its title and nothing else. Its `date` is
         # whatever today happened to be, and `dates()` refuses to hand it out.
-        return Resolved(raw, parsed, tuple(hits), None, undated=True)
+        return Resolved(raw, parsed, tuple(hits), None, subject=subject, undated=True)
 
     if not parsed.date_explicit:
         return Resolved(
@@ -337,7 +398,7 @@ def resolve(
         count = max(1, min(MAX_OCCURRENCES, -(-weeks // interval)))
         recurrence = Recurrence(interval_weeks=interval, count=count)
 
-    return Resolved(raw, parsed, tuple(hits), recurrence)
+    return Resolved(raw, parsed, tuple(hits), recurrence, subject=subject)
 
 
 def resolve_all(
