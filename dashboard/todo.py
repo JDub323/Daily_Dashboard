@@ -1,7 +1,7 @@
 """Aliases, recurrence, and the rule that a due date has to be typed.
 
 The calendar box already knew how to turn a line into a title and a span
-(`calparse`) and how to pick a calendar for it (`calclass`). What it did not
+(`calparse`). What it did not
 know is that most of what gets typed into it is *homework* -- a thing with a
 subject, a due date, and a state of being done or not. This module is that
 layer, and it is deliberately thin: three transformations on the text before
@@ -96,6 +96,29 @@ the sentence put it, because there it is grammar rather than a label.
 The subject is also recognised when it was typed out in full rather than
 abbreviated -- a syllabus pasted line by line says "Object Oriented SWE
 Homework 5", hits no alias, and was otherwise filed as belonging to no class.
+
+--- which calendar ---------------------------------------------------------
+
+Decided by what was typed, never guessed. This replaced a picker whose `auto`
+setting and trained classifier were wrong often enough to be scrapped
+(2026-11-09). First match wins:
+
+    \\event          Special Events, whatever else the line says
+    "Calendar"      that calendar, by name, any case
+    \\gym            Training
+    class + exam    Tests        (exam, test, midterm, final, quiz)
+    class           Homework
+    anything else   Special Events
+
+`\\event`, `\\gym` and the quoted name are removed from the title; the exam
+word is not, since "Midterm 2 — Operating Systems" is the title. The two
+sigils carry a backslash so the plain words stay plain: "go to the gym with
+nate" is a Special Event like any other sentence. They are stripped before the
+aliases run, which is what keeps them apart from the undocumented `\\os`
+escape -- by the time that pattern sees the line, they are gone.
+
+The calendar decides todo or event as it always has (`[todo].todo_calendars`),
+so a class line is homework you can tick and a line with no class is not.
 """
 
 from __future__ import annotations
@@ -144,14 +167,20 @@ UNTIL = re.compile(r"\buntil\s+(.+)$", re.I)
 # word boundary is what keeps "todos for friday" an ordinary Friday event.
 TODO = re.compile(r"^\s*todo\b\s*:?\s*", re.I)
 
+# The routing words -- see "which calendar" in the module docstring.
+EVENT = re.compile(r"\\event\b", re.I)
+GYM = re.compile(r"\\gym\b", re.I)
+# Straight or curly, since a phone keyboard types the curly ones. Single quotes
+# are not quotes here: they are apostrophes far more often than not.
+QUOTED = re.compile(r"[\"“”]([^\"“”]*)[\"“”]")
+EXAM = re.compile(r"\b(tests?|exams?|midterms?|finals?|quiz(?:zes)?)\b", re.I)
+
 
 class AliasHit(NamedTuple):
     key: str
     """What was typed, as it was typed."""
     name: str
     """What it stood for."""
-    calendar: str | None
-    """The subject's own calendar, if it names one."""
 
 
 class Recurrence(NamedTuple):
@@ -179,6 +208,15 @@ class Resolved(NamedTuple):
     without an event -- see the module docstring. `parsed` is still set, because
     the title still had to be read out of the text; only its `date` is
     meaningless and nothing may use it."""
+    event: bool = False
+    """`\\event` was typed. Overrides every other routing word."""
+    gym: bool = False
+    """`\\gym` was typed."""
+    quoted: str | None = None
+    """The calendar named in quotes, as typed. Matched against the account by
+    `route`, which is the only place that knows what exists."""
+    exam: bool = False
+    """An exam word was typed. Only means Tests on a line that has a class."""
 
     @property
     def ok(self) -> bool:
@@ -238,7 +276,7 @@ def expand(
         if subject is None:
             return match.group(0)
         name = getattr(subject, "name", None) or str(subject)
-        hits.append(AliasHit(word, name, getattr(subject, "calendar", None)))
+        hits.append(AliasHit(word, name))
         return name
 
     return pattern.sub(swap, text), hits
@@ -253,13 +291,16 @@ def _leads(title: str, subject: str) -> bool:
 def subject_of(title: str, hits: list[AliasHit], subjects: dict[str, object]) -> str | None:
     """The class a line is for. An alias wins; failing that, a name typed out.
 
-    Longest name first, for the reason `compile_aliases` sorts its keys.
+    A typed-out name counts anywhere in the line, as whole words -- it decides
+    the calendar now, and "finish the operating systems project friday" is as
+    much that class's homework as a line that leads with it. Longest name
+    first, for the reason `compile_aliases` sorts its keys.
     """
     if hits:
         return hits[0].name
     names = {getattr(s, "name", None) or str(s) for s in subjects.values()}
     for name in sorted(names, key=len, reverse=True):
-        if _leads(title, name):
+        if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", title, re.I):
             return name
     return None
 
@@ -321,6 +362,65 @@ def _todo(text: str) -> tuple[str, bool]:
     return text[match.end() :], True
 
 
+def _routing(text: str) -> tuple[str, bool, bool, list[str]]:
+    """Pull `\\event`, `\\gym` and any "quoted" names off the line.
+
+    Returns the rest, then event, gym, and the quoted names in order. Every
+    occurrence goes, so a sigil typed twice leaves nothing in the title.
+    """
+    quoted = [m.group(1).strip() for m in QUOTED.finditer(text)]
+    text = QUOTED.sub(" ", text)
+    event = EVENT.search(text) is not None
+    text = EVENT.sub(" ", text)
+    gym = GYM.search(text) is not None
+    text = GYM.sub(" ", text)
+    return text, event, gym, quoted
+
+
+class Calendars(NamedTuple):
+    """The four calendars the routing words name. From config."""
+
+    default: str
+    classes: str
+    exams: str
+    gym: str
+
+
+def route(
+    line: Resolved, calendars: Calendars, writable: list[str]
+) -> tuple[str | None, str, str | None]:
+    """Which calendar a dated line goes to: `(calendar, source, error)`.
+
+    `writable` is the account's writable calendars. Empty means they could not
+    be read, and then nothing is checked -- the preview must not fail because
+    gcalcli blinked, and the add re-reads the list before it writes anything.
+    """
+    if line.event:
+        name, source = calendars.default, "event"
+    elif line.quoted is not None:
+        # Case-insensitive but otherwise exact. gcalcli matches `--calendar` as
+        # a regex against every name, so passing the typed text through would
+        # either match several calendars or the wrong one.
+        match = next((w for w in writable if w.lower() == line.quoted.lower()), None)
+        if match is None and writable:
+            return None, "quoted", (
+                f"no calendar called “{line.quoted}” — yours are {', '.join(writable)}"
+            )
+        return match or line.quoted, "quoted", None
+    elif line.gym:
+        name, source = calendars.gym, "gym"
+    elif line.subject and line.exam:
+        name, source = calendars.exams, "exam"
+    elif line.subject:
+        name, source = calendars.classes, "class"
+    else:
+        name, source = calendars.default, "default"
+
+    if writable and name not in writable:
+        return None, source, f"“{name}” is not one of your calendars — fix it in config.toml"
+    return name, source, None
+
+
 def _recurrence(text: str) -> tuple[str, int | None]:
     """Rewrite the recurrence phrase away, keeping any weekday it named."""
     if match := EVERY.search(text):
@@ -346,17 +446,32 @@ def resolve(
 ) -> Resolved:
     """One line -> what it means, or why it cannot be written.
 
-    Order matters and is the whole design. Aliases first, because they are a
+    Order matters and is the whole design. The routing words first, so nothing
+    downstream mistakes them for text. Then aliases, because they are a
     substitution on the text a human typed and everything downstream should see
-    the expanded form -- the preview, the title, and the classifier all agree
-    that way. Then the recurrence clauses, which are removed so that
+    the expanded form. Then the recurrence clauses, which are removed so that
     `calparse` never sees a "week" it might read as a date. Then the parse.
     """
     raw = text.strip()
     if not raw:
         return Resolved(raw, None, (), None, "empty line")
 
-    expanded, hits = expand(raw, subjects, pattern)
+    # Before the aliases, so `\event` can never be read as an escaped alias,
+    # and so a quoted calendar name is never expanded as if it were a class.
+    body, event, gym, quoted = _routing(raw)
+    if len(quoted) > 1 and not event:
+        return Resolved(raw, None, (), None, "two calendars in quotes — keep one")
+    if quoted and not quoted[0] and not event:
+        return Resolved(raw, None, (), None, "empty quotes — put a calendar name in them")
+    routing = {
+        "event": event,
+        "gym": gym,
+        "quoted": quoted[0] if quoted else None,
+        # Read before expansion, so a class *name* cannot supply the word.
+        "exam": EXAM.search(body) is not None,
+    }
+
+    expanded, hits = expand(body, subjects, pattern)
     # Before the recurrence clauses and well before `calparse`, for the reason
     # they are stripped too: a word left in the text becomes part of the title.
     body, undated = _todo(expanded)
@@ -398,7 +513,7 @@ def resolve(
         count = max(1, min(MAX_OCCURRENCES, -(-weeks // interval)))
         recurrence = Recurrence(interval_weeks=interval, count=count)
 
-    return Resolved(raw, parsed, tuple(hits), recurrence, subject=subject)
+    return Resolved(raw, parsed, tuple(hits), recurrence, subject=subject, **routing)
 
 
 def resolve_all(

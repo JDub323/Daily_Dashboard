@@ -145,16 +145,10 @@ export default {
   // Whether the first, wider warm-up has happened. See `prefetch`.
   warmed: false,
 
-  // The picker's selection, "" meaning auto. Held on the panel rather than in
-  // the box because every add re-renders the panel and so rebuilds the box:
-  // filing three things onto Homework in a row should not mean choosing it
-  // three times.
-  target: "",
-
   async render(node) {
     // The add box outlives the render, and has to. Building a fresh one each
     // time threw away whatever was half-typed the moment the five-minute live
-    // refresh landed — and took the picker's selection with it.
+    // refresh landed.
     this.box ??= quickAdd(this, node);
     const box = this.box;
     const focus = box.focusState();
@@ -313,7 +307,6 @@ export default {
     });
 
     const hues = hueMap(week.calendars.map((c) => c.name));
-    box.setCalendars(week.calendars.filter((c) => c.writable).map((c) => c.name));
 
     const byDay = new Map(days.map((d) => [isoOf(d), { allDay: [], timed: [] }]));
     for (const event of week.events) {
@@ -418,13 +411,10 @@ function header(panel, node, days) {
   return el("div.cal-head", null,
     el("div.cal-span", { text: `${span}, ${first.getFullYear()}` }),
     el("div.row", null,
-      // Beside the week's own controls rather than beside the box: the question
-      // it answers ("how does typing into this thing work") is asked about the
-      // panel, and the `?` down by the box already means something narrower —
-      // it is the alias table.
+      // The box's cheat sheet: routing words, dates, todo, and the aliases.
       el("button.ghost", {
         text: "?",
-        title: "how the box works — events, todos and aliases",
+        title: "cheat sheet for the box",
         "aria-label": "how the box works",
         onclick: openCalendarHelp,
       }),
@@ -544,9 +534,8 @@ function legend(calendars, hues) {
 // --- the add box -----------------------------------------------------------
 //
 // One box, and it writes two kinds of thing. Typing resolves a preview
-// server-side — the same parse, the same aliases and the same classifier the
-// write will use, so what is drawn under the box is what is about to happen
-// rather than a second implementation of it that can drift.
+// server-side — the same parse, the same aliases and the same routing the
+// write will use, so what is drawn under the box is what is about to happen.
 //
 // It is a textarea rather than an input because the case it has to be good at
 // is a semester's reading list arriving in one paste. Every line previews
@@ -554,91 +543,22 @@ function legend(calendars, hues) {
 // written stay behind with their errors while the rest disappear — one typo in
 // forty lines must not cost the other thirty-nine.
 //
-// --- todo or event ---------------------------------------------------------
-//
-// There is no mode switch and no sigil. The target calendar decides: `Homework`
-// and `Tests` mean work, which gets a row in the list below and a checkbox;
-// anything else is an ordinary event. The picker that chooses it was already
-// on screen and already says where the thing is going, so the distinction
-// costs no vocabulary at all.
-//
-// `auto` is the default and is *not* the model — it is subject, then the tests
-// rule, then Homework, because nineteen dated lines in twenty are homework and
-// a two-thirds-accurate guess is a poor way to overrule that. `learned` is the
-// model, one Tab away, for the lines that are not work.
-//
-// Choosing a calendar explicitly is also the training signal: the server
-// records it against what it would otherwise have picked, so the same phrasing
-// stops being wrong.
-//
-// Only writable calendars are listed. A `reader` calendar — the US holidays
-// feed, a shared course calendar — is drawn in the grid and can never be
-// written to, and offering it would be offering a guaranteed failure.
+// The calendar is read off the words typed — `\event`, a "quoted" name,
+// `\gym`, a class, an exam word — and nothing else. There was a dropdown with
+// a trained `auto`; it guessed wrong often enough to be scrapped (2026-11-09).
+// See `todo.route` for the order, and the `?` in the header for the sheet.
 
-// The picker's two sentinels. `AUTO` is the deterministic default policy and
-// is what the box sits on; `MODEL` hands the line to the classifier.
-const AUTO = "";
-const MODEL = "model";
-
-// How the calendar was arrived at, in the preview's own words. `default` and
-// `fallback` are deliberately not the same phrase: the first is a confident
-// prior — work is homework — and the second is the model admitting it has
-// nothing, which is worth telling apart when you are deciding whether to Tab.
+// Which word decided the calendar, in the preview's own words.
 const SOURCE_LABEL = {
-  rule: "rule",
-  model: "learned",
-  correction: "corrected",
-  fallback: "no guess",
-  subject: "subject",
+  event: "\\event",
+  quoted: "quoted",
+  gym: "\\gym",
+  exam: "class + exam",
+  class: "class",
   default: "default",
-  chosen: "chosen",
   // Nothing decided a calendar, because the line does not want one.
   todo: "undated",
 };
-
-
-/**
- * The alias list, behind the circled `?`.
- *
- * A table rather than a tooltip because the question it answers is "what did I
- * call that course", which is asked while looking at an *empty* box — and the
- * answer is something you scan, not a sentence you read.
- *
- * Fetched on first open rather than with the week. It is configuration that
- * changes once a semester, nobody opens it on most days, and the panel it
- * hangs off already makes two requests on every five-minute refresh.
- */
-function aliasList() {
-  const box = el("div.cal-aliases", { hidden: true });
-  let loaded = false;
-
-  const load = async () => {
-    try {
-      const { aliases } = await api.get("/api/todo", { date: api.today() });
-      mount(box,
-        aliases.length
-          ? el("dl.cal-aliases-list", null,
-              ...aliases.flatMap((a) => [
-                el("dt", { text: a.key }),
-                el("dd", { text: a.calendar ? `${a.name} → ${a.calendar}` : a.name }),
-              ]),
-            )
-          : el("span.faint", { text: "no aliases configured — see [todo.subjects]" }),
-      );
-      loaded = true;
-    } catch (error) {
-      mount(box, el("span.cal-pv-warn", { text: error.message }));
-    }
-  };
-
-  return {
-    node: box,
-    toggle() {
-      box.hidden = !box.hidden;
-      if (!box.hidden && !loaded) load();
-    },
-  };
-}
 
 /** One previewed line: what it will write, or why it will not. */
 function previewLine(line) {
@@ -683,82 +603,20 @@ function previewLine(line) {
 
 function quickAdd(panel, node) {
   const input = el("textarea.cal-input", {
-    placeholder: "fpm Thornhill Chapter 3 due thursday   ·   one per line, ctrl+enter to add",
+    placeholder: "os reading 4 due thursday   ·   ? for the cheat sheet",
     spellcheck: false,
     autocomplete: "off",
     rows: 1,
   });
-  const picker = el("select.cal-picker", {
-    title: "which calendar to add to — Tab cycles",
-    "aria-label": "target calendar",
-  });
-  // Was a second `?`, which stopped being legible the moment the header grew
-  // one of its own: two identical buttons on one card asking you to guess
-  // which is the smaller question. This one is named after its table.
-  const help = el("button.ghost.cal-help", {
-    text: "aliases",
-    title: "what the aliases expand to",
-    "aria-label": "alias list",
-  });
   const preview = el("div.cal-preview");
-  const aliases = aliasList();
-
-  help.addEventListener("click", () => aliases.toggle());
-
-  // The model behind `learned` refits itself at boot, when a calendar appears
-  // or disappears, and after every correction — but none of those re-read the
-  // event history, which is cached for a day and is most of what it learns
-  // from. On a server left running, this is the only way to say "look at my
-  // calendars again".
-  const retrain = el("button.ghost.cal-retrain", {
-    text: "retrain",
-    title: "re-read the calendars and refit the model behind “learned”",
-    onclick: async () => {
-      retrain.disabled = true;
-      const said = retrain.textContent;
-      retrain.textContent = "retraining…";
-      try {
-        const status = await api.postRaw("/api/calendar/retrain", {});
-        mount(preview,
-          el("span.cal-pv-src", {
-            text: status.fitted
-              ? `refitted on ${status.samples} events across ${status.calendars.length}` +
-                ` calendars${status.corrections ? `, ${status.corrections} corrections` : ""}`
-              : (status.unavailable ?? "could not fit a model"),
-          }),
-        );
-      } catch (error) {
-        mount(preview, el("span.cal-pv-warn", { text: `retrain failed: ${error.message}` }));
-      } finally {
-        retrain.disabled = false;
-        retrain.textContent = said;
-      }
-    },
-  });
-
-  // The controls sit in their own row so the box can shed them when nobody is
-  // typing. Open, this block is 176px of the home tab held permanently by three
-  // buttons, a dropdown and an empty preview line — for a box that is used a
-  // few times a day and is one keystroke (`i`) from being ready. It comes back
-  // whole on focus, on hover, and whenever there is text in it, so nothing is
-  // ever hidden while it could matter.
-  const controls = el("div.cal-add-controls", null, picker, help, retrain);
-  const wrap = el("div.cal-add", null,
-    el("div.cal-add-row", null, input, controls),
-    aliases.node,
-    preview,
-  );
+  const wrap = el("div.cal-add", null, input, preview);
 
   let lines = [];
-  let writable = [];
   let timer = null;
   let sequence = 0;
 
   /** Open while it holds anything, so a half-typed line cannot fold away. */
   const markFilled = () => wrap.classList.toggle("filled", input.value.trim() !== "");
-
-  /** The picker is the single source of truth; `auto` defers to the default. */
-  const chosen = () => picker.value || null;
 
   /**
    * Grow with the content. A one-line box that scrolls hides the paste.
@@ -773,25 +631,6 @@ function quickAdd(panel, node) {
     input.style.height = "auto";
     const wanted = input.scrollHeight;
     if (wanted > 0) input.style.height = `${Math.min(wanted, 260)}px`;
-  };
-
-  const setCalendars = (names) => {
-    // The picker outlives the render, so rebuilding its options on every
-    // refresh would be replacing a control the user may have open, for no
-    // reason. Only a genuine change to the account's calendars redraws it.
-    if (names.length === writable.length && names.every((n, i) => n === writable[i])) return;
-    writable = names;
-    mount(picker,
-      el("option", { value: AUTO, text: "auto" }),
-      ...names.map((name) => el("option", { value: name, text: name })),
-      // Last, so Tab reaches every real calendar before offering the guess.
-      el("option", { value: MODEL, text: "learned" }),
-    );
-    // Restore the panel's choice, and fall back to auto if that calendar is
-    // gone — deleting the calendar you had selected must not leave the box
-    // pointed at something that cannot be written to.
-    picker.value = names.includes(panel.target) || panel.target === MODEL ? panel.target : AUTO;
-    panel.target = picker.value;
   };
 
   const draw = () => {
@@ -810,11 +649,7 @@ function quickAdd(panel, node) {
     }
     const mine = ++sequence;
     try {
-      const got = await api.postRaw("/api/calendar/preview", {
-        text,
-        today: api.today(),
-        ...(chosen() ? { calendar: chosen() } : {}),
-      });
+      const got = await api.postRaw("/api/calendar/preview", { text, today: api.today() });
       // A slower earlier keystroke must not overwrite a newer answer.
       if (mine !== sequence) return;
       lines = got.lines;
@@ -825,11 +660,6 @@ function quickAdd(panel, node) {
       mount(preview, el("span.cal-pv-warn", { text: error.message }));
     }
   };
-
-  picker.addEventListener("change", () => {
-    panel.target = picker.value;
-    resolve();
-  });
 
   input.addEventListener("input", () => {
     fit();
@@ -847,29 +677,17 @@ function quickAdd(panel, node) {
     // still write the events a slow one would have written.
     clearTimeout(timer);
 
-    const target = chosen();
     input.disabled = true;
-    picker.disabled = true;
     mount(preview, el("span.faint", { text: "adding…" }));
     try {
-      const result = await api.postRaw("/api/calendar/add", {
-        text,
-        today: api.today(),
-        // Omitted under `auto`: the server then uses its own policy and
-        // records no correction, which is right — nothing was corrected.
-        ...(target ? { calendar: target } : {}),
-      });
+      const result = await api.postRaw("/api/calendar/add", { text, today: api.today() });
       // What failed stays in the box, in the words it was typed in, so the fix
       // is an edit. What was written is gone, because it is on the calendar
       // now and the grid below is about to show it.
       input.value = result.failed.map((line) => line.raw).join("\n");
       lines = result.failed;
       input.disabled = false;
-      picker.disabled = false;
       fit();
-      // The picker keeps its selection across an add. Filing three things onto
-      // Tests in a row should not mean choosing it three times.
-      //
       // This render redraws the grid around the box rather than replacing it,
       // so the week does not blink out and back while the new events arrive.
       // `forget` first, and it has to be first: a line can name any date, so
@@ -882,38 +700,20 @@ function quickAdd(panel, node) {
       draw();
     } catch (error) {
       input.disabled = false;
-      picker.disabled = false;
       mount(preview, el("span.cal-pv-warn", { text: `failed: ${error.message}` }));
     }
   };
 
   input.addEventListener("keydown", async (event) => {
-    if (event.key === "Tab" && picker.options.length > 1) {
-      // Tab switches dashboard tabs everywhere else, so this has to stop the
-      // app-level handler as well as the browser's own focus move. It steps the
-      // picker rather than keeping a parallel notion of the target, so the
-      // keyboard and the mouse cannot disagree — and it wraps through `auto`,
-      // which is how you get back to the default after overruling it.
-      event.preventDefault();
-      event.stopPropagation();
-      const n = picker.options.length;
-      picker.selectedIndex = (picker.selectedIndex + (event.shiftKey ? -1 : 1) + n) % n;
-      panel.target = picker.value;
-      resolve();
-      return;
-    }
     if (event.key === "Escape") {
       // Two presses, two things, and the second one has to be the way out.
       // Esc clears a box you have typed into — but on a box that is already
-      // empty and back on `auto` it is you asking to leave, so it falls
-      // through to the app handler, which blurs and puts the ring back on the
-      // card. Swallowing it either way made this box a room with no door.
-      if (!input.value && picker.value === AUTO) return;
+      // empty it is you asking to leave, so it falls through to the app
+      // handler, which blurs and puts the ring back on the card.
+      if (!input.value) return;
       event.stopPropagation();
       input.value = "";
       lines = [];
-      picker.value = AUTO;
-      panel.target = AUTO;
       fit();
       draw();
       return;
@@ -929,7 +729,6 @@ function quickAdd(panel, node) {
 
   return {
     node: wrap,
-    setCalendars,
 
     /** What the caret was doing before a re-render, or null if it was elsewhere. */
     focusState: () =>

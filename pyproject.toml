@@ -20,20 +20,12 @@ dependencies = [
     # something. `dashboard/webauthn.py` imports it lazily, so a venv that
     # predates this still boots -- the panel says what to run instead.
     "cryptography>=42",
-    # Picks which calendar a quick-added event belongs on, from the ~380
-    # distinct event titles already sitting in the account's own calendars --
-    # the labels are free, because an event's calendar *is* the label.
-    # `dashboard/calclass.py` imports it lazily, like cryptography above: a
-    # venv that predates this still boots, and the classifier falls back to its
-    # keyword rules with the reason shown in the panel.
-    "scikit-learn>=1.4",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
 # The Forerunner sync. Optional, and lazily imported in `dashboard/garmin.py`
-# like cryptography and scikit-learn above, for a sharper reason than either of
-# them: this is an unofficial client against a private API that has already
+# like cryptography above, for a sharper reason than it: this is an unofficial client against a private API that has already
 # broken this integration's predecessor once (`garth`, killed by Garmin's March
 # 2026 auth change). A hard dependency on it would mean the day it breaks
 # again is a day the dashboard does not start.

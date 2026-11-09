@@ -367,7 +367,7 @@ def read_day(client: Any, date: dt.date) -> Iterator[tuple[HealthMetric, float]]
 def installed() -> bool:
     """Whether `garminconnect` is importable in this venv.
 
-    Lazily, like `cryptography` in webauthn.py and scikit-learn in calclass.py:
+    Lazily, like `cryptography` in webauthn.py:
     a venv predating this feature still boots, and the panel says what to
     install rather than the server refusing to start.
     """

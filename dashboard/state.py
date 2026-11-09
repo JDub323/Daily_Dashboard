@@ -978,10 +978,13 @@ def todo_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.TodoPanel
     return api.TodoPanel(
         items=repo.todos(include_done_since=today - dt.timedelta(days=14)),
         aliases=[
-            api.TodoAlias(key=key, name=s.name, calendar=s.calendar)
+            api.TodoAlias(key=key, name=s.name)
             for key, s in sorted(cfg.todo.subjects.items())
         ],
-        default_calendar=cfg.todo.default_calendar,
+        default_calendar=cfg.todo.class_calendar,
+        exam_calendar=cfg.todo.exam_calendar,
+        event_calendar=cfg.calendar.default_calendar,
+        gym_calendar=cfg.calendar.gym_calendar,
         todo_calendars=cfg.todo.todo_calendars,
         recur_weeks=cfg.todo.recur_weeks,
     )

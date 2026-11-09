@@ -47,7 +47,6 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (
-    calclass,
     content,
     feeds,
     feel,
@@ -134,23 +133,6 @@ async def lifespan(app: FastAPI):
     )
     app.state.challenges = webauthn.Challenges()
     app.state.unlocks = webauthn.Unlocks(cfg.portfolio.unlock_seconds)
-    app.state.calendar_clf = calclass.CalendarClassifier(cfg.calendar.default_calendar)
-    app.state.calendar_fit_lock = threading.Lock()
-    # Fitted off the request path, in the background.
-    #
-    # The training data is a single `gcalcli agenda` over several years, which
-    # measures about 8 seconds on this account -- and the alternative to this
-    # thread is that the *first thing typed* after a restart pays for all of
-    # it before the preview line appears. Lazy would be the wrong kind of
-    # thrifty for a box whose whole promise is that it answers as you type.
-    #
-    # Daemon, and every failure inside is logged rather than raised: a
-    # classifier that could not be fitted degrades to the keyword rules, which
-    # is not a reason to hold up or take down the server.
-    if cfg.calendar.warm_on_start:
-        threading.Thread(
-            target=_warm_calendar_model, args=(app,), name="calendar-fit", daemon=True
-        ).start()
     # The feel pings. The one thread here that runs on the laptop's clock rather
     # than on a request -- see the head of `dashboard/feel.py` for why that is
     # the one place the server may ask what time it is.
@@ -254,32 +236,9 @@ Beat = Annotated[
 
 # --- the calendar quick-add ------------------------------------------------
 #
-# Three pieces: `calparse` turns the line into a title and a span, `calclass`
-# picks the calendar, and the fit that connects them is lazy. Lazy because the
-# training data comes out of gcalcli -- a few seconds, on an account with years
-# of history -- and boot is not the moment to spend that. The first preview
-# pays for it, every one after is a matrix multiply.
-
-
-# What the picker sends to mean "let the classifier decide". Everything else it
-# sends is a calendar name, and `None` -- the picker's own default, labelled
-# `auto` -- means the deterministic policy in `_target`. The two are not the
-# same thing and the naming has to keep saying so: `auto` is subject, rule,
-# then Homework, and never consults the model.
-MODEL_PICK = "model"
-
-# `calendar_correction.source` is a closed set in the schema, written when the
-# only stages were the classifier's. The two the todo layer adds are both
-# fixed decisions rather than opinions, so they file as what they are: a
-# subject's own calendar is a rule, and the Homework default is a fallback.
-_CORRECTION_SOURCE = {
-    "rule": "rule",
-    "model": "model",
-    "correction": "correction",
-    "fallback": "fallback",
-    "subject": "rule",
-    "default": "fallback",
-}
+# Two pieces: `calparse` turns the line into a title and a span, and
+# `todo.route` reads the calendar off the words typed -- `\event`, a "quoted"
+# name, `\gym`, a class and an exam word. There is no guess anywhere in it.
 
 
 def _week_start(date: dt.date, starts_on: int) -> dt.date:
@@ -287,159 +246,24 @@ def _week_start(date: dt.date, starts_on: int) -> dt.date:
     return date - dt.timedelta(days=(date.weekday() - starts_on) % 7)
 
 
-def _describe_change(before: list[str], after: list[str]) -> str:
-    """"+Thesis, -Meals" -- what moved, for the one line the refit logs."""
-    gone = [c for c in before if c not in after]
-    new = [c for c in after if c not in before]
-    return ", ".join([*(f"+{c}" for c in new), *(f"-{c}" for c in gone)]) or "reordered"
-
-
-def _fit_calendar_model(state: Any, fetch: Feeds, repo: Repository, *, force: bool = False) -> None:
-    """Fit on the account's history plus every correction.
-
-    Failures here are logged and swallowed. The classifier is an assistant to a
-    text box: with no model the rules still fire and the default still applies,
-    which is worse than a fit but far better than a quick-add box that 503s
-    because gcalcli was briefly unreachable.
-    """
-    clf: calclass.CalendarClassifier = state.calendar_clf
-
-    # The calendar list is read *before* deciding whether to refit, and that
-    # ordering is the whole of this function's robustness to calendars being
-    # created, renamed or deleted. Fitting once at boot froze the set of
-    # calendars the box would ever offer: a calendar made afterwards was missing
-    # from the Tab cycle until a restart, and one deleted afterwards stayed in
-    # the model, could still be predicted, and failed at gcalcli with "No
-    # available calendar to use".
-    #
-    # Read *outside* the fit lock, which matters more than it looks. Every
-    # keystroke in the quick-add box comes through here, and while the list is
-    # usually a cached dict lookup, it is a subprocess call whenever
-    # `list_cache_seconds` has passed. Holding the lock across that made one
-    # slow gcalcli stall every preview behind it -- and a gcalcli that hung
-    # would freeze the box for the full timeout, which is indistinguishable
-    # from the feature being broken.
-    try:
-        writable = [c.name for c in fetch.calendars() if c.writable]
-    except (FeedError, OSError) as e:
-        # Keep whatever model is already fitted -- a momentarily unreachable
-        # gcalcli is not a reason to forget the classifier.
-        if not clf.fitted:
-            clf.unavailable = f"could not read the calendar list ({e})"
-            log.warning("calendar classifier: %s", clf.unavailable)
-        return
-
-    # Compared as a set: what the model is fitted against is *which* calendars
-    # exist, not the order gcalcli happened to print them in. gcalcli sorts by
-    # access role and nothing promises a stable order within one, so comparing
-    # sequences would refit -- an eight-second history fetch -- over a reshuffle
-    # that changes nothing.
-    if clf.fitted and not force and set(writable) == set(clf.targets):
-        return
-
-    with state.calendar_fit_lock:
-        # Re-checked now the lock is held: several previews can arrive at once
-        # and only the first of them should pay for the fit.
-        if clf.fitted and not force and set(writable) == set(clf.targets):
-            return
-        if clf.fitted and set(writable) != set(clf.targets):
-            log.info(
-                "calendar set changed (%s); refitting",
-                _describe_change(clf.targets, writable),
-            )
-
-        try:
-            samples = calclass.samples_from_events(
-                fetch.calendar_history(dt.date.today()), writable
-            )
-        except (FeedError, OSError) as e:
-            clf.unavailable = f"could not read the calendar history ({e})"
-            log.warning("calendar classifier: %s", clf.unavailable)
-            return
-
-        # Corrections last so they win the dedupe inside `fit`, and heavier:
-        # they are the only labels anyone gave on purpose.
-        for text, chosen in repo.calendar_corrections():
-            if chosen in writable:
-                samples.append(calclass.Sample(text, chosen, calclass.CORRECTION_WEIGHT))
-        try:
-            clf.fit(samples, writable)
-        except Exception:
-            log.exception("calendar classifier failed to fit")
-            clf.unavailable = "the classifier failed to fit; using rules only"
-
-
-def _warm_calendar_model(app: FastAPI) -> None:
-    try:
-        _fit_calendar_model(app.state, app.state.feeds, Repository(app.state.db.conn))
-    except Exception:
-        log.exception("calendar classifier warm-up failed")
-
-
-def _target(
-    state: Any, cfg: Settings, resolved: todo.Resolved, picked: str | None
-) -> tuple[str, str]:
-    """Which calendar this line goes to, and how that was decided.
-
-    Four stages, most specific first, and the ordering is the whole policy:
-
-      the picker      an explicit choice is never second-guessed
-      the subject     `[todo.subjects].calendar`, where one names its own
-      the rule        `calclass.RULES` -- "test", "exam", "final" mean Tests
-      the default     Homework, because a thing with a due date is homework
-
-    The learned model is deliberately *not* in that list. It sits behind the
-    picker's `auto`, and only there. On this account it is right about two
-    thirds of the time, which is a fine assistant and a poor default -- and the
-    thing it would be overruling is a prior that holds for nineteen lines in
-    twenty. Choosing `auto` asks for the guess; not choosing it should not.
-    """
-    if picked:
-        return picked, "chosen"
-    if resolved.parsed is None:
-        return cfg.todo.default_calendar, "fallback"
-
-    # Every configured name is checked against the account before it is used,
-    # the same way `calclass.RULES` are. A `[todo]` block naming a calendar
-    # that has since been renamed would otherwise send gcalcli a `--calendar`
-    # it cannot match, and that surfaces as a failed write rather than as the
-    # misconfiguration it is.
-    writable = set(state.calendar_clf.targets)
-
-    for hit in resolved.hits:
-        if hit.calendar and (not writable or hit.calendar in writable):
-            return hit.calendar, "subject"
-
-    prediction = state.calendar_clf.predict(resolved.parsed.title)
-    if prediction.source == "rule":
-        return prediction.calendar, "rule"
-    if not writable or cfg.todo.default_calendar in writable:
-        return cfg.todo.default_calendar, "default"
-    return prediction.calendar, prediction.source
-
-
-def _auto(state: Any, resolved: todo.Resolved, cfg: Settings) -> tuple[str, str, list]:
-    """The classifier's answer, for when the picker says `auto`."""
-    if resolved.parsed is None:
-        return cfg.todo.default_calendar, "fallback", []
-    prediction = state.calendar_clf.predict(resolved.parsed.title)
-    return (
-        prediction.calendar,
-        prediction.source,
-        [api.CalendarGuess(calendar=c, score=s) for c, s in prediction.ranked],
+def _calendars(cfg: Settings) -> todo.Calendars:
+    return todo.Calendars(
+        default=cfg.calendar.default_calendar,
+        classes=cfg.todo.class_calendar,
+        exams=cfg.todo.exam_calendar,
+        gym=cfg.calendar.gym_calendar,
     )
 
 
 def _resolve_line(
-    state: Any, cfg: Settings, resolved: todo.Resolved, picked: str | None
+    cfg: Settings, resolved: todo.Resolved, writable: list[str]
 ) -> api.ResolvedEvent:
     """One read line -> what the box draws, and what the write will do."""
     parsed = resolved.parsed
 
     if resolved.undated:
-        # The classifier is not consulted, and that is the point rather than an
-        # optimisation: there is no event, so there is no calendar to pick, and
-        # a preview naming one would promise a Google event that never arrives.
+        # No event, so no calendar to pick, and a preview naming one would
+        # promise a Google event that never arrives.
         #
         # `parsed.warning` is dropped on purpose. On one of these it is always
         # "no day found; used today", which is the thing the line just declared
@@ -463,11 +287,9 @@ def _resolve_line(
             error=resolved.error,
         )
 
-    ranked: list[api.CalendarGuess] = []
-    if picked == MODEL_PICK:
-        calendar, source, ranked = _auto(state, resolved, cfg)
-    else:
-        calendar, source = _target(state, cfg, resolved, picked)
+    calendar, source, error = (None, "default", None)
+    if parsed is not None and resolved.error is None:
+        calendar, source, error = todo.route(resolved, _calendars(cfg), writable)
 
     return api.ResolvedEvent(
         title=parsed.title if parsed else resolved.raw,
@@ -476,14 +298,13 @@ def _resolve_line(
         end=parsed.end.strftime("%H:%M") if parsed and parsed.end else None,
         calendar=calendar,
         source=source,
-        ranked=ranked,
-        warning=(parsed.warning if parsed else None) or state.calendar_clf.unavailable,
+        warning=parsed.warning if parsed else None,
         raw=resolved.raw,
         aliases=[api.AliasHit(key=h.key, name=h.name) for h in resolved.hits],
         is_todo=calendar in cfg.todo.todo_calendars,
         recurrence=resolved.recurrence.label() if resolved.recurrence else None,
         dates=resolved.dates(),
-        error=resolved.error,
+        error=resolved.error or error,
     )
 
 
@@ -558,14 +379,17 @@ def _write_line(
 
 
 def _read_box(
-    state: Any, cfg: Settings, fetch: Feeds, repo: Repository, body: api.TodoWriteRequest
+    cfg: Settings, fetch: Feeds, body: api.TodoWriteRequest, *, strict: bool = False
 ) -> list[tuple[todo.Resolved, api.ResolvedEvent]]:
     """The whole box, read. Writes nothing and never raises on bad input.
 
     A line that cannot be written comes back carrying its own `error` rather
     than failing the request, because the request is thirty other lines that
-    are fine. The model is fitted here rather than per line -- it is only
-    consulted under `auto`, but the fit is the expensive part and it is shared.
+    are fine.
+
+    `strict` is the add: there the calendar list must be read, since it is what
+    checks a quoted name. The preview reads it if it can and checks nothing if
+    it cannot -- it must not stop previewing because gcalcli blinked.
     """
     lines = todo.resolve_all(
         body.text,
@@ -573,8 +397,13 @@ def _read_box(
         cfg.todo.subjects,
         default_weeks=cfg.todo.recur_weeks,
     )
-    _fit_calendar_model(state, fetch, repo)
-    return [(line, _resolve_line(state, cfg, line, body.calendar)) for line in lines]
+    try:
+        writable = [c.name for c in fetch.calendars() if c.writable]
+    except (FeedError, OSError):
+        if strict:
+            raise
+        writable = []
+    return [(line, _resolve_line(cfg, line, writable)) for line in lines]
 
 
 # --- error handling --------------------------------------------------------
@@ -1025,56 +854,21 @@ def _register(app: FastAPI) -> None:
         got = fetch.calendar(start, 7)
         return got.value.model_copy(update={"feed": _feed_meta(got)})
 
-    @app.post("/api/calendar/retrain")
-    def calendar_retrain(request: Request, fetch: Fetch, repo: Repo) -> api.ClassifierStatus:
-        """Refit the quick-add classifier now, against a freshly read account.
-
-        The model already refits on its own -- at boot, whenever a calendar is
-        created or deleted, and immediately after every correction. What none of
-        those do is re-read the *history*, which is cached for a day and is the
-        bulk of the training data. So on a server left running, events filed
-        since this morning are invisible to it, and the one thing you cannot do
-        from the box is say "look again".
-        """
-        fetch.invalidate("calendarhistory")
-        fetch.invalidate("calendarlist")
-        _fit_calendar_model(request.app.state, fetch, repo, force=True)
-
-        clf: calclass.CalendarClassifier = request.app.state.calendar_clf
-        return api.ClassifierStatus(
-            fitted=clf.fitted,
-            samples=clf.sample_count,
-            calendars=clf.targets,
-            corrections=len(repo.calendar_corrections()),
-            unavailable=clf.unavailable,
-        )
-
     @app.post("/api/calendar/preview")
-    def calendar_preview(
-        request: Request, cfg: Cfg, fetch: Fetch, repo: Repo, body: api.TodoWriteRequest
-    ) -> api.CalendarPreview:
+    def calendar_preview(cfg: Cfg, fetch: Fetch, body: api.TodoWriteRequest) -> api.CalendarPreview:
         """What the box means. Writes nothing, on purpose.
 
         Called on every keystroke (debounced), so it must never be the thing
-        that creates an event and must not depend on gcalcli being reachable --
-        a failed model leaves the parse, which is the half that matters most.
+        that creates an event and must not depend on gcalcli being reachable.
 
         It returns a line per line, errors included, because that is what makes
         a pasted reading list reviewable *before* twelve events exist.
         """
-        read = _read_box(request.app.state, cfg, fetch, repo, body)
-        try:
-            writable = [c.name for c in fetch.calendars() if c.writable]
-        except feeds.FeedError:
-            # The preview is not allowed to fail on the calendar list. Without
-            # it the picker keeps whatever it already had, which is strictly
-            # better than a box that stops previewing because gcalcli blinked.
-            writable = []
-        return api.CalendarPreview(lines=[line for _, line in read], calendars=writable)
+        return api.CalendarPreview(lines=[line for _, line in _read_box(cfg, fetch, body)])
 
     @app.post("/api/calendar/add")
     def calendar_add(
-        request: Request, cfg: Cfg, fetch: Fetch, repo: Repo, body: api.TodoWriteRequest
+        cfg: Cfg, fetch: Fetch, repo: Repo, body: api.TodoWriteRequest
     ) -> api.CalendarWrite:
         """Write the lines that can be written, and hand back the ones that cannot.
 
@@ -1082,21 +876,12 @@ def _register(app: FastAPI) -> None:
         costs thirty-nine good lines, and the box keeps what failed with the
         error attached, so the fix is an edit rather than a retype.
         """
-        read = _read_box(request.app.state, cfg, fetch, repo, body)
+        read = _read_box(cfg, fetch, body, strict=True)
         if not read:
             return api.CalendarWrite()
 
-        writable = [c.name for c in fetch.calendars() if c.writable]
-        if body.calendar and body.calendar != MODEL_PICK and body.calendar not in writable:
-            # Validated against the account rather than passed through: gcalcli
-            # matches `--calendar` as a *regex* against every calendar summary,
-            # so an unknown string does not fail cleanly -- it either matches
-            # several and is refused, or matches one nobody asked for.
-            raise ValueError(f"{body.calendar!r} is not a writable calendar")
-
         written: list[api.ResolvedEvent] = []
         failed: list[api.ResolvedEvent] = []
-        done: list[tuple[todo.Resolved, api.ResolvedEvent]] = []
         events = 0
 
         for resolved, line in read:
@@ -1109,33 +894,6 @@ def _register(app: FastAPI) -> None:
                 failed.append(line.model_copy(update={"error": str(e)}))
                 continue
             written.append(line)
-            done.append((resolved, line))
-
-        # One correction per commit, not per line. Choosing `Tests` for a paste
-        # is one decision about one paste, and recording it forty times would
-        # let a single afternoon's filing outvote three years of history.
-        #
-        # Recorded against what the box *would* have done, which has to be
-        # recomputed: `line.calendar` is already the override, so comparing the
-        # two would be comparing the choice with itself.
-        # The first *dated* line, not simply the first: an undated item was
-        # never filed anywhere, so it cannot be evidence about where the picker
-        # should have filed things.
-        dated = [(r, ln) for r, ln in done if not r.undated]
-        if body.calendar and body.calendar != MODEL_PICK and dated:
-            resolved, line = dated[0]
-            predicted, source = _target(request.app.state, cfg, resolved, None)
-            if predicted != body.calendar:
-                repo.record_calendar_correction(
-                    text=line.title,
-                    predicted=predicted,
-                    chosen=body.calendar,
-                    source=_CORRECTION_SOURCE.get(source, "fallback"),
-                )
-                # Refit now, not on the next restart: the correction exists so
-                # the same phrasing stops being wrong, and "stops being wrong
-                # later" is not what anyone means by that.
-                _fit_calendar_model(request.app.state, fetch, repo, force=True)
 
         log.info("calendar add: %d lines -> %d events, %d refused",
                  len(written), events, len(failed))
@@ -1208,10 +966,10 @@ def _register(app: FastAPI) -> None:
         if item.due_date == body.date:
             return state.todo_panel(cfg, repo, today)
 
-        calendar = item.calendar or next(
-            (s.calendar for s in cfg.todo.subjects.values()
-             if s.name == item.subject and s.calendar),
-            cfg.todo.default_calendar,
+        # An undated item has never been filed. It goes where the same line
+        # with a day in it would have: Homework for a class, else the default.
+        calendar = item.calendar or (
+            cfg.todo.class_calendar if item.subject else cfg.calendar.default_calendar
         )
         if item.start is None:
             when, duration, all_day = body.date.isoformat(), 1, True

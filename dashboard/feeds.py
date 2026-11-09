@@ -476,26 +476,6 @@ class Feeds:
             calendars=self.calendars(),
         )
 
-    def calendar_history(self, today: dt.date) -> list[CalendarEvent]:
-        """Years of events, for the classifier to be fitted on.
-
-        One agenda call covering the whole window rather than one per calendar:
-        `--details calendar` labels each row, which is the entire reason the
-        training set costs nothing to build.
-        """
-        cfg = self.settings.calendar
-        start = today - dt.timedelta(days=cfg.history_days)
-        # Forward as well as back. Next semester's classes are already on the
-        # calendar in August, and they are the most useful rows in the set.
-        end = today + dt.timedelta(days=cfg.history_days_ahead)
-        return self.cached(
-            "calendarhistory",
-            cfg.history_cache_seconds,
-            lambda: _parse_agenda(
-                self.gcalcli("agenda", str(start), str(end), "--tsv", "--details", "calendar")
-            ),
-        ).value
-
     def calendars(self) -> list[CalendarInfo]:
         """The account's calendar list, cached hard.
 

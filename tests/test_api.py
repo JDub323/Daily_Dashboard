@@ -962,7 +962,6 @@ def _no_gcalcli(monkeypatch, writable=("Special Events", "Tests", "Homework")):
         "calendars",
         lambda self: [api.CalendarInfo(name=n, access="owner") for n in writable],
     )
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", lambda self, today: [])
 
     def _add(self, **kwargs):
         written.update(kwargs)
@@ -1114,17 +1113,15 @@ def test_a_repeating_line_becomes_one_event_per_week(client, monkeypatch):
 
 
 def test_work_becomes_a_todo_and_an_event_does_not(client, monkeypatch):
-    """The target calendar is the whole todo/event distinction -- no mode, no
-    sigil. `[todo].todo_calendars` names which ones mean "this can be done"."""
-    _no_gcalcli(monkeypatch)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
-    client.post(
-        "/api/calendar/add",
-        json={"text": "brunch sunday", "today": DATE, "calendar": "Special Events"},
-    )
+    """A class makes it homework, and homework is a todo. A line with no class
+    goes to Special Events and is only an event."""
+    written = _no_gcalcli(monkeypatch)
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "brunch sunday", "today": DATE})
+    assert written["calendar"] == "Special Events"
     items = client.get("/api/todo", params={"date": DATE}).json()["items"]
-    assert [i["title"] for i in items] == ["Read ch4"]
-    assert items[0]["calendar"] == "Homework"  # the default, not the model
+    assert [i["title"] for i in items] == ["Read ch4 — Operating Systems"]
+    assert items[0]["calendar"] == "Homework"
 
 
 def test_ticking_an_item_takes_its_event_off_the_calendar(client, monkeypatch):
@@ -1135,13 +1132,13 @@ def test_ticking_an_item_takes_its_event_off_the_calendar(client, monkeypatch):
         "delete_calendar_event",
         lambda self, **kw: deleted.update(kw) or True,
     )
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     body = client.post(
         "/api/todo/done", json={"todo_id": item["id"], "done": True, "today": DATE}
     ).json()
-    assert deleted["title"] == "Read ch4"
+    assert deleted["title"] == "Read ch4 — Operating Systems"
     assert deleted["event_id"] == "ev1"
     assert body["items"][0]["done"] is True
     assert body["items"][0]["event_deleted"] is True
@@ -1156,7 +1153,7 @@ def test_an_event_already_gone_still_counts_as_removed(client, monkeypatch):
     """
     _no_gcalcli(monkeypatch)
     monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", lambda self, **kw: False)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     body = client.post(
@@ -1174,7 +1171,7 @@ def test_a_tick_survives_gcalcli_being_unreachable(client, monkeypatch):
         raise feeds.FeedError("gcalcli timed out after 20s")
 
     monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", _boom)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     body = client.post(
@@ -1192,7 +1189,7 @@ def test_moving_an_item_writes_the_new_event_before_deleting_the_old(client, mon
         feeds.Feeds, "delete_calendar_event",
         lambda self, **kw: calls.append(("delete", dict(written), kw)) or True,
     )
-    client.post("/api/calendar/add", json={"text": "read ch4 friday 2pm", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday 2pm", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
     written.clear()
 
@@ -1218,7 +1215,7 @@ def test_a_move_whose_old_event_sticks_still_moves_and_says_so(client, monkeypat
         raise feeds.FeedError("2 events match")
 
     monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", _boom)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     body = client.post(
@@ -1230,7 +1227,7 @@ def test_a_move_whose_old_event_sticks_still_moves_and_says_so(client, monkeypat
 
 def test_a_move_that_cannot_write_changes_nothing(client, monkeypatch):
     _no_gcalcli(monkeypatch)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     def _boom(self, **kw):
@@ -1267,7 +1264,7 @@ def test_moving_an_undated_item_gives_it_its_first_event(client, monkeypatch):
 def test_a_finished_item_cannot_be_moved(client, monkeypatch):
     _no_gcalcli(monkeypatch)
     monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", lambda self, **kw: True)
-    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    client.post("/api/calendar/add", json={"text": "os read ch4 friday", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
     client.post("/api/todo/done", json={"todo_id": item["id"], "done": True, "today": DATE})
 
@@ -1399,10 +1396,10 @@ def test_calendar_add_names_the_calendar_it_writes_to(client, monkeypatch):
     written = _no_gcalcli(monkeypatch)
     client.post(
         "/api/calendar/add",
-        json={"text": "analysis test wednesday from 9:25-10:30", "today": DATE},
+        json={"text": "os test wednesday from 9:25-10:30", "today": DATE},
     )
-    assert written["calendar"] == "Tests"  # the rule, ahead of the Homework default
-    assert written["title"] == "Analysis test"
+    assert written["calendar"] == "Tests"  # a class and an exam word
+    assert written["title"] == "Test — Operating Systems"
     assert written["when"].endswith("09:25")
     assert written["duration"] == 65
     assert written["all_day"] is False
@@ -1412,16 +1409,28 @@ def test_calendar_preview_writes_nothing(client, monkeypatch):
     written = _no_gcalcli(monkeypatch)
     body = client.post(
         "/api/calendar/preview",
-        json={"text": "move to ND 8am-10am wednesday", "today": DATE, "calendar": "model"},
+        json={"text": "move to ND 8am-10am wednesday", "today": DATE},
     ).json()
     line = body["lines"][0]
     assert line["title"] == "Move to ND"
     assert (line["start"], line["end"]) == ("08:00", "10:00")
-    # Under `learned` every writable calendar is offered, best first, so Tab
-    # can reach all of them. `auto` — the picker's default — ranks nothing,
-    # because it never asks the model.
-    assert {g["calendar"] for g in line["ranked"]} == {"Special Events", "Tests", "Homework"}
+    assert (line["calendar"], line["source"]) == ("Special Events", "default")
     assert written == {}
+
+
+def test_the_preview_still_reads_when_gcalcli_cannot(client, monkeypatch):
+    """No calendar list means nothing can be checked -- but the line is still
+    read and routed, rather than the preview going blank."""
+    _no_gcalcli(monkeypatch)
+
+    def _down(self):
+        raise feeds.FeedError("gcalcli timed out")
+
+    monkeypatch.setattr(feeds.Feeds, "calendars", _down)
+    line = client.post(
+        "/api/calendar/preview", json={"text": "os exam friday", "today": DATE}
+    ).json()["lines"][0]
+    assert (line["calendar"], line["error"]) == ("Tests", None)
 
 
 def test_the_calendar_list_says_which_ones_are_writable(client, monkeypatch):
@@ -1439,7 +1448,6 @@ def test_the_calendar_list_says_which_ones_are_writable(client, monkeypatch):
             api.CalendarInfo(name="Holidays in United States", access="reader"),
         ],
     )
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", lambda self, today: [])
     monkeypatch.setattr(
         feeds.Feeds,
         "calendar",
@@ -1454,16 +1462,15 @@ def test_the_calendar_list_says_which_ones_are_writable(client, monkeypatch):
     }
 
 
-def test_a_calendar_created_after_boot_becomes_usable(client, monkeypatch):
-    """The classifier is fitted once at boot, so the account it was fitted
-    against has to be re-checked rather than assumed."""
+def test_a_quoted_calendar_reaches_one_made_after_boot(client, monkeypatch):
+    """Quotes are how any calendar is reached, so one created this morning
+    has to work as soon as the calendar list is re-read."""
     live = ["Special Events", "Tests"]
     monkeypatch.setattr(
         feeds.Feeds,
         "calendars",
         lambda self: [api.CalendarInfo(name=n, access="owner") for n in live],
     )
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", lambda self, today: [])
     written: dict = {}
     monkeypatch.setattr(
         feeds.Feeds,
@@ -1471,86 +1478,58 @@ def test_a_calendar_created_after_boot_becomes_usable(client, monkeypatch):
         lambda self, **kw: written.update(kw)
         or feeds.WrittenEvent(event_id="ev1", url=None, output="created"),
     )
+    add = lambda: client.post(  # noqa: E731
+        "/api/calendar/add", json={"text": 'draft ch2 "thesis" friday', "today": DATE}
+    ).json()
 
-    offered = lambda: {  # noqa: E731
-        g["calendar"]
-        for g in client.post(
-            "/api/calendar/preview",
-            json={"text": "read chapter 4 friday", "today": DATE, "calendar": "model"},
-        ).json()["lines"][0]["ranked"]
-    }
-    assert offered() == {"Special Events", "Tests"}
+    assert "no calendar called" in add()["failed"][0]["error"]
+    assert written == {}
 
     live.append("Thesis")
-    assert offered() == {"Special Events", "Tests", "Thesis"}
-    # ...and it can be written to, not merely listed.
-    client.post(
-        "/api/calendar/add",
-        json={"text": "read chapter 4 friday", "today": DATE, "calendar": "Thesis"},
-    )
-    assert written["calendar"] == "Thesis"
+    body = add()
+    assert body["failed"] == []
+    assert written["calendar"] == "Thesis"  # as the account spells it
+    assert written["title"] == "Draft ch2"
 
 
-def test_a_deleted_calendar_stops_being_offered(client, monkeypatch):
+def test_a_routed_calendar_that_is_gone_refuses_the_line(client, monkeypatch):
+    """A configured target missing from the account is a line error, not a
+    write gcalcli would fail on with "No available calendar"."""
     live = ["Special Events", "Tests"]
     monkeypatch.setattr(
         feeds.Feeds,
         "calendars",
         lambda self: [api.CalendarInfo(name=n, access="owner") for n in live],
     )
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", lambda self, today: [])
-    monkeypatch.setattr(
-        feeds.Feeds,
-        "add_calendar_event",
-        lambda self, **kw: feeds.WrittenEvent(event_id="ev1", url=None, output="created"),
-    )
-
     resolve = lambda: client.post(  # noqa: E731
-        "/api/calendar/preview", json={"text": "final exam friday", "today": DATE}
+        "/api/calendar/preview", json={"text": "os final exam friday", "today": DATE}
     ).json()["lines"][0]
-    assert resolve()["calendar"] == "Tests"  # the rule fires
+    assert resolve()["calendar"] == "Tests"
 
     live.remove("Tests")
-    body = resolve()
-    # The rule names a calendar that is gone, so it is skipped -- and so is the
-    # configured Homework default, which is not on this account either. Both
-    # would produce an add gcalcli cannot satisfy.
-    assert body["calendar"] == "Special Events"
-
-    # And an override to it is refused now, where it would have been accepted.
-    assert (
-        client.post(
-            "/api/calendar/add",
-            json={"text": "final exam friday", "today": DATE, "calendar": "Tests"},
-        ).status_code
-        == 409
-    )
+    line = resolve()
+    assert line["calendar"] is None
+    assert "Tests" in line["error"]
 
 
-def test_an_override_is_recorded_and_used(client, monkeypatch):
+def test_a_quoted_read_only_calendar_is_refused(client, monkeypatch):
     written = _no_gcalcli(monkeypatch)
-    client.post(
+    body = client.post(
         "/api/calendar/add",
-        json={"text": "brunch sunday", "today": DATE, "calendar": "Tests"},
-    )
-    assert written["calendar"] == "Tests"
-
-    from dashboard.db.repository import Repository
-
-    conn = client.app.state.db.conn
-    assert Repository(conn).calendar_corrections() == [("Brunch", "Tests")]
-
-
-def test_an_override_to_an_unknown_calendar_is_refused(client, monkeypatch):
-    written = _no_gcalcli(monkeypatch)
-    # gcalcli matches --calendar as a regex, so an unrecognised name does not
-    # fail cleanly downstream -- it is rejected here instead.
-    response = client.post(
-        "/api/calendar/add",
-        json={"text": "brunch sunday", "today": DATE, "calendar": "Holidays in United States"},
-    )
-    assert response.status_code == 409  # the app's ValueError mapping
+        json={"text": 'brunch "Holidays in United States" sunday', "today": DATE},
+    ).json()
     assert written == {}
+    assert "no calendar called" in body["failed"][0]["error"]
+
+
+def test_the_old_picker_field_is_refused(client, monkeypatch):
+    """`calendar` was the dropdown. extra="forbid" says so if anything still
+    sends it, rather than quietly ignoring a choice."""
+    _no_gcalcli(monkeypatch)
+    response = client.post(
+        "/api/calendar/add", json={"text": "lunch friday", "today": DATE, "calendar": "Tests"}
+    )
+    assert response.status_code == 422
 
 
 # --- feed freshness --------------------------------------------------------
@@ -1749,108 +1728,6 @@ def test_history_takes_no_date_parameter(client):
     """The one GET with nothing relative to today in it. Asking the browser
     for a day it would not use would be cargo-culting the invariant."""
     assert client.get("/api/history", params={"date": DATE}).status_code == 200
-
-
-def test_a_reordered_calendar_list_does_not_refit(client, monkeypatch):
-    """What the model is fitted against is *which* calendars exist, not the
-    order gcalcli printed them in.
-
-    gcalcli sorts by access role and nothing promises a stable order within
-    one, so comparing sequences would refit — an eight-second history fetch —
-    over a reshuffle that changes nothing.
-    """
-    live = ["Special Events", "Tests"]
-    monkeypatch.setattr(
-        feeds.Feeds,
-        "calendars",
-        lambda self: [api.CalendarInfo(name=n, access="owner") for n in live],
-    )
-    histories = []
-
-    def history(self, today):
-        histories.append(today)
-        # Two classes at least, or sklearn declines to fit and `fitted` stays
-        # False -- which would make every preview retry and hide the very
-        # thing this test is checking.
-        return [
-            api.CalendarEvent(date=TODAY, title="Final Exam", calendar="Tests"),
-            api.CalendarEvent(date=TODAY, title="Probability Midterm", calendar="Tests"),
-            api.CalendarEvent(date=TODAY, title="Blue and Gold Game", calendar="Special Events"),
-            api.CalendarEvent(date=TODAY, title="Bengal Bouts Final", calendar="Special Events"),
-        ]
-
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", history)
-
-    preview = lambda: client.post(  # noqa: E731
-        "/api/calendar/preview", json={"text": "lunch friday", "today": DATE}
-    )
-    assert preview().status_code == 200
-    fitted_once = len(histories)
-
-    live.reverse()
-    assert preview().status_code == 200
-    assert len(histories) == fitted_once, "a reshuffle must not trigger a refit"
-
-    # ...but a genuine change still does.
-    live.append("Classes")
-    assert preview().status_code == 200
-    assert len(histories) > fitted_once
-
-
-def test_retrain_rereads_the_history_the_daily_cache_would_have_hidden(client, monkeypatch):
-    """The button exists for exactly one thing the automatic triggers miss.
-
-    `auto` already refits at boot, when a calendar appears or disappears, and
-    after every correction — but the event history behind it is cached for a
-    day, so on a long-running server nothing filed since this morning reaches
-    the model. Retrain drops that cache first.
-    """
-    monkeypatch.setattr(
-        feeds.Feeds,
-        "calendars",
-        lambda self: [
-            api.CalendarInfo(name=n, access="owner") for n in ("Special Events", "Tests")
-        ],
-    )
-    events = [
-        api.CalendarEvent(date=TODAY, title="Final Exam", calendar="Tests"),
-        api.CalendarEvent(date=TODAY, title="Blue and Gold Game", calendar="Special Events"),
-    ]
-    reads = []
-
-    def history(self, today):
-        reads.append(today)
-        return list(events)
-
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", history)
-
-    client.post("/api/calendar/preview", json={"text": "lunch friday", "today": DATE})
-    assert len(reads) == 1
-
-    # Something filed since. Without a retrain the model never sees it: the
-    # calendar set is unchanged, so nothing triggers a refit.
-    events.append(api.CalendarEvent(date=TODAY, title="Probability Midterm", calendar="Tests"))
-    client.post("/api/calendar/preview", json={"text": "lunch friday", "today": DATE})
-    assert len(reads) == 1, "an ordinary preview must not refetch the history"
-
-    body = client.post("/api/calendar/retrain", json={}).json()
-    assert len(reads) == 2
-    assert body["fitted"] is True
-    assert body["samples"] == 3
-    assert sorted(body["calendars"]) == ["Special Events", "Tests"]
-
-
-def test_retrain_reports_why_when_it_cannot_fit(client, monkeypatch):
-    monkeypatch.setattr(
-        feeds.Feeds,
-        "calendars",
-        lambda self: [api.CalendarInfo(name="Tests", access="owner")],
-    )
-    monkeypatch.setattr(feeds.Feeds, "calendar_history", lambda self, today: [])
-    body = client.post("/api/calendar/retrain", json={}).json()
-    assert body["fitted"] is False
-    assert body["samples"] == 0
-    assert "not enough" in body["unavailable"]
 
 
 # --- the two quick logs ----------------------------------------------------

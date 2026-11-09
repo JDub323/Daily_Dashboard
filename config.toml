@@ -539,24 +539,22 @@ timeout_seconds = 60
 # Not a performance budget: this is how long before a calendar you just made
 # can be typed into, and how long a deleted one stays on offer. `list` is 0.27s.
 list_cache_seconds = 300
-# The classifier's training window, and how often it is re-read from gcalcli.
-history_days = 1095
-history_days_ahead = 180
-history_cache_seconds = 86400
 # An add is synchronous with someone's Enter key; a read is not.
 write_timeout_seconds = 20
-# Where an event goes when nothing else decides. Must be a writable calendar.
+# Where the box files a line (see dashboard/todo.py, "which calendar"):
+#   \event -> default_calendar, "Name" -> that calendar, \gym -> gym_calendar,
+#   class + exam word -> [todo].exam_calendar, class -> [todo].class_calendar,
+#   anything else -> default_calendar.
 default_calendar = "Special Events"
+gym_calendar = "Training"
 # 0 = Monday. Google's own week view starts on Sunday (6), and so does this.
 week_starts_on = 6
 
 [todo]
-# The prior for anything with a due date. Not [calendar].default_calendar --
-# that one is the classifier's shrug, this one is "work is homework".
-default_calendar = "Homework"
+class_calendar = "Homework"
+exam_calendar = "Tests"
 # Writing to one of these makes a tracked item that can be finished; writing
-# anywhere else is an ordinary event. This is the whole of the todo/event
-# distinction, and it is the picker that already sits beside the box.
+# anywhere else is an ordinary event.
 todo_calendars = ["Homework", "Tests"]
 # How far an unbounded "every tuesday" runs. A semester is about fifteen weeks.
 recur_weeks = 12
@@ -564,7 +562,7 @@ recur_weeks = 12
 # Aliases. Whole-word substitutions, like variables: `os` expands in "new os
 # homework" and not in "buy banjos". Keys must be one word and must not be a
 # word the date parser reads -- `sat`, `may` and friends are refused at load.
-# `calendar` is optional and overrides the default above.
+# A line with one of these (or the full name) in it is that class's homework.
 [todo.subjects]
 fpm = { name = "US National Security Policy Making" }
 db = { name = "Database Concepts" }

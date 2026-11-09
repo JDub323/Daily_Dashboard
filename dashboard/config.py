@@ -950,20 +950,6 @@ class CalendarSettings(Base):
     long a deleted calendar stays on offer.
     """
 
-    warm_on_start: bool = True
-    """Fit the quick-add classifier in a background thread at boot.
-
-    Off under test, where it would run the real `gcalcli` against the real
-    account on every app the suite constructs -- see the `settings` fixture.
-    """
-
-    history_days: int = Field(default=1095, ge=0)
-    history_days_ahead: int = Field(default=180, ge=0)
-    history_cache_seconds: int = Field(default=86_400, ge=0)
-    """The classifier's training window. Three years back, half a year
-    forward: next semester's timetable is already filed and is the most
-    representative data on the account."""
-
     write_timeout_seconds: int = Field(default=20, gt=0)
     """Shorter than the read timeout, on purpose.
 
@@ -974,12 +960,11 @@ class CalendarSettings(Base):
     """
 
     default_calendar: str = "Special Events"
-    """Where an event goes when the classifier has nothing useful to say.
+    """Where a line goes when it names no class and no calendar, and where
+    `\\event` sends one whatever it names. See `todo.route`."""
 
-    Named rather than inferred: "the first writable one" is alphabetical
-    accident, and this is the calendar whose contents are already the most
-    varied, so a wrong guess landing here is the least surprising.
-    """
+    gym_calendar: str = "Training"
+    """Where `\\gym` sends a line."""
 
     week_starts_on: int = Field(default=0, ge=0, le=6)
     """0 = Monday, matching `date.weekday()`. 6 is Sunday, as Google draws it."""
@@ -996,33 +981,20 @@ class Subject(Base):
     """One alias, and what it stands for."""
 
     name: str = Field(min_length=1)
-    calendar: str | None = None
-    """Where this subject's work is filed, overriding everything else.
-
-    Left unset for most subjects: the default target is already Homework, and
-    naming it on every entry would be repeating the default forty times. Set it
-    where a subject genuinely lives somewhere else.
-    """
 
 
 class TodoSettings(Base):
-    default_calendar: str = "Homework"
-    """Where a dated item goes when nothing more specific applies.
+    class_calendar: str = "Homework"
+    """Where a line that names a class goes. See `todo.route`."""
 
-    Not `[calendar].default_calendar`, which answers a different question --
-    that one is the classifier's shrug, for lines that are events. This is the
-    prior, and the prior is that a thing with a due date is homework. It is
-    right about nineteen lines in twenty, which is a better basis for a default
-    than a model's fallback.
-    """
+    exam_calendar: str = "Tests"
+    """Where a line that names a class *and* an exam word goes."""
 
     todo_calendars: list[str] = Field(default_factory=lambda: ["Homework", "Tests"])
     """Which calendars mean "this is work, and it can be finished".
 
     Writing to one of these creates a tracked item with a state; writing to any
-    other calendar is an ordinary event and creates nothing. Deciding it by the
-    *target* rather than by a mode switch is what lets one box do both -- the
-    picker was already on screen and already says where the thing is going.
+    other calendar is an ordinary event and creates nothing.
     """
 
     recur_weeks: int = Field(default=12, ge=1, le=52)

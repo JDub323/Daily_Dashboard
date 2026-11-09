@@ -19,7 +19,7 @@ SUNDAY = dt.date(2026, 7, 26)
 SUBJECTS = {
     "fpm": Subject(name="US Foreign Policy Making"),
     "os": Subject(name="Operating Systems"),
-    "ra": Subject(name="Real Analysis", calendar="Tests"),
+    "ra": Subject(name="Real Analysis"),
 }
 
 
@@ -71,11 +71,6 @@ def test_which_aliases_fired_is_reported():
         ("fpm", "US Foreign Policy Making"),
         ("os", "Operating Systems"),
     ]
-
-
-def test_a_subject_can_name_its_own_calendar():
-    assert read("ra pset friday").hits[0].calendar == "Tests"
-    assert read("os pset friday").hits[0].calendar is None
 
 
 # --- item first ------------------------------------------------------------
@@ -321,3 +316,85 @@ def test_a_dateless_line_is_told_about_todo():
     line = read("fix the printer")
     assert not line.ok
     assert line.error is not None and "todo" in line.error
+
+
+# --- which calendar --------------------------------------------------------
+
+CALS = todo.Calendars(default="Special Events", classes="Homework", exams="Tests", gym="Training")
+WRITABLE = ["Special Events", "Homework", "Tests", "Training", "Classes"]
+
+
+def where(text: str, writable: list[str] = WRITABLE) -> tuple[str | None, str, str | None]:
+    return todo.route(read(text), CALS, writable)
+
+
+@pytest.mark.parametrize(
+    "text,calendar,source",
+    [
+        # Each rule on its own.
+        ("lunch with anna friday", "Special Events", "default"),
+        ("os reading friday", "Homework", "class"),
+        ("operating systems reading friday", "Homework", "class"),
+        ("finish the operating systems project friday", "Homework", "class"),
+        ("os exam friday", "Tests", "exam"),
+        ("os midterm 2 friday", "Tests", "exam"),
+        ("os final friday", "Tests", "exam"),
+        ("os quiz friday", "Tests", "exam"),
+        (r"\gym legs friday 7am", "Training", "gym"),
+        ('fpm guest lecture "Classes" friday', "Classes", "quoted"),
+        # An exam word needs a class; without one it is just a sentence.
+        ("putnam exam saturday", "Special Events", "default"),
+        # Plain "gym" is a word, not a sigil.
+        ("go to the gym with nate friday", "Special Events", "default"),
+        # Precedence: \event over everything, quotes over \gym and a class.
+        (r'os exam \event friday', "Special Events", "event"),
+        (r'\event "Training" \gym os friday', "Special Events", "event"),
+        (r'os exam "training" friday', "Training", "quoted"),
+        (r'\gym lift "Classes" friday', "Classes", "quoted"),
+        (r"\gym os reading friday", "Training", "gym"),
+    ],
+)
+def test_the_routing_words(text, calendar, source):
+    assert where(text) == (calendar, source, None)
+
+
+def test_routing_words_leave_the_title_and_exam_words_do_not():
+    assert read(r"\gym legs friday").parsed.title == "Legs"
+    assert read(r"lunch \event friday").parsed.title == "Lunch"
+    assert read('lunch "Classes" friday').parsed.title == "Lunch"
+    assert read("os midterm 2 friday").parsed.title == "Midterm 2 — Operating Systems"
+
+
+def test_a_quoted_name_matches_any_case_and_is_written_as_the_account_spells_it():
+    assert where('chapel "special events" friday')[0] == "Special Events"
+    assert where("chapel “special events” friday")[0] == "Special Events"  # curly
+
+
+def test_an_unknown_quoted_calendar_is_refused_and_lists_the_real_ones():
+    calendar, _, error = where('lunch "Meals" friday')
+    assert calendar is None
+    assert "Meals" in error and "Special Events" in error
+
+
+def test_quotes_that_say_nothing_or_too_much_are_refused():
+    assert "two calendars" in read('lunch "Tests" "Homework" friday').error
+    assert "empty quotes" in read('lunch "" friday').error
+    # ...unless \event overrules them anyway.
+    assert read(r'lunch "Tests" "Homework" \event friday').ok
+
+
+def test_a_configured_calendar_the_account_lacks_is_refused():
+    calendar, source, error = where(r"\gym legs friday", ["Special Events", "Homework"])
+    assert (calendar, source) == (None, "gym")
+    assert "Training" in error
+
+
+def test_an_unreadable_account_checks_nothing():
+    """The preview passes an empty list when gcalcli is down. It must still
+    say where the line goes rather than refusing every line."""
+    assert where('lunch "Meals" friday', []) == ("Meals", "quoted", None)
+    assert where("os reading friday", []) == ("Homework", "class", None)
+
+
+def test_an_apostrophe_is_not_a_quote():
+    assert where("anna's party friday") == ("Special Events", "default", None)

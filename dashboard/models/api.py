@@ -2252,26 +2252,6 @@ class CalendarResponse(Base):
     """
 
 
-class ClassifierStatus(Base):
-    """What the model is, after a retrain was asked for.
-
-    Returned rather than a bare 204 because "it retrained" and "it retrained
-    and found four more events than last time" are different answers, and the
-    second is the one that tells you whether pressing the button did anything.
-    """
-
-    fitted: bool
-    samples: int
-    calendars: list[str] = Field(default_factory=list)
-    corrections: int = 0
-    unavailable: str | None = None
-
-
-class CalendarGuess(Base):
-    calendar: str
-    score: float
-
-
 class AliasHit(Base):
     """One alias that fired on a line, and what it stood for."""
 
@@ -2300,23 +2280,8 @@ class ResolvedEvent(Base):
     """Null for a `todo` line. Nothing is filed anywhere, and naming a
     calendar in the preview would promise a Google event that never arrives."""
 
-    source: str = Field(
-        pattern=r"^(rule|model|correction|fallback|subject|default|chosen|todo)$"
-    )
-    """Which stage decided. Shown in the preview, because "why did it pick
-    that" is the first question a wrong guess raises.
-
-    The last three are the todo layer's and are not interchangeable with
-    `fallback`, which means "the model had nothing useful to say". `default` is
-    the opposite of that -- a confident prior, not a shrug -- and labelling it
-    "no guess" in the preview would misreport the one decision the box makes
-    most often. `calendar_correction.source` is still the original closed set;
-    the mapping between them lives in `server._CORRECTION_SOURCE`.
-    """
-
-    ranked: list[CalendarGuess] = Field(default_factory=list)
-    """Every writable calendar, best first. The UI cycles this with Tab, so the
-    second-best guess is one key away rather than a menu."""
+    source: str = Field(pattern=r"^(event|quoted|gym|exam|class|default|todo)$")
+    """Which routing word decided -- see `todo.route`. Shown in the preview."""
 
     warning: str | None = None
     """Set when the text parsed but something about it is worth saying -- no
@@ -2361,8 +2326,6 @@ class CalendarPreview(Base):
     """Every line in the box, read. Writes nothing."""
 
     lines: list[ResolvedEvent] = Field(default_factory=list)
-    calendars: list[str] = Field(default_factory=list)
-    """Writable calendars, best first -- the picker's contents."""
 
 
 class CalendarWrite(Base):
@@ -2384,7 +2347,6 @@ class CalendarWrite(Base):
 class TodoAlias(Base):
     key: str
     name: str
-    calendar: str | None = None
 
 
 class TodoPanel(Base):
@@ -2394,6 +2356,12 @@ class TodoPanel(Base):
     demand -- it is five lines of text and one fewer round trip."""
 
     default_calendar: str = "Homework"
+    """Where a class line goes -- `[todo].class_calendar`. Kept under this name
+    because the phone's queue checks for the key."""
+    exam_calendar: str = "Tests"
+    event_calendar: str = "Special Events"
+    gym_calendar: str = "Training"
+    """The other routing targets, so the cheat sheet prints the real names."""
     todo_calendars: list[str] = Field(default_factory=list)
 
     recur_weeks: int = 12
@@ -2413,8 +2381,6 @@ class TodoWriteRequest(Base):
     semester's reading list is the case this exists for."""
 
     today: dt.date | None = None
-    calendar: str | None = None
-    """The picker. None means `auto` -- defer to the classifier."""
 
 
 class TodoDoneRequest(Base):

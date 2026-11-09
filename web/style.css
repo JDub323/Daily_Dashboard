@@ -1243,114 +1243,51 @@ textarea.cal-input.bad:focus { outline-color: var(--bad); }
 .cal-pv-src { color: var(--faint); }
 .cal-pv-warn { color: var(--bad); opacity: .85; }
 
-/* The alias list, behind the `?`. Two columns so the abbreviations line up in
-   a scannable rail — the question is "what did I call that course", and an
-   answer you have to read left to right is a worse answer.
-
-   `cal-aliases`, not `cal-legend`: the week's colour key above already owns
-   that name, and the two are different things sitting in the same panel. */
-.cal-aliases {
-  margin-top: var(--s2);
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  background: var(--panel2);
+/* ---- the box's cheat sheet ----
+   Sections of two-column rows: what you type, in the face you type it in,
+   beside what it does. Scanned, not read. */
+.calhelp { display: flex; flex-direction: column; gap: var(--s4); }
+.calhelp-h {
   font-size: var(--t-meta);
+  color: var(--faint);
+  text-transform: lowercase;
+  letter-spacing: .04em;
+  border-bottom: 1px solid var(--border-soft);
+  padding-bottom: var(--s1);
+  margin-bottom: var(--s2);
 }
-.cal-aliases-list {
+.calhelp-grid {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: var(--s1) var(--s3);
-  margin: 0;
-}
-.cal-aliases-list dt { color: var(--gold-text); }
-.cal-aliases-list dd { color: var(--dim); margin: 0; }
-
-/* ---- the box's help sheet ----
-   Two shapes, because it answers two kinds of question. The grammar is a
-   lookup — a typed line beside what it does, scanned rather than read — so it
-   is a two-column grid with the line set in the mono face it will be typed
-   in. The rules underneath are prose and stack. */
-.calhelp-grammar {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: var(--s2) var(--s3);
+  gap: var(--s1) var(--s4);
   align-items: baseline;
-  margin: var(--s3) 0 var(--s4);
 }
 .calhelp-line { color: var(--gold-text); font-size: var(--t-meta); white-space: nowrap; }
-.calhelp-rules { display: flex; flex-direction: column; gap: var(--s3);
-                 border-top: 1px solid var(--border-soft); padding-top: var(--s3); }
-.calhelp-rule > .value { margin-bottom: 2px; }
+.calhelp-grid > span { color: var(--dim); }
+.calhelp-grid > span b { color: var(--fg); font-weight: inherit; }
+.calhelp-note { color: var(--faint); font-size: var(--t-meta); margin-top: var(--s2); }
 
-/* Under a narrow modal the typed line and its gloss stop fitting side by
-   side, and a wrapped `every other tue: seminar` is worse than a stacked one. */
 @media (max-width: 560px) {
-  .calhelp-grammar { grid-template-columns: 1fr; gap: var(--s1) 0; }
+  .calhelp-grid { grid-template-columns: 1fr; gap: 0; }
+  .calhelp-grid > span { margin-bottom: var(--s2); }
   .calhelp-line { white-space: normal; }
 }
 
-button.cal-help {
-  flex: 0 0 auto;
-  width: 2.2em;
-  border-radius: var(--r-pill);
-  font-size: var(--t-meta);
-}
-
-/* The picker sits on the same row as the box and is sized to its content — the
-   input is what you type into, so it keeps the width. `auto` is the first
-   option and the default; only writable calendars follow it, because a reader
-   calendar cannot be written to and offering one is offering a failure. */
-.cal-add-row { display: flex; gap: var(--s2); align-items: flex-start; }
-.cal-add-row > textarea { flex: 1; min-width: 0; }
-.cal-add-controls { display: flex; gap: var(--s2); align-items: flex-start; }
-
-/* Folded until it is wanted.
-
-   Open, the box holds 176px of the home tab permanently -- a dropdown, three
-   buttons and an empty preview line, all of which matter only while a line is
-   being typed into it. Everything comes back on focus, on hover, and whenever
-   there is text in the box, so nothing is folded away while it could be read.
+/* Folded until it is wanted: the preview line holds height only while the
+   box is focused, hovered, or has text in it.
 
    `visibility` and a zero height rather than `display: none`: the preview is
    written to on a timer while you type, and a node that has left the layout
    cannot be measured, which is how the auto-growing textarea pins itself shut
    at zero. See `fit()` in calendar.js. */
-.cal-add:not(:focus-within):not(:hover):not(.filled) .cal-add-controls,
+.cal-add > textarea { width: 100%; box-sizing: border-box; display: block; }
 .cal-add:not(:focus-within):not(:hover):not(.filled) .cal-preview {
   visibility: hidden; height: 0; margin: 0; padding: 0; overflow: hidden;
 }
 
-select.cal-picker {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  color: var(--fg);
-  font: inherit;
-  font-size: var(--t-body);
-  padding: var(--s2) var(--s3);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  max-width: 18ch;
-}
-select.cal-picker:hover:not(:disabled) { border-color: var(--accent); }
-select.cal-picker:focus { outline: 1px solid var(--accent-dim); outline-offset: -1px; }
-select.cal-picker:disabled { opacity: .4; cursor: default; }
-/* The open dropdown is painted by the OS and does not inherit the page's dark
-   ground — without this the list is dark text on dark. */
-select.cal-picker option { background: var(--panel2); color: var(--fg); }
-
 /* A hero that declined its heading still needs air at the top, or it reads as a
    card that lost its title rather than one that never wanted one. */
 .panel.hero > .body:first-child { padding-top: var(--s1); }
-
-/* Below the one-column breakpoint the picker was winning the row — 148px of
-   dropdown against 122px of text box, when the box is the thing you type a
-   whole sentence into. It goes underneath and takes the full width instead. */
-@media (max-width: 620px) {
-  .cal-add-row { flex-wrap: wrap; }
-  .cal-add-row > textarea { flex: 1 1 100%; }
-  select.cal-picker { flex: 1 1 100%; max-width: none; }
-}
 
 /* ==========================================================================
    What is due
@@ -1488,13 +1425,6 @@ select.cal-picker option { background: var(--panel2); color: var(--fg); }
 }
 .popmenu-date { padding: 2px var(--s1); font-size: var(--t-meta); color-scheme: dark; }
 .popmenu-go { padding: 2px var(--s2); font-size: var(--t-meta); border-radius: 0; }
-
-/* Sits with the box rather than in the header: it is about the classifier that
-   fills in `auto`, which is a property of the add box, not of the week. Quiet
-   by default — it is a thing you press rarely and never in a hurry. */
-button.cal-retrain { flex: 0 0 auto; font-size: var(--t-meta); white-space: nowrap; }
-@media (max-width: 620px) {
-  button.cal-retrain { flex: 1 1 100%; }
 }
 
 
