@@ -1313,20 +1313,79 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 .commits .go.commit { margin-top: 0; flex: 2; }
 .commits .go.commit.exact { flex: 1; letter-spacing: .12em; }
 
-/* --- the night ---
-   Two time wheels, then a line naming this phone's defaults with the one
-   button that changes them. A native `type=time` draws its own glyphs; the
-   box around them is the same `.amount` every typed answer uses. */
+/* --- time fields, and the night ---
+   The session's start is a native `type=time`, which draws its own glyphs in
+   the same `.amount` box every typed answer uses. (The night had two of these
+   until 2026-11-08; it is the clock below now.) */
 /* Wider than the minutes box beside it on the session row: `8:45 PM` in a
    16px face is seven characters plus the picker glyph, and at an equal third
-   of the row the meridiem is what gets clipped. On the night row both boxes
-   are time, so the weight cancels out. */
+   of the row the meridiem is what gets clipped. */
 .amount[type="time"] { text-align: center; flex: 1.5; padding: 0 var(--s2); }
 /* The clock glyph Chromium draws inside a time field. iOS draws none, and on
    the session row it is the glyph or the meridiem -- the field itself is what
    opens the wheel, on both. */
 .amount[type="time"]::-webkit-calendar-picker-indicator { display: none; }
-.night-foot { align-items: center; justify-content: space-between; }
+
+/* The clock (2026-11-08) — the two times as caps, then one face set by its
+   minute hand. The caps are the key-caps every answer is, with the time in the
+   display face where a number goes; the face is a sunk field like `.amount`,
+   the hand is the tab's hue, and its knob is the thing to grab. */
+.night-body { display: flex; align-items: center; gap: var(--s3); }
+.night-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.night-side .go.small { min-height: 40px; }
+.night-defaults { font-size: 10px; color: var(--faint); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.night-cap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; }
+.night-for { font-size: 9px; letter-spacing: .2em; color: var(--faint); }
+.night-cap.on .night-for { color: color-mix(in srgb, var(--tab-text) 75%, transparent); }
+.night-t { font-size: var(--t-lede); letter-spacing: .04em; text-transform: lowercase; }
+.q-hint.bad { color: var(--bad); }
+
+.clock {
+  flex: none;
+  width: min(176px, 50vw);
+  aspect-ratio: 1;
+  /* The face is the control: a drag on it is the hand, never the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  border-radius: 50%;
+}
+.clock:active { cursor: grabbing; }
+.clock:focus { outline: none; }
+.clock:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--tab) 60%, transparent); }
+.clock-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.clock-bezel { fill: none; stroke: color-mix(in srgb, var(--tab) 30%, transparent); stroke-width: 1; }
+.clock-dial { fill: #070910; stroke: rgba(223,230,242,.08); stroke-width: 1; }
+.clock-tick { stroke: rgba(223,230,242,.18); stroke-width: 1; }
+.clock-tick.major { stroke: color-mix(in srgb, var(--tab) 70%, transparent); stroke-width: 2; }
+.clock-num {
+  fill: var(--faint);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.clock-mer {
+  fill: var(--dim);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 9px;
+  letter-spacing: .2em;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+.clock-hour { stroke: rgba(223,230,242,.62); stroke-width: 5; stroke-linecap: round; }
+.clock-min line { stroke: var(--tab); stroke-width: 2.5; stroke-linecap: round; }
+.clock-knob {
+  fill: color-mix(in srgb, var(--tab) 22%, #070910);
+  stroke: var(--tab);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tab) 55%, transparent));
+}
+.clock-pin { fill: var(--tab-text); }
 .go.small:disabled { color: var(--faint); border-color: var(--border); cursor: default; }
 
 /* --- the ladder -------------------------------------------------------------

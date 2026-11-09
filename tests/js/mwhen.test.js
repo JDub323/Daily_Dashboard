@@ -54,7 +54,7 @@ describe("the day an hour belongs to", () => {
   });
 });
 
-const { dateForTime, entryClock, hhmm, hoursLabel, spanHours } = await import("../../web/m/when.js");
+const { setMinute, dateForTime, entryClock, hhmm, hoursLabel, minuteAt, spanHours, turnTo } = await import("../../web/m/when.js");
 
 describe("the day a session start belongs to", () => {
   it("is today for a start already past", () => {
@@ -91,6 +91,52 @@ describe("a night in bed", () => {
   it("reads as hours and minutes", () => {
     assert.equal(hoursLabel(7.5), "7h 30m");
     assert.equal(hoursLabel(spanHours("23:05", "06:50")), "7h 45m");
+  });
+});
+
+describe("the night's clock", () => {
+  it("reads the minute off where the thumb is, 12 straight up", () => {
+    assert.equal(minuteAt(0, -50), 0);
+    assert.equal(minuteAt(50, 0), 15);
+    assert.equal(minuteAt(0, 50), 30);
+    assert.equal(minuteAt(-50, 0), 45);
+  });
+
+  it("snaps to five minutes, and never to sixty", () => {
+    // 11 degrees past 12 is 1.8 minutes: rounds to :00. 20 degrees is 3.3: :05.
+    const at = (deg) => [Math.sin((deg * Math.PI) / 180), -Math.cos((deg * Math.PI) / 180)];
+    assert.equal(minuteAt(...at(11)), 0);
+    assert.equal(minuteAt(...at(20)), 5);
+    assert.equal(minuteAt(...at(358)), 0);
+    assert.equal(minuteAt(...at(20), 1), 3);
+  });
+
+  it("a tap sets the minute and leaves the hour, however far it jumps", () => {
+    assert.equal(setMinute("23:00", 40), "23:40");
+    assert.equal(setMinute("07:15", 0), "07:00");
+    assert.equal(setMinute("07:55", 5), "07:05");
+  });
+
+  it("a drag within the hour leaves the hour", () => {
+    assert.equal(turnTo("23:35", 40), "23:40");
+    assert.equal(turnTo("07:05", 0), "07:00");
+  });
+
+  it("carries the hour across 12, both ways, like a real clock", () => {
+    assert.equal(turnTo("23:55", 5), "00:05");
+    assert.equal(turnTo("00:05", 55), "23:55");
+    assert.equal(turnTo("06:50", 10), "07:10");
+    assert.equal(turnTo("07:10", 50), "06:50");
+  });
+
+  it("is a full day's wheel, so a spin past midnight wraps", () => {
+    let t = "23:00";
+    for (const m of [15, 30, 45, 0, 15]) t = turnTo(t, m);
+    assert.equal(t, "00:15");
+  });
+
+  it("takes an old unsnapped time and lands on the mark asked for", () => {
+    assert.equal(turnTo("23:13", 15), "23:15");
   });
 });
 

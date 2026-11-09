@@ -106,6 +106,45 @@ export const spanHours = (start, end) => {
   return (((mins(end) - mins(start)) % 1440) + 1440) % 1440 / 60;
 };
 
+const pad2 = (n) => String(n).padStart(2, "0");
+
+/**
+ * The minute a clock's hand points at, from where a thumb is on the face.
+ *
+ * `dx`, `dy` are from the centre in screen axes (y grows downward), so 12 is
+ * straight up and the angle runs clockwise. Snapped to `step` minutes — five on
+ * the check-in, his pick: nobody knows they got into bed at 11:13.
+ */
+export const minuteAt = (dx, dy, step = 5) => {
+  const turn = ((Math.atan2(dx, -dy) / (2 * Math.PI)) + 1) % 1;
+  return (Math.round((turn * 60) / step) * step) % 60;
+};
+
+/** `HH:MM` with the minute set and the hour left alone — a tap on the face.
+ *  A tap is a jump, not a turn, so it has no direction to carry the hour in:
+ *  11:00pm tapped at :40 is 11:40pm, not the 10:40pm the shorter way round
+ *  would give. */
+export const setMinute = (value, minute) => `${value.slice(0, 2)}:${pad2(minute)}`;
+
+/**
+ * `HH:MM` with its minute hand *dragged* to `minute`, the hour carried along
+ * the way a real clock's is: the hand takes the shorter way round, and crossing
+ * 12 moves the hour. 11:55pm turned to :05 is 12:05am; 12:05am turned back to
+ * :55 is 11:55pm again. Only for the small steps of a drag — see `setMinute`.
+ *
+ * This is the only way the night's hour changes — his choice, since bed is
+ * within the same hour most nights and the hour hand is one more thing to grab
+ * by mistake. A late night is a spin or two of the minute hand.
+ */
+export const turnTo = (value, minute) => {
+  const [h, m] = value.split(":").map(Number);
+  let delta = minute - m;
+  if (delta > 30) delta -= 60;
+  else if (delta < -30) delta += 60;
+  const total = (((h * 60 + m + delta) % 1440) + 1440) % 1440;
+  return `${pad2(Math.floor(total / 60))}:${pad2(total % 60)}`;
+};
+
 /** `7.5` -> `7h 30m`. */
 export const hoursLabel = (hours) => {
   const total = Math.round(hours * 60);

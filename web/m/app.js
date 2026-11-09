@@ -96,6 +96,7 @@ import {
   asWritten, canFill, clearLiftDraft, fieldsOf, lastLine, liftDraft, liftEntries, setLiftDraft,
 } from "./lifts.js";
 import {
+  setMinute,
   clock,
   clockTime,
   dateForHour,
@@ -104,10 +105,12 @@ import {
   entryClock,
   hhmm,
   hoursLabel,
+  minuteAt,
   nowHour,
   spanHours,
   timeLabel,
   today,
+  turnTo,
 } from "./when.js";
 
 // --- the smallest possible DOM helper ---------------------------------------
@@ -422,6 +425,21 @@ function setNightDefaults(night) {
   } catch { /* the same shrug as `setDraft` */ }
 }
 
+/** Which of the night's two times the clock's hand is on. Bed first, because
+ *  that is the one that moves; it outlives a redraw, not the app. */
+let nightHand = "bed";
+
+/** Where the hand starts on a phone with no defaults and no saved morning —
+ *  only the hour matters, since the hour is what the drag does not move. */
+const NIGHT_START = { bed: "23:00", woke: "07:00" };
+
+/** `el` for the clock face, which is SVG and needs the namespace. */
+function svgEl(tag, attrs = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
 /** The session being built: which prescribed block it answers, if any, then the
  *  three things every session is, then the two it may also carry. Not
  *  persisted: it is answered in one sitting on the way out of a gym, and a
@@ -684,7 +702,7 @@ async function loadDay() {
     return false;
   } finally {
     loadingDay = false;
-    draw();
+    drawWhenFree();
   }
 }
 
@@ -766,7 +784,7 @@ async function sendNow() {
     else toast(sent === 1 ? "sent" : `sent ${sent}`);
   } finally {
     sending = false;
-    draw();
+    drawWhenFree();
   }
 }
 
@@ -1931,11 +1949,11 @@ let push = "unknown";
 async function readPush() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
     push = "unsupported";
-    return draw();
+    return drawWhenFree();
   }
   if (Notification.permission === "denied") {
     push = "denied";
-    return draw();
+    return drawWhenFree();
   }
   try {
     const reg = await Promise.race([
@@ -1946,7 +1964,7 @@ async function readPush() {
   } catch {
     push = "unsupported";
   }
-  draw();
+  drawWhenFree();
 }
 
 /** A base64url string as the bytes `subscribe` wants. */
@@ -2285,47 +2303,160 @@ function checkinLog() {
  * numbers. This is that half hour's only record, and it is asked here because
  * it is answered getting out of bed, like the rest of the morning.
  *
- * Two wheels and a line. The line says what this phone's defaults are and
- * offers to make what is on screen the new ones — the one control on the
- * check-in that writes nothing to the laptop.
+ * Two caps, one clock, and a line. The caps are the two times — tap one to put
+ * the clock's hand on it. The clock is set by its **minute hand only**, his
+ * design (2026-11-08): he goes to bed within the same hour most nights, so the
+ * hour starts where the defaults (or the saved morning) left it and the drag
+ * is the minutes. Dragging past 12 carries the hour, like turning a real
+ * clock's crown; that is the only way to move it, also his pick, so a late
+ * night is a spin or two. Snaps to five minutes.
+ *
+ * It replaced two `type=time` wheels, which redrew on `change` — and iOS can
+ * fire that before the wheel is put away, closing it under the thumb.
+ *
+ * The drag draws nothing: `draw()` would rebuild the face and drop the pointer,
+ * so the hands, the cap and the hint are painted in place, `holding` keeps any
+ * background redraw off it, and letting go writes the draft and draws once.
+ *
+ * The line under it says what this phone's defaults are and offers to make
+ * what is on screen the new ones — the one control on the check-in that writes
+ * nothing to the laptop.
  */
 function night({ bed, woke, span, nightOk, defaults, fromDefaults }) {
-  const wheel = (key, value, label) => {
-    const box = el("input.amount", {
-      type: "time",
-      value: value ?? "",
-      "aria-label": label,
-      class: bed && woke && !nightOk ? "bad" : "",
-    });
-    // Stored on `input`, drawn on `change`: a redraw rebuilds the element, and
-    // doing it while the wheel is turning closes the wheel under the thumb.
-    box.addEventListener("input", () => setDraft({ ...draft(), [key]: box.value || null }));
-    box.addEventListener("change", () => draw());
-    return box;
+  const times = { bed, woke };
+  const key = nightHand;
+  let value = times[key] ?? NIGHT_START[key];
+
+  const describe = (b, w, fromDef) => {
+    if (!b || !w) return { text: "into bed · up", bad: false };
+    const s = spanHours(b, w);
+    if (!(s > 0 && s <= MAX_IN_BED)) return { text: "that is not a night — check am/pm on the clock", bad: true };
+    return { text: fromDef ? `${hoursLabel(s)} · from your defaults` : `${hoursLabel(s)} in bed`, bad: false };
+  };
+  const said = describe(bed, woke, fromDefaults);
+  const hint = el("span.q-hint", { text: said.text, class: said.bad ? "bad" : "" });
+
+  // --- the caps: which time the hand is on --------------------------------
+  const capTime = {};
+  const cap = (which, label) => {
+    capTime[which] = el("span.night-t", { text: times[which] ? clockTime(times[which]) : "--:--" });
+    return el("button.opt.night-cap", {
+      class: which === key ? "on" : "",
+      "aria-pressed": which === key,
+      onclick: () => { nightHand = which; draw(); },
+    }, el("span.night-for", { text: label }), capTime[which]);
   };
 
+  // --- the face -------------------------------------------------------------
+  const face = svgEl("svg", { viewBox: "-100 -100 200 200", class: "clock-svg", "aria-hidden": "true" });
+  face.append(svgEl("circle", { r: 96, class: "clock-bezel" }), svgEl("circle", { r: 88, class: "clock-dial" }));
+  for (let i = 0; i < 60; i++) {
+    const major = i % 5 === 0;
+    face.append(svgEl("line", {
+      y1: -86, y2: major ? -75 : -81,
+      transform: `rotate(${i * 6})`,
+      class: major ? "clock-tick major" : "clock-tick",
+    }));
+  }
+  for (let h = 1; h <= 12; h++) {
+    const a = (h * Math.PI) / 6;
+    const num = svgEl("text", { x: (57 * Math.sin(a)).toFixed(1), y: (-57 * Math.cos(a)).toFixed(1), class: "clock-num" });
+    num.textContent = String(h);
+    face.append(num);
+  }
+  const mer = svgEl("text", { y: 34, class: "clock-mer" });
+  const hourHand = svgEl("line", { y1: 8, y2: -40, class: "clock-hour" });
+  const minHand = svgEl("g", { class: "clock-min" });
+  minHand.append(svgEl("line", { y1: 12, y2: -64 }), svgEl("circle", { cy: -74, r: 10, class: "clock-knob" }));
+  face.append(mer, hourHand, minHand, svgEl("circle", { r: 4.5, class: "clock-pin" }));
+
+  const dial = el("div.clock", {
+    role: "slider",
+    tabindex: "0",
+    "aria-label": `${key === "bed" ? "into bed" : "up"} — drag the minute hand`,
+  }, face);
+
+  const paint = () => {
+    const [h, m] = value.split(":").map(Number);
+    minHand.setAttribute("transform", `rotate(${m * 6})`);
+    hourHand.setAttribute("transform", `rotate(${(h % 12) * 30 + m / 2})`);
+    mer.textContent = h < 12 ? "AM" : "PM";
+    dial.setAttribute("aria-valuetext", clockTime(value));
+  };
+  // During a drag: the hands, this cap and the hint, in place.
+  const paintLive = () => {
+    paint();
+    capTime[key].textContent = clockTime(value);
+    const now = { ...times, [key]: value };
+    const told = describe(now.bed, now.woke, false);
+    hint.textContent = told.text;
+    hint.classList.toggle("bad", told.bad);
+  };
+  paint();
+
+  const minuteOf = (e) => {
+    const r = face.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    // The middle of the face has no direction worth reading.
+    return Math.hypot(dx, dy) < r.width * 0.12 ? null : minuteAt(dx, dy);
+  };
+  const keep = (next) => setDraft({ ...draft(), [key]: next });
+
+  dial.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    dial.setPointerCapture(e.pointerId);
+    holding = true;
+    // A touch is a jump, so it sets the minute and leaves the hour; only the
+    // drag after it turns the hand far enough to carry one.
+    const m = minuteOf(e);
+    if (m != null) { value = setMinute(value, m); paintLive(); }
+  });
+  dial.addEventListener("pointermove", (e) => {
+    if (!holding || !dial.hasPointerCapture(e.pointerId)) return;
+    const m = minuteOf(e);
+    if (m == null) return;
+    const next = turnTo(value, m);
+    if (next !== value) { value = next; paintLive(); }
+  });
+  const letGo = () => {
+    if (!holding) return;
+    holding = false;
+    keep(value);
+    draw();
+  };
+  dial.addEventListener("pointerup", letGo);
+  dial.addEventListener("pointercancel", letGo);
+  dial.addEventListener("lostpointercapture", letGo);
+  // Arrows step five minutes, the same carry as the drag.
+  dial.addEventListener("keydown", (e) => {
+    const step = { ArrowUp: 5, ArrowRight: 5, ArrowDown: -5, ArrowLeft: -5 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const m = Number(value.slice(3));
+    const to = step > 0 ? Math.floor(m / 5) * 5 + 5 : Math.ceil(m / 5) * 5 - 5;
+    keep(turnTo(value, ((to % 60) + 60) % 60));
+    draw();
+    document.querySelector(".clock")?.focus();
+  });
+
   const same = Boolean(defaults && defaults.bed === bed && defaults.woke === woke);
-  const hint = !bed || !woke
-    ? "into bed · up"
-    : !nightOk
-      ? "that is not a night — check am and pm"
-      : fromDefaults
-        ? `${hoursLabel(span)} · from your defaults`
-        : `${hoursLabel(span)} in bed`;
 
   return el("div.q", null,
     el("div.q-head", null,
       el("span.q-name", { text: "in bed · up" }),
-      el("span.q-hint", { text: hint }),
+      hint,
     ),
-    el("div.row", null, wheel("bed", bed, "into bed"), wheel("woke", woke, "up")),
-    el("div.row.night-foot", null,
-      el("span.q-hint", {
-        text: defaults
-          ? `defaults ${clockTime(defaults.bed)} · ${clockTime(defaults.woke)}`
-          : "no defaults on this phone",
-      }),
-      el("button.go.small", {
+    // Side by side rather than stacked: the clock under a row of caps pushed
+    // the check-in's third open question off the screen, and the ladder is
+    // there because he hates scrolling.
+    el("div.night-body", null,
+      dial,
+      el("div.night-side", null,
+        cap("bed", "into bed"),
+        cap("woke", "up"),
+        el("button.go.small", {
         text: same ? "default" : "make default",
         disabled: !nightOk || same,
         onclick: () => {
@@ -2337,6 +2468,12 @@ function night({ bed, woke, span, nightOk, defaults, fromDefaults }) {
           draw();
         },
       }),
+        el("span.night-defaults", {
+          text: defaults
+            ? `default ${clockTime(defaults.bed)} · ${clockTime(defaults.woke)}`
+            : "no defaults yet",
+        }),
+      ),
     ),
   );
 }
@@ -2364,6 +2501,10 @@ function measured(metric) {
   return { logged, queued, value: queued?.body.value ?? logged ?? null };
 }
 
+/** What is in a measure's box and not yet saved, by metric. In memory only: it
+ *  is there so a redraw cannot empty the box under you, not to outlive the app. */
+const typing = new Map();
+
 /** `after` runs before the write's own draw, which is how the check-in's
  *  ladder closes the row in the same frame the reading lands. */
 function measure(metric, unit, name, { after } = {}) {
@@ -2372,17 +2513,21 @@ function measure(metric, unit, name, { after } = {}) {
   const box = el("input.amount", {
     type: "text",
     inputmode: "decimal",
-    value: queued?.body.value ?? logged ?? "",
+    value: typing.get(metric) ?? queued?.body.value ?? logged ?? "",
     placeholder: unit,
     "aria-label": name,
   });
   const commit = () => {
     const value = Number(String(box.value).trim());
     if (!Number.isFinite(value) || value <= 0) return void box.classList.add("bad");
+    typing.delete(metric);
     after?.();
     send("/api/health", { metric, value }, name);
   };
-  box.addEventListener("input", () => box.classList.remove("bad"));
+  box.addEventListener("input", () => {
+    box.classList.remove("bad");
+    typing.set(metric, box.value);
+  });
 
   return el("div.q", null,
     el("div.q-head", null,
@@ -3631,7 +3776,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v25";
+const BUILD = "log-v26";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -3824,7 +3969,43 @@ function dayHeardLine() {
   return el("p.heard", { text: `laptop last heard from ${when}` });
 }
 
+/**
+ * A redraw nobody asked for, held off while something on screen is in use.
+ *
+ * `draw()` rebuilds the view, so every field in it is a new element afterwards:
+ * the keyboard closes, the half-typed weight goes with the box it was typed
+ * into, and a hand being dragged round the night's clock is let go. That is
+ * fine for a redraw the tap itself caused. It is the bug he reported (2026-11-08,
+ * "the menu closes before I'm done") for the ones that arrive on their own — the
+ * laptop's answers on a cold open land one to nine seconds after the check-in is
+ * on screen, which is exactly when the weight is being typed. So the replies,
+ * the push check and the end of a send come through here: drawn now if nothing
+ * is held, otherwise owed, and paid when the field lets go.
+ */
+let drawOwed = false;
+
+/** Set by the night's clock for as long as a thumb is on it. */
+let holding = false;
+
+const busy = () => {
+  const at = document.activeElement;
+  return holding || Boolean(at?.matches?.("input, textarea, select") && at.closest("#view"));
+};
+
+function drawWhenFree() {
+  if (busy()) drawOwed = true;
+  else draw();
+}
+
+/** Paid a beat after the field lets go rather than on the blur itself: a tap
+ *  on `save` blurs the box before its click lands, and drawing in between
+ *  would replace the button under the finger and lose the click. */
+function payOwedDraw() {
+  setTimeout(() => { if (drawOwed && !busy()) draw(); }, 250);
+}
+
 function draw() {
+  drawOwed = false;
   // Before anything can return: a draw of the day's tabs has to count as "not
   // the ladder", or coming back to a log would replay its motions.
   ladderWas = ladderNow;
@@ -3938,6 +4119,10 @@ function holdTheFoot() {
 onQueueChange(drawNet);
 
 $("#net").addEventListener("click", sendNow);
+
+// `#view` is the one node `draw` empties rather than replaces, so the listener
+// outlives every field it hears from. See `drawWhenFree`.
+$("#view").addEventListener("focusout", payOwedDraw);
 
 // Bound once, for the life of the app: the bar it corrects is furniture in
 // index.html rather than anything `draw` replaces, so there is nothing to
@@ -4085,10 +4270,10 @@ load().then((reached) => {
   // cleared phone, or one that has not heard the laptop since it was sent —
   // and the laptop has just said it is. Moved on only if no answer has been
   // started, since that is someone correcting the morning.
-  if (tab === "checkin" && landedOn === "checkin" && checkedIn() && !Object.keys(draft()).length) {
+  if (tab === "checkin" && landedOn === "checkin" && checkedIn() && !Object.keys(draft()).length && !busy()) {
     tab = "eat";
   }
-  draw();
+  drawWhenFree();
   // FILE 01 · DAY 172 across the top of the bar. `HealthPanel` already
   // carries the plan, so the phone's title screen says the same thing the
   // laptop's does without a second request for it. Absent when there is no
