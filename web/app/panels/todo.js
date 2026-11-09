@@ -38,15 +38,36 @@
 // inventing a position for it. See `todo.py`: these are the rows that exist
 // only here, with no Google event behind them.
 //
-// Ticking is one click and it is local-first: the row greys out immediately,
-// and the Google event is deleted behind it. When that delete fails the item
-// stays done and says its event is still standing, because an unreachable
-// Google is not a reason to refuse to mark homework done.
+// A click opens a small menu at the pointer rather than ticking outright: mark
+// complete, change day, open the event. "Change day" swaps the same menu for a
+// day picker — the next week by name, a week later, or any date.
+//
+// Ticking is local-first: the row greys out immediately, and the Google event
+// is deleted behind it. When that delete fails the item stays done and says
+// its event is still standing, because an unreachable Google is not a reason
+// to refuse to mark homework done. A move is the other way round — see
+// `todo_move` in server.py: the new event is written first, so a failure can
+// only leave the work on the calendar twice, never nowhere.
 
 import * as api from "../api.js";
-import { el, mount } from "../dom.js";
+import { el, link, mount } from "../dom.js";
 import { get as getPanel, rerender } from "../panel.js";
 import { hueMap } from "../dayplan.js";
+import { openMenu } from "../popmenu.js";
+import { toast } from "../ui.js";
+
+/** `iso` plus `n` days, in local time — the same calendar `api.today` reads. */
+const shift = (iso, n) => {
+  const [y, m, d] = iso.split("-").map(Number);
+  return api.localISO(new Date(y, m - 1, d + n));
+};
+
+// Just the date: the label beside it already says the weekday, or "tomorrow".
+const MONTH = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const stamp = (iso) => {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${MONTH[m - 1]} ${d}`;
+};
 // The grouping and the two shortenings live in `../todolist.js` now, and are
 // re-exported here because they were this file's public surface before the
 // phone had a todo screen of its own. Where a row goes is as much the
@@ -82,41 +103,136 @@ export default {
     const hues = hueMap(subjects);
     const shortKey = keyFor(panel.aliases);
 
-    const tick = async (item, done) => {
-      await api.postRaw("/api/todo/done", {
-        todo_id: item.id,
-        done,
-        today: todayISO,
-      });
-      // Ticking an item deletes its Google event, which means the week grid
-      // above is now drawing something that is gone. It holds its own weeks in
-      // a map, so telling it to redraw is not enough — it has to be told to
-      // forget first, or it will faithfully repaint the event we just removed.
+    // Both writes change the week grid above, so both end the same way.
+    const after = async () => {
+      // Ticking deletes an event and moving writes one, so the week grid
+      // above is now drawing something that is not there. It holds its own
+      // weeks in a map, so telling it to redraw is not enough — it has to be
+      // told to forget first, or it will faithfully repaint the old event.
       const cal = getPanel("cal");
       cal?.forget?.();
       rerender("cal");
       await this.render(node);
     };
 
+    const tick = async (item, done) => {
+      await api.postRaw("/api/todo/done", {
+        todo_id: item.id,
+        done,
+        today: todayISO,
+      });
+      await after();
+    };
+
+    const move = async (item, date) => {
+      const reply = await api.postRaw("/api/todo/move", {
+        todo_id: item.id,
+        date,
+        today: todayISO,
+      });
+      if (reply?.warning) toast(reply.warning);
+      else toast(`moved to ${dayLabel(date, todayISO)}`, "info");
+      await after();
+    };
+
+    // A pick closes the menu first, so a slow gcalcli is never a menu stuck
+    // open over the list — and a failure lands as a toast, not a dead click.
+    const run = (close, work) => {
+      close();
+      work().catch((e) => toast(e.message));
+    };
+
+    const dayMenu = (item) => {
+      const from = item.due_date ?? todayISO;
+      const days = [0, 1, 2, 3, 4, 5, 6].map((n) => shift(todayISO, n));
+      const weekOn = shift(from, 7);
+      const pickDate = el("input.popmenu-date", {
+        type: "date",
+        value: item.due_date ?? "",
+        "aria-label": "any date",
+      });
+      const go = el("button.popmenu-go", { type: "button", text: "move" });
+      const any = el("div.popmenu-any", null, pickDate, go);
+      const entries = [
+        { heading: item.due_date ? `move from ${dayLabel(item.due_date, todayISO)} to…` : "put it on…" },
+        ...days.map((iso) => ({
+          label: dayLabel(iso, todayISO),
+          hint: stamp(iso),
+          current: iso === item.due_date,
+          pick: ({ close }) => run(close, () => move(item, iso)),
+        })),
+        ...(days.includes(weekOn) ? [] : [{
+          label: "a week later",
+          hint: stamp(weekOn),
+          pick: ({ close }) => run(close, () => move(item, weekOn)),
+        }]),
+        any,
+      ];
+      return { entries, pickDate, go };
+    };
+
+    const menuFor = (event, item, anchor) => {
+      const entries = [];
+      if (item.done) {
+        entries.push({ label: "mark still to do", pick: ({ close }) => run(close, () => tick(item, false)) });
+      } else {
+        entries.push(
+          { label: "mark complete", hint: "✓", pick: ({ close }) => run(close, () => tick(item, true)) },
+          {
+            label: item.due_date ? "change day…" : "give it a day…",
+            pick: ({ close, show }) => {
+              const { entries: days, pickDate, go } = dayMenu(item);
+              const submit = () => {
+                if (!pickDate.value || pickDate.value === item.due_date) return;
+                run(close, () => move(item, pickDate.value));
+              };
+              go.onclick = (e) => { e.stopPropagation(); submit(); };
+              pickDate.onkeydown = (e) => { if (e.key === "Enter") submit(); };
+              show(days);
+            },
+          },
+        );
+      }
+      // The event itself, for anything there is more to than a day — the
+      // description, the time, who else is on it.
+      // `link` is the http(s)-only gate every other outbound URL goes through.
+      const out = item.event_url && !item.event_deleted ? link(item.event_url, "") : null;
+      if (out instanceof HTMLAnchorElement) {
+        entries.push({
+          label: "open in calendar",
+          hint: "↗",
+          pick: ({ close }) => {
+            close();
+            window.open(out.href, "_blank", "noopener,noreferrer");
+          },
+        });
+      }
+      openMenu(event, anchor, entries);
+    };
+
     // A row is a button, not a checkbox in a label.
     //
     // The box itself was the largest thing on the row — a 13px control holding
     // the full line-height open, repeated down a list whose actual content is
-    // three words and a time. What it bought was an affordance nobody needed
-    // twice: this list has exactly one verb. So the row *is* the control, and
-    // the check appears in the right margin under the cursor, where it costs
-    // no layout at rest. A `<button>` rather than a clickable div because that
-    // is what `nav.ITEMS` walks, so `i` still steps the list and Enter still
-    // ticks — the keyboard path is unchanged.
+    // three words and a time. So the row *is* the control, and a `⋯` appears
+    // in the right margin under the cursor, where it costs no layout at rest.
+    // A `<button>` rather than a clickable div because that is what
+    // `nav.ITEMS` walks, so `i` still steps the list and Enter opens the menu.
+    // Right-click opens the same one, since that is where the shape came from.
     const row = (item) =>
       el("button.todo-row", {
         class: `${item.done ? "done" : ""}${item.subject ? " has-subject" : ""}`,
         // The full stored title, which is the one on the Google event — so the
         // thing the row is named after is always one hover away even though the
         // line on screen has had its subject taken off the front.
-        title: `${item.title}\n${item.done ? "mark as still to do" : "mark done"}`,
+        title: item.title,
+        "aria-haspopup": "menu",
         style: item.subject ? `--hue:${hues.get(item.subject)}` : null,
-        onclick: () => tick(item, !item.done),
+        onclick: (e) => menuFor(e, item, e.currentTarget),
+        oncontextmenu: (e) => {
+          e.preventDefault();
+          menuFor(e, item, e.currentTarget);
+        },
       },
         el("span.todo-title", { text: shorten(item.title, item.subject) }),
         item.subject ? el("span.todo-key", { text: shortKey(item.subject) }) : null,

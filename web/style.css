@@ -1396,18 +1396,18 @@ select.cal-picker option { background: var(--panel2); color: var(--fg); }
   color: inherit;
   font-family: inherit;
 }
+/* A click opens a menu now (todo.js), so the margin offers that rather than a
+   check: gold stays the colour of "done", and nothing here is done yet. */
 .todo-row::after {
-  content: "✓";
+  content: "⋯";
   position: absolute;
-  right: 2px;
-  color: var(--gold);
+  right: 4px;
+  color: var(--dim);
   opacity: 0;
   transition: opacity .12s ease;
 }
-.todo-row:hover, .todo-row:focus-visible { background: var(--panel2); }
+.todo-row:hover, .todo-row:focus-visible, .todo-row[aria-expanded="true"] { background: var(--panel2); }
 .todo-row:hover::after, .todo-row:focus-visible::after { opacity: .8; }
-/* Already done, so the offer is the other direction. */
-.todo-row.done::after { content: "↩"; color: var(--dim); }
 
 /* The subject, as colour. Same `--hue` custom property and same twelve-hue
    palette the week grid gives its calendars — one colouring scheme on the page,
@@ -1449,6 +1449,45 @@ select.cal-picker option { background: var(--panel2); color: var(--fg); }
 
 .todo-done-box { margin-top: var(--s3); }
 .todo-done-box summary { cursor: pointer; font-size: var(--t-meta); }
+
+/* The row menu (popmenu.js). Square and lit like the modal, since it is a
+   small one; above the sticky header (30) and below the toast (60) so a
+   move's result is never drawn under the menu that asked for it. */
+.popmenu {
+  position: fixed; z-index: 50;
+  min-width: 200px; max-width: 320px;
+  padding: var(--s1) 0;
+  background: var(--raised);
+  border: 1px solid rgba(92,207,230,.26);
+  box-shadow: inset 0 1px 0 rgba(223,230,242,.10), 0 12px 36px rgba(0,0,0,.7);
+}
+.popmenu-head {
+  padding: var(--s1) var(--s3) var(--s2);
+  font-size: var(--t-meta); color: var(--faint);
+  letter-spacing: .04em; text-transform: lowercase;
+}
+.popmenu-item {
+  display: flex; align-items: baseline; gap: var(--s2);
+  width: 100%;
+  padding: 3px var(--s3);
+  border: 0; border-radius: 0; background: none;
+  text-align: left; font-size: var(--t-body); color: var(--fg);
+  white-space: nowrap;
+}
+.popmenu-item:hover, .popmenu-item:focus { background: var(--panel2); outline: none; }
+.popmenu-item:focus-visible { box-shadow: inset 2px 0 0 var(--accent); }
+.popmenu-item.current, .popmenu-item:disabled { color: var(--faint); cursor: default; background: none; }
+.popmenu-hint { margin-left: auto; font-size: var(--t-meta); color: var(--dim);
+                font-variant-numeric: tabular-nums; }
+.popmenu-key { font-size: var(--t-meta); color: var(--faint); min-width: 1ch; text-align: right; }
+.popmenu-item:not(:has(.popmenu-hint)) .popmenu-key { margin-left: auto; }
+.popmenu-any {
+  display: flex; gap: var(--s1);
+  margin-top: var(--s1); padding: var(--s2) var(--s3) var(--s1);
+  border-top: 1px solid var(--border-soft);
+}
+.popmenu-date { padding: 2px var(--s1); font-size: var(--t-meta); color-scheme: dark; }
+.popmenu-go { padding: 2px var(--s2); font-size: var(--t-meta); border-radius: 0; }
 
 /* Sits with the box rather than in the header: it is about the classifier that
    fills in `auto`, which is a property of the add box, not of the week. Quiet

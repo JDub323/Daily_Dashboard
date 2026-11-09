@@ -3272,6 +3272,37 @@ class Repository:
         self.conn.commit()
         return self.todo(todo_id)
 
+    def move_todo(
+        self,
+        todo_id: int,
+        *,
+        due_date: dt.date,
+        calendar: str | None,
+        event_id: str | None,
+        event_url: str | None,
+    ) -> d.TodoItem:
+        """Put an item on another day, with the event that now mirrors it.
+
+        Called after the new event exists, for the same reason `add_todo` is:
+        the row is the claim that the event does. `calendar` is None only for
+        a done item, which is moved without writing anything to Google -- the
+        flag then says there is nothing of it there.
+        """
+        self.conn.execute(
+            "UPDATE todo SET due_date = ?, calendar = ?, event_id = ?, event_url = ?,"
+            " event_deleted = ? WHERE id = ?",
+            (
+                due_date.isoformat(),
+                calendar,
+                event_id,
+                event_url,
+                1 if calendar is None else 0,
+                todo_id,
+            ),
+        )
+        self.conn.commit()
+        return self.todo(todo_id)
+
     def drop_todo(self, todo_id: int) -> None:
         self.conn.execute("DELETE FROM todo WHERE id = ?", (todo_id,))
         self.conn.commit()

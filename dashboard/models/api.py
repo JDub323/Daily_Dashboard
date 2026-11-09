@@ -2402,6 +2402,10 @@ class TodoPanel(Base):
     config.toml -- the one number in there that is configuration and not
     grammar."""
 
+    warning: str | None = None
+    """Set only by a move whose old event could not be taken down: the item
+    is on its new day, and the calendar still shows it on the old one too."""
+
 
 class TodoWriteRequest(Base):
     text: str = Field(min_length=1, max_length=8000)
@@ -2420,6 +2424,15 @@ class TodoDoneRequest(Base):
     today: dt.date | None = None
     """The browser's date, for the window the panel comes back with. The clock
     belongs to the client here as it does everywhere else."""
+
+
+class TodoMoveRequest(Base):
+    todo_id: int
+    date: dt.date
+    """The new day. Moving to "no date" is not offered: it would mean deleting
+    the event first, and a delete that fails would leave nothing to undo."""
+
+    today: dt.date | None = None
 
 
 # --- the day, for the phone ------------------------------------------------

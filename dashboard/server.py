@@ -1187,6 +1187,68 @@ def _register(app: FastAPI) -> None:
                 repo.mark_todo_event_deleted(item.id)
         return state.todo_panel(cfg, repo, body.today or dt.date.today())
 
+    @app.post("/api/todo/move")
+    def todo_move(cfg: Cfg, fetch: Fetch, repo: Repo, body: api.TodoMoveRequest) -> api.TodoPanel:
+        """Put an open item on another day, and move its event with it.
+
+        gcalcli cannot edit an event, so a move is a new event and the old one
+        taken down -- in that order. Writing first means the worst a failure
+        can do is leave the work on the calendar twice, which the panel then
+        says; deleting first would risk leaving it on the calendar nowhere,
+        under a row that still claims an event.
+
+        An undated item gets its first event here, filed where a dated line
+        about its subject would have gone. A done item is refused: its event
+        is already gone or stuck, and neither is improved by a new day.
+        """
+        item = repo.todo(body.todo_id)
+        today = body.today or dt.date.today()
+        if item.done:
+            raise ValueError("a finished item has no day to change — mark it still to do first")
+        if item.due_date == body.date:
+            return state.todo_panel(cfg, repo, today)
+
+        calendar = item.calendar or next(
+            (s.calendar for s in cfg.todo.subjects.values()
+             if s.name == item.subject and s.calendar),
+            cfg.todo.default_calendar,
+        )
+        if item.start is None:
+            when, duration, all_day = body.date.isoformat(), 1, True
+        else:
+            when = f"{body.date.isoformat()} {item.start.strftime('%H:%M')}"
+            # `start` and `end` are set together -- the table CHECKs it.
+            assert item.end is not None
+            start = dt.datetime.combine(body.date, item.start)
+            span = dt.datetime.combine(body.date, item.end) - start
+            duration, all_day = max(int(span.total_seconds() // 60), 1), False
+        # A FeedError here is the 503 handler's: nothing has changed yet.
+        event = fetch.add_calendar_event(
+            calendar=calendar, title=item.title, when=when, duration=duration, all_day=all_day,
+        )
+        repo.move_todo(
+            item.id,
+            due_date=body.date,
+            calendar=calendar,
+            event_id=event.event_id,
+            event_url=event.url,
+        )
+
+        warning = None
+        if item.due_date is not None and item.calendar is not None and not item.event_deleted:
+            try:
+                fetch.delete_calendar_event(
+                    calendar=item.calendar,
+                    title=item.title,
+                    date=item.due_date,
+                    event_id=item.event_id,
+                )
+            except feeds.FeedError as e:
+                log.warning("todo %d moved; its old event stayed: %s", item.id, e)
+                warning = f"moved — but it is still on the calendar on {item.due_date}: {e}"
+        log.info("todo %d moved %s -> %s", item.id, item.due_date, body.date)
+        return state.todo_panel(cfg, repo, today).model_copy(update={"warning": warning})
+
     # -- the day, for the phone --------------------------------------------
 
     @app.get("/api/day")

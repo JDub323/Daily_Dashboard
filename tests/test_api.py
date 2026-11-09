@@ -1185,6 +1185,98 @@ def test_a_tick_survives_gcalcli_being_unreachable(client, monkeypatch):
     assert body["items"][0]["event_deleted"] is False
 
 
+def test_moving_an_item_writes_the_new_event_before_deleting_the_old(client, monkeypatch):
+    written = _no_gcalcli(monkeypatch)
+    calls: list = []
+    monkeypatch.setattr(
+        feeds.Feeds, "delete_calendar_event",
+        lambda self, **kw: calls.append(("delete", dict(written), kw)) or True,
+    )
+    client.post("/api/calendar/add", json={"text": "read ch4 friday 2pm", "today": DATE})
+    item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+    written.clear()
+
+    body = client.post(
+        "/api/todo/move", json={"todo_id": item["id"], "date": "2026-08-24", "today": DATE}
+    ).json()
+    moved = body["items"][0]
+    assert moved["due_date"] == "2026-08-24"
+    assert moved["start"] == item["start"]
+    assert written["when"] == f"2026-08-24 {item['start'][:5]}"
+    assert written["calendar"] == item["calendar"]
+    # The delete saw the new event already written, and aimed at the old day.
+    (_, written_then, kw), = calls
+    assert written_then["when"].startswith("2026-08-24")
+    assert kw["date"] == dt.date.fromisoformat(item["due_date"])
+    assert body["warning"] is None
+
+
+def test_a_move_whose_old_event_sticks_still_moves_and_says_so(client, monkeypatch):
+    _no_gcalcli(monkeypatch)
+
+    def _boom(self, **kw):
+        raise feeds.FeedError("2 events match")
+
+    monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", _boom)
+    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+
+    body = client.post(
+        "/api/todo/move", json={"todo_id": item["id"], "date": "2026-08-24", "today": DATE}
+    ).json()
+    assert body["items"][0]["due_date"] == "2026-08-24"
+    assert "still on the calendar" in body["warning"]
+
+
+def test_a_move_that_cannot_write_changes_nothing(client, monkeypatch):
+    _no_gcalcli(monkeypatch)
+    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+
+    def _boom(self, **kw):
+        raise feeds.FeedError("gcalcli timed out")
+
+    monkeypatch.setattr(feeds.Feeds, "add_calendar_event", _boom)
+    response = client.post(
+        "/api/todo/move", json={"todo_id": item["id"], "date": "2026-08-24", "today": DATE}
+    )
+    assert response.status_code == 503
+    after = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+    assert after["due_date"] == item["due_date"]
+
+
+def test_moving_an_undated_item_gives_it_its_first_event(client, monkeypatch):
+    written = _no_gcalcli(monkeypatch)
+    deleted: list = []
+    monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", lambda self, **kw: deleted.append(kw))
+    client.post("/api/calendar/add", json={"text": "todo fix the coffee table", "today": DATE})
+    item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+
+    body = client.post(
+        "/api/todo/move", json={"todo_id": item["id"], "date": "2026-08-24", "today": DATE}
+    ).json()
+    moved = body["items"][0]
+    assert moved["due_date"] == "2026-08-24"
+    assert moved["calendar"] == written["calendar"]
+    assert moved["event_id"] == "ev1"
+    assert moved["event_deleted"] is False
+    assert written["all_day"] is True
+    assert deleted == []  # there was no old event to take down
+
+
+def test_a_finished_item_cannot_be_moved(client, monkeypatch):
+    _no_gcalcli(monkeypatch)
+    monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", lambda self, **kw: True)
+    client.post("/api/calendar/add", json={"text": "read ch4 friday", "today": DATE})
+    item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
+    client.post("/api/todo/done", json={"todo_id": item["id"], "done": True, "today": DATE})
+
+    response = client.post(
+        "/api/todo/move", json={"todo_id": item["id"], "date": "2026-08-24", "today": DATE}
+    )
+    assert response.status_code == 409
+
+
 
 # --- the day panel ---------------------------------------------------------
 #
