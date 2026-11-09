@@ -221,9 +221,8 @@ async function rollOver() {
   clearNudges();
   await renderChips();
   await loadTopic();
-  // A new day is the one rollover worth announcing. The screen is already up
-  // if this was triggered by waking from sleep, and showSplash is a no-op then.
-  showSplash("day");
+  // The title screen no longer goes up for a new day (it came up too often),
+  // but its countdown still has to be today's for the next time it does.
   paintSplash(store.state?.health?.plan ?? {});
   // After the redraw, so the rules read the new day rather than the one that
   // has just ended.
@@ -266,8 +265,11 @@ function watchForNewDay() {
 async function boot() {
   // First, and before anything can paint: the title screen is the cover for
   // everything below it. index.html ships with it already up, so this is only
-  // wiring up the way out and the four things that bring it back.
+  // wiring up the way out and the things that bring it back.
   initSplash();
+  // The way back by hand: click the wordmark. Unadvertised on purpose — no
+  // cursor, no hover.
+  $("#topbar h1").addEventListener("click", () => showSplash("manual"));
   // Waking and going idle both leave the live panels holding data from
   // whenever you last looked. The rollover path does its own, heavier refresh.
   onSplashDismiss((reason) => {

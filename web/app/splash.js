@@ -12,10 +12,11 @@
 // So the rule is: the screen goes up *before* the work starts, and Enter is
 // only offered once the work is done.
 //
-// Four things raise it — boot, waking from sleep, the day turning, and sitting
-// idle. The last three all mean the same thing in the end ("you have been away,
-// and what is on screen is older than you think"), but they are detected
-// differently and only the sleep one is subtle. See `watchForReturn`.
+// Three things raise it on their own — boot, waking from sleep, and an hour
+// idle — and clicking the `sharpness` header raises it by hand. The day turning
+// used to as well; it came up too often and was cut (2026-11-09), along with
+// a tab sitting in the background counting as a wake. Neither automatic one
+// fires within `COOLDOWN_MS` of the last dismissal. See `watchForReturn`.
 
 import { $, el } from "./dom.js";
 
@@ -30,7 +31,10 @@ const TICK_MS = 30_000;
 const SLEEP_GAP_MS = 90_000;
 
 /** No keyboard and no pointer for this long and the screen comes back. */
-const IDLE_MS = 15 * 60_000;
+const IDLE_MS = 60 * 60_000;
+
+/** After a dismissal, neither wake nor idle raises the screen for this long. */
+const COOLDOWN_MS = 60 * 60_000;
 
 /**
  * How long the entrance runs before Enter is live, in the worst case.
@@ -63,6 +67,8 @@ let liftTimer = null;
 let reason = "boot";
 /** What had the focus when the screen went up, to hand it back on the way out. */
 let restoreFocus = null;
+/** When it was last dismissed — the start of the cooldown. */
+let lastDismissed = 0;
 
 /** True while the title screen covers the dashboard. `keys.js` gates on this. */
 export const splashOpen = () => open;
@@ -169,6 +175,7 @@ export function showSplash(why = "wake") {
 function dismiss() {
   if (!open || !armed) return;
   open = false;
+  lastDismissed = Date.now();
   clearTimeout(liftTimer);
 
   const splash = $("#splash");
@@ -225,23 +232,28 @@ function dismiss() {
  *
  * A backgrounded tab trips the same wire, because browsers throttle and
  * eventually freeze timers in one — so a gap opens without the machine having
- * slept at all. That is left alone rather than guarded against: "this tab has
- * been buried behind something else for minutes" and "you have been away" are
- * the same statement about how stale the screen is, and they deserve the same
- * answer.
+ * slept at all. That gap is ignored: any tick interval the tab spent hidden is
+ * not a wake, and not idle time either. The cost is that a laptop put to sleep
+ * with this tab in the background wakes without the screen, which is fine —
+ * switching back to the tab was the screen showing up too often.
  */
 function watchForReturn() {
   let lastTick = Date.now();
   let lastActivity = Date.now();
+  /** Whether the tab was hidden at any point since the last tick. */
+  let hiddenSinceTick = document.hidden;
 
   const check = () => {
     const now = Date.now();
-    const slept = now - lastTick > SLEEP_GAP_MS;
+    const slept = now - lastTick > SLEEP_GAP_MS && !hiddenSinceTick;
+    // Time behind another tab or window is not time away from the machine.
+    if (hiddenSinceTick) lastActivity = now;
     lastTick = now;
-    if (open) {
-      // Still up from last time. Keep the idle clock from firing the moment
-      // it is dismissed.
-      lastActivity = now;
+    hiddenSinceTick = document.hidden;
+    // Still up from last time, or only just dismissed: keep the idle clock
+    // from firing the moment the cooldown ends.
+    if (open || now - lastDismissed < COOLDOWN_MS) {
+      if (open) lastActivity = now;
       return;
     }
     if (slept) showSplash("wake");
@@ -250,7 +262,8 @@ function watchForReturn() {
 
   setInterval(check, TICK_MS);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) check();
+    if (document.hidden) hiddenSinceTick = true;
+    else check();
   });
 
   // Pointer *movement* counts, not just clicks: reading a long feed without
@@ -270,8 +283,8 @@ function watchForReturn() {
  * Build the screen, bind its ways out, and raise it.
  *
  * With no argument this is the dashboard's title screen: it waits `ARM_MS`
- * before it can be dismissed, stays until it is, and comes back on sleep, idle
- * and the day turning. The phone passes the other three answers, and each one
+ * before it can be dismissed, stays until it is, and comes back on sleep and
+ * idle (outside the cooldown) and on a click of the header. The phone passes the other three answers, and each one
  * is about a thing the laptop has and the phone does not:
  *
  *   returns: false  the phone never raises it again after boot. On the laptop
