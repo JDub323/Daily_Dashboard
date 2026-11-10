@@ -1375,6 +1375,13 @@ textarea.cal-input.bad:focus { outline-color: var(--bad); }
 /* Only ever drawn after a delete that failed, so it is allowed to be loud. */
 .todo-stuck { font-size: var(--t-meta); color: var(--bad); opacity: .85; }
 
+/* Drawn before the server has answered (todo.js `stage`, calendar.js
+   `stage`). Dimmed rather than marked: the point is that it is already where
+   it is going, and a spinner on every row would say the opposite. Coming up
+   to full strength is the confirmation. */
+.todo-row.pending { opacity: .55; cursor: progress; }
+.cal-event.is-pending, .cal-chip.is-pending { opacity: .5; }
+
 /* Work with no day, under a rule. The rule is the whole statement: above it the
    list is sorted by when things are owed, below it nothing is, and a border is
    a cheaper way to say that than a sentence would be. */

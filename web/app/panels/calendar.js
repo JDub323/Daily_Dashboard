@@ -34,7 +34,8 @@ import {
 import { el, mount } from "../dom.js";
 import { feedStamp, refreshAfter } from "../freshness.js";
 import { openCalendarHelp } from "../modals/calhelp.js";
-import { rerender } from "../panel.js";
+import { get as getPanel, rerender } from "../panel.js";
+import { toast } from "../ui.js";
 
 export { hueMap, outsiders, pack };
 
@@ -144,6 +145,62 @@ export default {
 
   // Whether the first, wider warm-up has happened. See `prefetch`.
   warmed: false,
+
+  // --- writes not yet confirmed ---------------------------------------------
+  //
+  // A write to Google is a gcalcli subprocess through WSL, and then a second
+  // one to read the week back — a few seconds in which the grid used to show
+  // the week as it was before you pressed Enter. Now the write is drawn the
+  // moment it is asked for: `stage` puts it over whatever week is in hand,
+  // `paint` draws it (dimmed until confirmed), and `settle` takes it off again
+  // once a week fetched *after* the write is in the map.
+  //
+  // This is a guess at an answer, which the map above is careful never to
+  // hold, so it is kept apart from the map: a staged write is never cached,
+  // never survives `forget`'s refetch for longer than the refetch takes, and
+  // a failed write is unstaged and the grid goes back to what the server said.
+  //
+  // `add` is events to draw; `hide` is events to stop drawing (a ticked or a
+  // moved todo). Both are matched on date + title + calendar — the same three
+  // things `delete_calendar_event` looks an event up by.
+  staged: new Map(),
+  stageSeq: 0,
+
+  stage({ add = [], hide = [] } = {}) {
+    const token = ++this.stageSeq;
+    this.staged.set(token, { add, hide });
+    this.repaint();
+    return token;
+  },
+
+  /** A write that failed: draw the week the server last described. */
+  unstage(token) {
+    if (token != null && this.staged.delete(token)) this.repaint();
+  },
+
+  /**
+   * A write that landed: fetch the week again, *then* drop the guess.
+   *
+   * In that order so the screen goes from guess to answer in one paint rather
+   * than guess, nothing, answer — the gap being a whole `gcalcli agenda`.
+   */
+  async settle(token) {
+    if (token == null) return;
+    this.forget();
+    try {
+      await this.load(this.offset);
+    } catch {
+      /* the render below reports it, the way any failed week is reported */
+    }
+    this.staged.delete(token);
+    rerender("cal");
+  },
+
+  /** Repaint the week on screen with whatever is staged — no fetch. */
+  repaint() {
+    const week = this.weeks.get(this.offset);
+    if (week && this.node?.isConnected) this.paint(this.node, week);
+  },
 
   async render(node) {
     // The add box outlives the render, and has to. Building a fresh one each
@@ -309,7 +366,7 @@ export default {
     const hues = hueMap(week.calendars.map((c) => c.name));
 
     const byDay = new Map(days.map((d) => [isoOf(d), { allDay: [], timed: [] }]));
-    for (const event of week.events) {
+    for (const event of withStaged(week.events, this.staged)) {
       const bucket = byDay.get(event.date);
       if (!bucket) continue;
       // An event with no end, or one ending before it starts (a span that
@@ -388,6 +445,32 @@ export default {
  * on every real fetch, so including it would make every revalidation a
  * difference and every difference a redraw. What is compared is what is drawn.
  */
+/** The same event, by the three things Google is asked to find it by. */
+export const sameEvent = (a, b) =>
+  a.date === b.date && a.title === b.title && (a.calendar ?? "") === (b.calendar ?? "");
+
+/**
+ * The week's events with every unconfirmed write drawn over them.
+ *
+ * A staged add that the fetched week already holds is dropped rather than
+ * drawn twice: that is the write having landed before its own `settle` got
+ * round to unstaging it, which is the normal case for two adds in a row.
+ * Hides apply to staged adds as well as fetched events, so a todo moved and
+ * then ticked before either is confirmed does not linger on its new day.
+ */
+export function withStaged(events, staged) {
+  if (!staged.size) return events;
+  const ops = [...staged.values()];
+  const hides = ops.flatMap((op) => op.hide);
+  const hidden = (event) => hides.some((h) => sameEvent(event, h));
+  const out = events.filter((event) => !hidden(event));
+  for (const ghost of ops.flatMap((op) => op.add)) {
+    if (hidden(ghost) || out.some((event) => sameEvent(event, ghost))) continue;
+    out.push({ ...ghost, pending: true });
+  }
+  return out;
+}
+
 function sameWeek(a, b) {
   return (
     a.start === b.start &&
@@ -468,7 +551,7 @@ function column(timed, date, open, close, hues) {
     const from = Math.max(event.from, open);
     const to = Math.min(event.to, close);
     const short = (to - from) * PX_PER_MIN < TWO_LINE_PX;
-    return el(`div.cal-event${short ? ".is-short" : ""}`, {
+    return el(`div.cal-event${short ? ".is-short" : ""}${event.pending ? ".is-pending" : ""}`, {
       style: [
         `top:${(from - open) * PX_PER_MIN}px`,
         `height:${(to - from) * PX_PER_MIN}px`,
@@ -510,7 +593,7 @@ function nowLine(open, close) {
  * some unspecified point in the evening.
  */
 function chip(event, hues, at = null) {
-  return el("span.cal-chip", {
+  return el(`span.cal-chip${event.pending ? ".is-pending" : ""}`, {
     style: `--hue:${hues.get(event.calendar) ?? HUES[0]}`,
     title: at
       ? `${event.title}\n${at}\n${event.calendar}`
@@ -601,6 +684,40 @@ function previewLine(line) {
   );
 }
 
+/** What the grid will draw for a written line, before Google has it. */
+function ghostEvents(lines) {
+  return lines
+    .filter((line) => line.calendar && !line.undated)
+    .flatMap((line) => (line.dates.length ? line.dates : [line.date]).map((date) => ({
+      date,
+      start: line.start ?? null,
+      end: line.end ?? null,
+      title: line.title,
+      calendar: line.calendar,
+    })));
+}
+
+/**
+ * What the owed list will draw for a written line. The subject is read back
+ * off the title (`todo.item_first` writes it as a ` — Subject` suffix), else
+ * off the first alias — close enough for the second it is on screen.
+ */
+function ghostTodos(lines) {
+  return lines
+    .filter((line) => line.is_todo || line.undated)
+    .flatMap((line) => {
+      const subject = line.title.match(/ — (.+)$/)?.[1] ?? line.aliases[0]?.name ?? null;
+      const dates = line.undated ? [null] : line.dates.length ? line.dates : [line.date];
+      return dates.map((date) => ({
+        title: line.title,
+        subject,
+        due_date: date,
+        start: line.start ?? null,
+        done: false,
+      }));
+    });
+}
+
 function quickAdd(panel, node) {
   const input = el("textarea.cal-input", {
     placeholder: "os reading 4 due thursday   ·   ? for the cheat sheet",
@@ -612,6 +729,10 @@ function quickAdd(panel, node) {
   const wrap = el("div.cal-add", null, input, preview);
 
   let lines = [];
+  // The text `lines` is a reading of. A commit draws the write from `lines`
+  // before the server has done it, so it has to know they describe the box as
+  // it is now and not as it was three keystrokes ago.
+  let readFor = "";
   let timer = null;
   let sequence = 0;
 
@@ -642,21 +763,24 @@ function quickAdd(panel, node) {
 
   const resolve = async () => {
     const text = input.value.trim();
+    const mine = ++sequence;
     if (!text) {
       lines = [];
+      readFor = "";
       draw();
       return;
     }
-    const mine = ++sequence;
     try {
       const got = await api.postRaw("/api/calendar/preview", { text, today: api.today() });
       // A slower earlier keystroke must not overwrite a newer answer.
       if (mine !== sequence) return;
       lines = got.lines;
+      readFor = text;
       draw();
     } catch (error) {
       if (mine !== sequence) return;
       lines = [];
+      readFor = null;
       mount(preview, el("span.cal-pv-warn", { text: error.message }));
     }
   };
@@ -670,37 +794,81 @@ function quickAdd(panel, node) {
     timer = setTimeout(resolve, 220);
   });
 
+  /**
+   * Put lines the server would not write back in the box, above anything typed
+   * since. They were cleared out optimistically, so this is the only place
+   * the words still exist — losing them would be losing the paste.
+   */
+  const giveBack = (failed) => {
+    const current = input.value.trim();
+    const back = failed.map((line) => line.raw).join("\n");
+    // Whatever was typed meanwhile keeps its reading if it had one; if it did
+    // not, the debounce already pending will read the whole box again.
+    const known = readFor === current ? lines : [];
+    input.value = current ? `${back}\n${current}` : back;
+    lines = [...failed, ...known];
+    readFor = readFor === current ? input.value.trim() : null;
+    fit();
+    markFilled();
+    draw();
+    const why = failed.find((line) => line.error)?.error;
+    toast(`${failed.length} line${failed.length === 1 ? "" : "s"} not added${why ? ` — ${why}` : ""}`);
+  };
+
+  /**
+   * Write the box — drawn first, sent second.
+   *
+   * The write is a gcalcli subprocess per event and then a fresh read of the
+   * week, which used to be seconds of a greyed-out box. Every line the preview
+   * has already read as writable is now taken out of the box and drawn on the
+   * grid (and in the owed list) at once, dimmed, and the request goes behind
+   * it. The lines the preview refused stay in the box, as before. A line the
+   * *server* then refuses — gcalcli down, a quoted calendar it could not check
+   * while previewing — is put back in the box and said in a toast.
+   *
+   * The box is never disabled, so the next line can be typed while the last
+   * one is still being written.
+   */
   const commit = async () => {
     const text = input.value.trim();
     if (!text) return;
     // Enter can arrive before the debounce has fired, so a fast typist must
-    // still write the events a slow one would have written.
+    // still write the events a slow one would have written — read it now.
     clearTimeout(timer);
+    if (readFor !== text) {
+      input.readOnly = true;
+      await resolve();
+      input.readOnly = false;
+      // The read failed (its error is under the box) or did not describe this
+      // text. Either way there is nothing trustworthy to draw.
+      if (readFor !== text || input.value.trim() !== text) return;
+    }
 
-    input.disabled = true;
-    mount(preview, el("span.faint", { text: "adding…" }));
+    const good = lines.filter((line) => !line.error);
+    const bad = lines.filter((line) => line.error);
+    if (!good.length) return;
+
+    input.value = bad.map((line) => line.raw).join("\n");
+    lines = bad;
+    readFor = input.value.trim();
+    fit();
+    markFilled();
+    draw();
+
+    const todos = getPanel("todo");
+    const calToken = panel.stage({ add: ghostEvents(good) });
+    const todoToken = todos?.stage?.({ add: ghostTodos(good) });
     try {
-      const result = await api.postRaw("/api/calendar/add", { text, today: api.today() });
-      // What failed stays in the box, in the words it was typed in, so the fix
-      // is an edit. What was written is gone, because it is on the calendar
-      // now and the grid below is about to show it.
-      input.value = result.failed.map((line) => line.raw).join("\n");
-      lines = result.failed;
-      input.disabled = false;
-      fit();
-      // This render redraws the grid around the box rather than replacing it,
-      // so the week does not blink out and back while the new events arrive.
-      // `forget` first, and it has to be first: a line can name any date, so
-      // the week that changed is not necessarily the week on screen, and every
-      // held week is now a week from before this write.
-      panel.forget();
-      await panel.render(node);
-      rerender("todo");
-      input.focus();
-      draw();
+      const result = await api.postRaw("/api/calendar/add", {
+        text: good.map((line) => line.raw).join("\n"),
+        today: api.today(),
+      });
+      if (result.failed.length) giveBack(result.failed);
     } catch (error) {
-      input.disabled = false;
-      mount(preview, el("span.cal-pv-warn", { text: `failed: ${error.message}` }));
+      giveBack(good.map((line) => ({ ...line, error: error.message })));
+    } finally {
+      todos?.settle?.(todoToken);
+      panel.settle(calToken);
     }
   };
 
@@ -714,6 +882,7 @@ function quickAdd(panel, node) {
       event.stopPropagation();
       input.value = "";
       lines = [];
+      readFor = "";
       fit();
       draw();
       return;

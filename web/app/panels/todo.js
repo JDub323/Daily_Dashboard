@@ -42,8 +42,14 @@
 // complete, change day, open the event. "Change day" swaps the same menu for a
 // day picker — the next week by name, a week later, or any date.
 //
-// Ticking is local-first: the row greys out immediately, and the Google event
-// is deleted behind it. When that delete fails the item stays done and says
+// Every write is drawn before it is sent — see `stage` below. A tick strikes
+// the row through and takes its block off the week grid at once; a move puts
+// the row under its new day and the block on it; and a line typed into the
+// calendar box appears here, dimmed, while gcalcli is still writing it. Each
+// is undone, with a toast, if the server refuses it.
+//
+// Ticking is local-first on the server too: the tick commits, and the Google
+// event is deleted behind it. When that delete fails the item stays done and says
 // its event is still standing, because an unreachable Google is not a reason
 // to refuse to mark homework done. A move is the other way round — see
 // `todo_move` in server.py: the new event is written first, so a failure can
@@ -51,7 +57,7 @@
 
 import * as api from "../api.js";
 import { el, link, mount } from "../dom.js";
-import { get as getPanel, rerender } from "../panel.js";
+import { get as getPanel } from "../panel.js";
 import { hueMap } from "../dayplan.js";
 import { openMenu } from "../popmenu.js";
 import { toast } from "../ui.js";
@@ -88,8 +94,96 @@ export default {
   hero: true,
   span: 3,
 
-  async render(node) {
+  // The last list the server sent. Held so a redraw — of a write, or of the
+  // next render while its fetch is out — costs a paint rather than a request.
+  data: null,
+
+  // Writes asked for and not yet confirmed, drawn over `data`. `patch` is
+  // fields to overwrite on an existing row, by id; `add` is rows that do not
+  // exist yet (a line the calendar box is still writing).
+  staged: new Map(),
+  stageSeq: 0,
+
+  // Which fetch's answer is on screen. A list is accepted only if it was
+  // *asked for* after the one showing — so a slow fetch that left before a
+  // write cannot land after it and quietly take the write back off screen.
+  asked: 0,
+  shown: 0,
+
+  async fetch() {
+    const ticket = ++this.asked;
     const panel = await api.get("/api/todo", { date: api.today() });
+    if (ticket > this.shown) {
+      this.shown = ticket;
+      this.data = panel;
+    }
+  },
+
+  stage({ add = [], patch = {} } = {}) {
+    const token = ++this.stageSeq;
+    this.staged.set(token, { add, patch });
+    this.redraw();
+    return token;
+  },
+
+  unstage(token) {
+    if (token != null && this.staged.delete(token)) this.redraw();
+  },
+
+  /**
+   * A write that landed: read the list again, then drop the guess, in one
+   * paint. If the read fails the write still happened, so its patch is folded
+   * into the list in hand rather than thrown away.
+   */
+  async settle(token) {
+    if (token == null) return;
+    try {
+      await this.fetch();
+    } catch {
+      const op = this.staged.get(token);
+      if (op && this.data) {
+        this.data = {
+          ...this.data,
+          items: this.data.items.map((i) =>
+            op.patch[i.id] ? { ...i, ...op.patch[i.id], pending: false } : i),
+        };
+      }
+    }
+    this.staged.delete(token);
+    this.redraw();
+  },
+
+  redraw() {
+    if (this.data && this.node?.isConnected) this.draw(this.node);
+  },
+
+  /** The list as it will be once everything staged has landed. */
+  view() {
+    const ops = [...this.staged.values()];
+    const items = this.data.items.map((item) => {
+      const patches = ops.map((op) => op.patch[item.id]).filter(Boolean);
+      return patches.length ? Object.assign({ ...item }, ...patches) : item;
+    });
+    // A row being written that the list already holds has landed; drawing the
+    // guess as well would show it twice until its own `settle`.
+    for (const ghost of ops.flatMap((op) => op.add)) {
+      const there = items.some((i) =>
+        !i.done && i.title === ghost.title && i.due_date === ghost.due_date);
+      if (!there) items.push({ ...ghost, pending: true });
+    }
+    return items;
+  },
+
+  async render(node) {
+    // What is in hand first, so a rerender from elsewhere (the calendar box,
+    // the live timer) never shows the old list while the new one is fetched.
+    if (this.data) this.draw(node);
+    await this.fetch();
+    this.draw(node);
+  },
+
+  draw(node) {
+    const panel = { ...this.data, items: this.view() };
     const todayISO = api.today();
     const groups = groupByDay(panel.items, todayISO);
     const undated = undatedItems(panel.items);
@@ -103,36 +197,63 @@ export default {
     const hues = hueMap(subjects);
     const shortKey = keyFor(panel.aliases);
 
-    // Both writes change the week grid above, so both end the same way.
-    const after = async () => {
-      // Ticking deletes an event and moving writes one, so the week grid
-      // above is now drawing something that is not there. It holds its own
-      // weeks in a map, so telling it to redraw is not enough — it has to be
-      // told to forget first, or it will faithfully repaint the old event.
-      const cal = getPanel("cal");
-      cal?.forget?.();
-      rerender("cal");
-      await this.render(node);
+    // The week grid draws these same items as events, so every write here is
+    // staged there too. Matched by date + title + calendar, which is how the
+    // server finds the event to delete.
+    const cal = getPanel("cal");
+    const asEvent = (item, date = item.due_date) => ({
+      date,
+      start: item.start ? item.start.slice(0, 5) : null,
+      end: item.end ? item.end.slice(0, 5) : null,
+      title: item.title,
+      // An undated item has never been filed; `todo_move` files it where a
+      // dated line about its subject would have gone.
+      calendar: item.calendar
+        ?? (item.subject ? panel.default_calendar : panel.event_calendar),
+    });
+
+    /**
+     * Draw it, send it, then confirm it or take it back.
+     *
+     * `calOp` is what the grid should show meanwhile, or null when the write
+     * does not touch Google (un-ticking leaves a deleted event deleted). The
+     * week grid used to be told to forget and refetch *after* the reply —
+     * `settle` still does that, it just no longer stands between the click
+     * and the screen.
+     */
+    const write = (patch, calOp, request, landed = () => {}) => {
+      const token = this.stage({ patch: { [patch.id]: { ...patch, pending: true } } });
+      const calToken = calOp ? cal?.stage?.(calOp) : null;
+      return request()
+        .then((reply) => {
+          landed(reply);
+          this.settle(token);
+          cal?.settle?.(calToken);
+        })
+        .catch((e) => {
+          this.unstage(token);
+          cal?.unstage?.(calToken);
+          throw e;
+        });
     };
 
-    const tick = async (item, done) => {
-      await api.postRaw("/api/todo/done", {
-        todo_id: item.id,
-        done,
-        today: todayISO,
-      });
-      await after();
-    };
+    const tick = (item, done) => write(
+      { id: item.id, done },
+      done && item.due_date && !item.event_deleted ? { hide: [asEvent(item)] } : null,
+      () => api.postRaw("/api/todo/done", { todo_id: item.id, done, today: todayISO }),
+    );
 
-    const move = async (item, date) => {
-      const reply = await api.postRaw("/api/todo/move", {
-        todo_id: item.id,
-        date,
-        today: todayISO,
-      });
-      if (reply?.warning) toast(reply.warning);
-      else toast(`moved to ${dayLabel(date, todayISO)}`, "info");
-      await after();
+    const move = (item, date) => {
+      toast(`moved to ${dayLabel(date, todayISO)}`, "info");
+      return write(
+        { id: item.id, due_date: date },
+        {
+          hide: item.due_date && !item.event_deleted ? [asEvent(item)] : [],
+          add: [asEvent(item, date)],
+        },
+        () => api.postRaw("/api/todo/move", { todo_id: item.id, date, today: todayISO }),
+        (reply) => { if (reply?.warning) toast(reply.warning); },
+      );
     };
 
     // A pick closes the menu first, so a slow gcalcli is never a menu stuck
@@ -221,17 +342,20 @@ export default {
     // Right-click opens the same one, since that is where the shape came from.
     const row = (item) =>
       el("button.todo-row", {
-        class: `${item.done ? "done" : ""}${item.subject ? " has-subject" : ""}`,
+        class: [item.done && "done", item.subject && "has-subject", item.pending && "pending"]
+          .filter(Boolean).join(" "),
         // The full stored title, which is the one on the Google event — so the
         // thing the row is named after is always one hover away even though the
         // line on screen has had its subject taken off the front.
         title: item.title,
         "aria-haspopup": "menu",
         style: item.subject ? `--hue:${hues.get(item.subject)}` : null,
-        onclick: (e) => menuFor(e, item, e.currentTarget),
+        // A row the calendar box is still writing has no id to act on yet;
+        // its menu works once the server has answered, a moment later.
+        onclick: (e) => { if (item.id != null) menuFor(e, item, e.currentTarget); },
         oncontextmenu: (e) => {
           e.preventDefault();
-          menuFor(e, item, e.currentTarget);
+          if (item.id != null) menuFor(e, item, e.currentTarget);
         },
       },
         el("span.todo-title", { text: shorten(item.title, item.subject) }),
@@ -240,7 +364,7 @@ export default {
         // Only ever shown when it is true, and it is true only after a delete
         // that failed. Silence is the normal state — and an undated item never
         // had an event, so it can never say this.
-        item.done && !item.event_deleted
+        item.done && !item.event_deleted && !item.pending
           ? el("span.todo-stuck", { title: "still on the calendar — gcalcli could not remove it",
               text: "on calendar" })
           : null,

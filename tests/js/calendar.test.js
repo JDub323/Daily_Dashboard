@@ -11,7 +11,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { hueMap, outsiders, pack, windowFor } from "../../web/app/panels/calendar.js";
+import {
+  hueMap, outsiders, pack, windowFor, withStaged,
+} from "../../web/app/panels/calendar.js";
 
 // His actual nine, which is the set the collision behaviour has to hold for.
 const REAL = [
@@ -214,5 +216,46 @@ describe("hueMap", () => {
 
   it("never assigns gold, which means done everywhere else", () => {
     for (const hue of hueMap(REAL).values()) assert.ok(hue < 38 || hue > 58, `hue ${hue}`);
+  });
+});
+
+// Writes drawn before gcalcli has done them. The two ways this goes wrong are
+// both visible only for a second or two, which is why they are pinned here: an
+// add drawn twice once the real event arrives, and a moved-then-ticked todo
+// left standing on its new day.
+describe("withStaged", () => {
+  const ev = (date, title, calendar = "Homework") => ({ date, title, calendar, start: null, end: null });
+  const staged = (...ops) => new Map(ops.map((op, i) => [i + 1, { add: [], hide: [], ...op }]));
+
+  it("returns the fetched events untouched when nothing is staged", () => {
+    const events = [ev("2026-11-10", "a")];
+    assert.equal(withStaged(events, new Map()), events);
+  });
+
+  it("draws an add, marked pending", () => {
+    const out = withStaged([], staged({ add: [ev("2026-11-11", "reading")] }));
+    assert.deepEqual(out.map((e) => [e.title, e.pending]), [["reading", true]]);
+  });
+
+  it("does not draw an add twice once the real event is in the week", () => {
+    const out = withStaged([ev("2026-11-11", "reading")], staged({ add: [ev("2026-11-11", "reading")] }));
+    assert.equal(out.length, 1);
+    assert.equal(out[0].pending, undefined);
+  });
+
+  it("hides by date, title and calendar — not by title alone", () => {
+    const out = withStaged(
+      [ev("2026-11-11", "reading"), ev("2026-11-12", "reading"), ev("2026-11-11", "reading", "Tests")],
+      staged({ hide: [ev("2026-11-11", "reading")] }),
+    );
+    assert.deepEqual(out.map((e) => `${e.date} ${e.calendar}`), ["2026-11-12 Homework", "2026-11-11 Tests"]);
+  });
+
+  it("lets a later hide take down an earlier staged add", () => {
+    const out = withStaged([ev("2026-11-10", "pset")], staged(
+      { hide: [ev("2026-11-10", "pset")], add: [ev("2026-11-13", "pset")] },
+      { hide: [ev("2026-11-13", "pset")] },
+    ));
+    assert.deepEqual(out, []);
   });
 });
