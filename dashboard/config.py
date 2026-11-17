@@ -895,8 +895,26 @@ class FeelWindow(Base):
         return sh * 60 + sm, eh * 60 + em
 
 
+class MealPing(Base):
+    """A nudge to log a meal: at `at`, if no meal (a snack does not count) has
+    been logged since `since`, the laptop pushes one. A fixed minute, unlike a
+    feel ping -- this is a reminder, not a sample, so there is nothing to brace
+    for. Sent up to `feel.LATE_MEAL_MIN` late for a laptop that slept through it."""
+
+    name: str = Field(min_length=1, max_length=16, pattern=r"^[a-z]+$")
+    since: str = Field(pattern=_CLOCK)
+    at: str = Field(pattern=_CLOCK)
+
+    @property
+    def span(self) -> tuple[int, int]:
+        """Minutes past midnight, `since` and `at`."""
+        (sh, sm), (ah, am) = (map(int, t.split(":")) for t in (self.since, self.at))
+        return sh * 60 + sm, ah * 60 + am
+
+
 class FeelSettings(Base):
-    """The feel log's pings. See `dashboard/feel.py`.
+    """The feel log's pings, and the meal nudges that ride the same push. See
+    `dashboard/feel.py`.
 
     Off unless switched on, so a fresh clone -- or the tests -- never start a
     thread that talks to Apple's push service.
@@ -918,6 +936,11 @@ class FeelSettings(Base):
     and once toward its end. Four is the table's ceiling and far past what anyone
     answers honestly."""
 
+    meals: list[MealPing] = Field(default_factory=list, max_length=6)
+    """The meal nudges, in the order they fall. None unless listed -- added
+    2026-11-17 when he found he answers pings and wanted meals asked about too.
+    Sent only while `pings` is on."""
+
     @model_validator(mode="after")
     def _windows_in_order(self) -> FeelSettings:
         """Each window a real stretch, in order, none overlapping -- a feel
@@ -932,6 +955,16 @@ class FeelSettings(Base):
             last = end
         if len({window.name for window in self.windows}) != len(self.windows):
             raise ValueError("[feel] window names must differ")
+        last = -1
+        for meal in self.meals:
+            since, at = meal.span
+            if at <= since:
+                raise ValueError(f"[feel] meal {meal.name!r} asks before its window opens")
+            if at <= last:
+                raise ValueError(f"[feel] meal {meal.name!r} is out of order")
+            last = at
+        if len({meal.name for meal in self.meals}) != len(self.meals):
+            raise ValueError("[feel] meal names must differ")
         return self
 
 

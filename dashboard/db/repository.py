@@ -2938,6 +2938,21 @@ class Repository:
             (at, _iso(date), slot),
         )
 
+    def meal_pings_sent(self, date: dt.date) -> set[int]:
+        """Which of the day's meal nudges have gone out."""
+        return {
+            slot
+            for (slot,) in self.conn.execute(
+                "SELECT slot FROM meal_ping WHERE date = ?", (_iso(date),)
+            )
+        }
+
+    def mark_meal_ping_sent(self, date: dt.date, slot: int, at: str) -> None:
+        self.conn.execute(
+            "INSERT OR IGNORE INTO meal_ping (date, slot, sent) VALUES (?, ?, ?)",
+            (_iso(date), slot, at),
+        )
+
     def add_push_subscription(
         self, endpoint: str, p256dh: str, auth: str, origin: str | None, added: dt.date
     ) -> int:

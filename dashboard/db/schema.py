@@ -2461,6 +2461,25 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX lift_log_lift ON lift_log (lift);
         """,
     ),
+    (
+        41,
+        """
+        -- The meal nudges that went out: one row per nudge sent.
+        --
+        -- Asked for 2026-11-17, once the feel pings showed he answers a
+        -- notification. Unlike `feel_ping` nothing is drawn -- a meal nudge
+        -- goes at a fixed minute from `[[feel.meals]]` -- so the only fact
+        -- worth keeping is that it went, which is what stops a restart from
+        -- sending it twice. `slot` is its place in that list. Whether it was
+        -- answered is read off `meal_log`, as a feel ping's is off `feel_log`.
+        CREATE TABLE meal_ping (
+            date  TEXT NOT NULL CHECK (date IS strftime('%Y-%m-%d', date)),
+            slot  INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 5),
+            sent  TEXT NOT NULL CHECK (sent IS strftime('%H:%M', sent) AND sent < '24:00'),
+            PRIMARY KEY (date, slot)
+        ) STRICT, WITHOUT ROWID;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

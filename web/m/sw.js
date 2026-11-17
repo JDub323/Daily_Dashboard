@@ -34,7 +34,7 @@
 // classic worker cannot import a module — and `shell.test.js` fails when the
 // two disagree.
 
-const VERSION = "log-v26";
+const VERSION = "log-v27";
 
 /** How long a *cold* request gets before the shell falls back to itself.
  *  Only ever spent on a file that is not in the cache, which after the first
@@ -235,7 +235,8 @@ self.addEventListener("fetch", (event) => {
 
 // --- the feel pings ------------------------------------------------------------
 //
-// Twice a day the laptop pushes "how do you feel?" here (see `dashboard/feel.py`).
+// Through the day the laptop pushes "how do you feel?" and the meal nudges here
+// (see `dashboard/feel.py`).
 // A push must always show something — a browser that receives one and draws
 // nothing takes the subscription away — so a body that will not parse is still
 // a notification, with the words it would have had.
@@ -255,18 +256,21 @@ self.addEventListener("push", (event) => {
   }));
 });
 
-// Tapping it opens the app on the feel tab. An app already open is brought
-// forward and told which ping — opening a second window would be a second copy
-// of the queue — and only when none is open is one opened at the ping's address.
+// Tapping it opens the app on the feel tab — or, for a meal nudge (`?eat=`),
+// on the eat tab. An app already open is brought forward and told which ping —
+// opening a second window would be a second copy of the queue — and only when
+// none is open is one opened at the ping's address.
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url ?? "./", self.registration.scope);
-  const ping = url.searchParams.get("ping") ?? "";
+  const said = url.searchParams.has("eat")
+    ? { eat: url.searchParams.get("eat") }
+    : { ping: url.searchParams.get("ping") ?? "" };
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of open) {
       if (!("focus" in client)) continue;
-      client.postMessage({ ping });
+      client.postMessage(said);
       return client.focus();
     }
     return self.clients.openWindow(url.href);

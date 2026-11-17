@@ -504,7 +504,7 @@ focus_interval_minutes = 5
 token_dir = "~/.garminconnect"
 
 [feel]
-# The feel log's two pings a day. Each window draws a random minute every
+# The feel log's pings, one per window. Each window draws a random minute every
 # morning -- so it cannot be braced for -- and at that minute the laptop pushes
 # a notification to every phone that said yes to them on the feel tab. Tapping
 # it opens the app on that tab. A feel logged inside a window, before its ping,
@@ -520,6 +520,13 @@ token_dir = "~/.garminconnect"
 # else.
 pings = true
 
+# Added 2026-11-17: a third window, in the morning, when the laptop is
+# usually open. The evening one is often missed because the laptop is asleep.
+[[feel.windows]]
+name = "morning"
+start = "09:00"
+end = "11:00"
+
 [[feel.windows]]
 name = "midday"
 start = "11:30"
@@ -529,6 +536,25 @@ end = "14:30"
 name = "evening"
 start = "17:00"
 end = "20:00"
+
+# Meal nudges, on the same push and the same switch. At `at`, if no meal (a
+# snack does not count) has been logged since `since`, the phone is asked to
+# log it; tapping opens the eat tab. A fixed minute, not a drawn one -- it is a
+# reminder, not a sample. A laptop asleep at `at` sends it up to two hours late.
+[[feel.meals]]
+name = "breakfast"
+since = "05:00"
+at = "10:30"
+
+[[feel.meals]]
+name = "lunch"
+since = "11:00"
+at = "14:30"
+
+[[feel.meals]]
+name = "dinner"
+since = "16:30"
+at = "20:30"
 
 [calendar]
 # argv, not a shell string -- see feeds.gcalcli. `wsl -e` is prepended

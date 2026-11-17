@@ -184,6 +184,69 @@ def tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> i
             repo.mark_ping_sent(today, slot, f"{now:%H:%M}")
             log.info("feel ping %s sent to %d phone(s)", window.name, reached)
             fired += 1
+    return fired + meal_tick(cfg, repo, now, send)
+
+
+# --- the meal nudges -------------------------------------------------------------
+
+LATE_MEAL_MIN = 120
+"""How late a meal nudge still goes out for a laptop that slept through its
+minute. Two hours, because the evening is when the laptop is shut: a dinner
+nudge at 8pm reaches a laptop opened at 9:30, and "did you eat dinner?" is
+still the right question then."""
+
+
+def ate_since(meals: Sequence[d.MealLog], since: int, until: int) -> bool:
+    """Whether a meal -- a snack is not one -- was logged between the two
+    minutes. A remembered hour counts if any minute of it does, as for a feel."""
+    for meal in meals:
+        if meal.is_snack:
+            continue
+        if meal.minute is not None:
+            at = meal.hour * 60 + meal.minute
+            if since <= at <= until:
+                return True
+        elif meal.hour * 60 + 59 >= since and meal.hour * 60 <= until:
+            return True
+    return False
+
+
+def meal_message(nudge: Any, date: dt.date, slot: int) -> dict[str, str]:
+    """What a meal nudge says. Tapping it opens the eat tab on the meals."""
+    hour = int(nudge.since[:2])
+    since = f"{hour % 12 or 12}{'am' if hour < 12 else 'pm'}"
+    return {
+        "title": f"{nudge.name}?",
+        "body": f"no meal logged since {since} — log it while you remember",
+        "tag": f"meal-{date.isoformat()}-{slot}",
+        "url": f"./?eat={nudge.name}",
+    }
+
+
+def meal_tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> int:
+    """Send any meal nudge whose minute has come and whose meal is not in.
+
+    Nothing is drawn: a nudge goes at its `at`, or up to `LATE_MEAL_MIN` after
+    it, and only once -- the row in `meal_ping` is what a restart reads."""
+    nudges = cfg.feel.meals
+    if not nudges:
+        return 0
+    today = now.date()
+    minute = now.hour * 60 + now.minute
+    sent = repo.meal_pings_sent(today)
+    meals = None
+    fired = 0
+    for slot, nudge in enumerate(nudges):
+        since, at = nudge.span
+        if slot in sent or not at <= minute <= at + LATE_MEAL_MIN:
+            continue
+        meals = repo.meals_on(today) if meals is None else meals
+        if ate_since(meals, since, minute):
+            continue
+        reached = (send or send_all)(cfg, repo, meal_message(nudge, today, slot))
+        repo.mark_meal_ping_sent(today, slot, f"{now:%H:%M}")
+        log.info("meal ping %s sent to %d phone(s)", nudge.name, reached)
+        fired += 1
     return fired
 
 

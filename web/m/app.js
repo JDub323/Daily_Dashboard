@@ -338,6 +338,19 @@ let pinged = (() => {
 const answeringPing = () => Boolean(pinged && Date.now() - pinged.at < PING_FRESH_MS);
 
 /**
+ * Whether this open came from a meal nudge (`?eat=lunch`, see
+ * `feel.meal_message`). Nothing is marked by it — a meal has no `prompted` —
+ * so all it does is open on the meals. Put back off the address for the same
+ * reason `pinged` is.
+ */
+const nudgedToEat = (() => {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("eat")) return false;
+  history.replaceState(null, "", location.pathname);
+  return true;
+})();
+
+/**
  * Which tab is open. One bar for the whole app since 2026-09-23: the log and
  * the day used to be two roots behind an entrance screen, and every open cost
  * a tap on the entrance before the tap on a log. With meal and drink folded
@@ -348,7 +361,10 @@ const answeringPing = () => Boolean(pinged && Date.now() - pinged.at < PING_FRES
  * well over half of a day's taps go — unless a ping opened it, in which case it
  * opens on the question the ping asked.
  */
-let tab = paused() ? "todo" : pinged ? "feel" : checkedIn() ? "eat" : "checkin";
+let tab = paused() ? "todo"
+  : pinged ? "feel"
+  : nudgedToEat || checkedIn() ? "eat"
+  : "checkin";
 
 /** Which of `eat`'s two ladders is up. */
 let intake = "meals";
@@ -2012,7 +2028,7 @@ async function enablePings() {
     });
     if (!saved.ok) throw new Error(String(saved.status));
     push = "on";
-    toast("pings are on — two a day");
+    toast("pings are on — feel and meals");
   } catch {
     toast("could not turn pings on — is the laptop awake?");
   }
@@ -3690,12 +3706,17 @@ const TABS = [
   // are the half of it that stays on.
   { id: "eat", label: "eat", render: eatScreen, shown: () => !paused() },
   { id: "bathroom", label: "visit", render: () => BATHROOM.render(), shown: () => !paused() },
-  { id: "session", label: "session", render: () => SESSION.render(), shown: () => !paused() },
-  // The end of the day's order, because it is the question asked about the day
-  // so far — and the one the laptop comes and asks twice.
+  // The question the laptop comes and asks through the day.
   { id: "feel", label: "feel", render: feelScreen, shown: () => !paused() },
-  { id: "todo", label: "todo", render: todoScreen, day: true },
-  { id: "agenda", label: "agenda", render: agendaScreen, day: true },
+  // Bottom right, at his ask (2026-11-17): back in the corner it held before
+  // the feel tab arrived.
+  { id: "session", label: "session", render: () => SESSION.render(), shown: () => !paused() },
+  // **Parked off the bar 2026-11-17**, as `owed` was: he no longer looks at
+  // the todo list or the agenda on the phone. Both screens are whole and come
+  // back only while the dashboard is paused, when the logs leave and the
+  // day's two lists are all there is. Dropping `shown` reinstates them.
+  { id: "todo", label: "todo", render: todoScreen, day: true, shown: () => paused() },
+  { id: "agenda", label: "agenda", render: agendaScreen, day: true, shown: () => paused() },
 ];
 
 const onDayTab = (id) => Boolean(TABS.find((one) => one.id === id)?.day);
@@ -3733,12 +3754,11 @@ function dayState() {
     : 0;
   // Paused, the day asks for nothing, so only the list has a count to give.
   if (paused()) return due ? `${due} due` : "";
+  // No due count: the todo list is off the phone (2026-11-17), and a count of
+  // a list you cannot open is a number with nowhere to go.
   return [
     checkedIn() ? "check-in ✓" : null,
-    // No "done" after it: with the check-in's tick and a due count beside it,
-    // the word is what pushed the line past a 375px screen's edge.
     core ? `${core.filter((t) => t.done).length}/${core.length}` : null,
-    due ? `${due} due` : null,
   ].filter(Boolean).join(" · ");
 }
 
@@ -3753,9 +3773,10 @@ function dayState() {
 function drawHeader() {
   const node = $("#day");
   const state = dayState();
+  // Spread rather than a null child: `replaceChildren(null)` writes "null".
   node.replaceChildren(
     el("span.day-date", { text: dayLabel() }),
-    state ? el("span.day-state", { text: state }) : null,
+    ...(state ? [el("span.day-state", { text: state })] : []),
   );
   // Paused, there is no check-in to go back to.
   node.onclick = paused() ? null : () => openTab("checkin");
@@ -3776,7 +3797,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v26";
+const BUILD = "log-v27";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -4177,6 +4198,14 @@ document.addEventListener("visibilitychange", () => {
 // window rather than opening a second one, and says which ping it was — the
 // same fact the address carries on a cold open (see `pinged`).
 navigator.serviceWorker?.addEventListener("message", (event) => {
+  // A meal nudge: the meals, at the current hour, and nothing marked.
+  if (event.data && "eat" in event.data) {
+    hour = nowHour();
+    intake = "meals";
+    openTab("eat");
+    draw();
+    return;
+  }
   const ping = String(event.data?.ping ?? "");
   if (!event.data || !("ping" in event.data)) return;
   pinged = ping.includes(".") ? { at: Date.now(), ping } : null;

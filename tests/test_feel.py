@@ -16,10 +16,10 @@ import pytest
 from pydantic import ValidationError
 
 from dashboard import feel, health
-from dashboard.config import FeelSettings, FeelWindow
+from dashboard.config import FeelSettings, FeelWindow, MealPing
 from dashboard.models import api
 from dashboard.models import domain as d
-from dashboard.models.common import InputState, SessionKind, Symptom, Tired
+from dashboard.models.common import InputState, MealFlag, MealSize, SessionKind, Symptom, Tired
 
 from .conftest import TODAY
 
@@ -219,7 +219,8 @@ def test_the_drawn_minute_never_reaches_the_panel():
 
 
 def pings_on(settings):
-    return settings.model_copy(update={"feel": settings.feel.model_copy(update={"pings": True})})
+    """The default two windows and no meal nudges, whatever config.toml says."""
+    return settings.model_copy(update={"feel": FeelSettings(pings=True)})
 
 
 def test_a_tick_sends_each_ping_once_at_its_minute(settings, repo):
@@ -264,6 +265,57 @@ def test_a_late_laptop_sends_while_the_window_is_open_and_not_after(settings, re
     asleep_through = dt.datetime.combine(TODAY, dt.time(14, 50))
     assert feel.tick(cfg, repo, asleep_through, lambda *_: 0) == 0
     assert feel.tick(cfg, repo, asleep_through.replace(hour=19, minute=10), lambda *_: 0) == 1
+
+
+def meals_on(settings):
+    meals = [
+        MealPing(name="lunch", since="11:00", at="14:00"),
+        MealPing(name="dinner", since="16:30", at="20:00"),
+    ]
+    feel_settings = FeelSettings(pings=True, meals=meals)
+    return settings.model_copy(update={"feel": feel_settings})
+
+
+def test_a_meal_nudge_goes_once_when_no_meal_is_in(settings, repo):
+    cfg = meals_on(settings)
+    sent: list[dict] = []
+
+    def send(_cfg, _repo, body):
+        sent.append(body)
+        return 1
+
+    at = dt.datetime.combine(TODAY, dt.time(13, 59))
+    assert feel.meal_tick(cfg, repo, at, send) == 0
+    assert feel.meal_tick(cfg, repo, at.replace(hour=14, minute=0), send) == 1
+    assert feel.meal_tick(cfg, repo, at.replace(hour=14, minute=1), send) == 0
+    assert [body["tag"] for body in sent] == [f"meal-{DATE}-0"]
+    assert sent[0]["url"] == "./?eat=lunch"
+    assert repo.meal_pings_sent(TODAY) == {0}
+
+
+def test_a_meal_in_the_window_cancels_its_nudge_and_a_snack_does_not(settings, repo):
+    cfg = meals_on(settings)
+    repo.add_meal(TODAY, 12, MealSize.medium, 3, flags=[MealFlag.snack])
+    at = dt.datetime.combine(TODAY, dt.time(14, 0))
+    assert feel.meal_tick(cfg, repo, at, lambda *_: 0) == 1
+    repo.add_meal(TODAY, 18, MealSize.medium, 3)
+    at = at.replace(hour=20)
+    assert feel.meal_tick(cfg, repo, at, lambda *_: pytest.fail("nudged")) == 0
+
+
+def test_a_late_laptop_still_asks_about_dinner_for_two_hours(settings, repo):
+    cfg = meals_on(settings)
+    at = dt.datetime.combine(TODAY, dt.time(22, 1))
+    assert feel.meal_tick(cfg, repo, at, lambda *_: 0) == 0
+    assert feel.meal_tick(cfg, repo, at.replace(hour=21, minute=40), lambda *_: 0) == 1
+
+
+def test_meal_nudges_must_come_after_their_window_opens():
+    with pytest.raises(ValidationError):
+        FeelSettings(meals=[MealPing(name="lunch", since="14:00", at="11:00")])
+    with pytest.raises(ValidationError):
+        FeelSettings(meals=[MealPing(name="dinner", since="16:00", at="20:00"),
+                            MealPing(name="lunch", since="11:00", at="14:00")])
 
 
 def test_windows_must_be_in_order_and_apart():
