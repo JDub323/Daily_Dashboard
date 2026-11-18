@@ -2089,6 +2089,29 @@ def _register(app: FastAPI) -> None:
         )
         return state.health_panel(cfg, repo, body.date)
 
+    @app.post("/api/watch/bathroom")
+    def watch_bathroom_add(repo: Repo, body: api.BathroomRequest) -> api.BathroomLog:
+        """One visit from the watch, answered with the row it became.
+
+        The same write as `/api/bathroom`; only the answer differs. The phone's
+        answer is the whole health panel -- 26 KB on 2026-11-18, all history,
+        a little larger every day -- and the watch's copy has to come back over
+        Garmin Connect's Bluetooth relay, where a body that size is seconds of
+        transfer, can fail as -402 (too large), and cannot fit in the 64 KB a
+        background retry runs in at all. The watch proves delivery by reading
+        its own fields back off this row plus an `id`, which a captive portal
+        cannot produce, so the row is all it needs.
+        """
+        return repo.add_bathroom(
+            body.date,
+            body.hour,
+            body.kind,
+            body.volume,
+            solidity=body.solidity,
+            color=body.color,
+            minute=body.minute,
+        )
+
     @app.post("/api/bathroom/delete")
     def bathroom_delete(cfg: Cfg, repo: Repo, body: api.LogDeleteRequest) -> api.HealthPanel:
         if not repo.delete_bathroom(body.entry_id):

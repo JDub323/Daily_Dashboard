@@ -1791,6 +1791,50 @@ def test_deleting_a_visit_removes_it(client):
     assert after["bathroom_today"] == []
 
 
+def test_the_watch_gets_back_only_the_row_it_wrote(client):
+    """The watch confirms delivery off its own fields plus an id, so the reply
+    must carry exactly those -- and nothing the size of the health panel."""
+    body = {
+        "date": DATE,
+        "hour": 14,
+        "minute": 7,
+        "kind": "urine",
+        "color": "yellow",
+        "volume": "large",
+    }
+    response = client.post("/api/watch/bathroom", json=body)
+    assert response.status_code == 200
+    row = response.json()
+    assert isinstance(row["id"], int)
+    assert {k: row[k] for k in body} == body
+    assert row["solidity"] is None
+    assert len(response.content) < 400
+
+
+def test_a_watch_visit_is_the_same_row_the_phone_would_write(client):
+    client.post(
+        "/api/watch/bathroom",
+        json={
+            "date": DATE,
+            "hour": 9,
+            "minute": 41,
+            "kind": "stool",
+            "solidity": "solid",
+            "volume": "medium",
+        },
+    )
+    panel = client.get("/api/health", params={"date": DATE}).json()
+    assert [(e["at"], e["solidity"]) for e in panel["bathroom_today"]] == [("09:41", "solid")]
+
+
+def test_the_watch_route_refuses_what_the_phone_route_refuses(client):
+    response = client.post(
+        "/api/watch/bathroom",
+        json={"date": DATE, "hour": 8, "kind": "stool", "color": "light", "volume": "small"},
+    )
+    assert response.status_code == 422
+
+
 def test_deleting_a_visit_that_is_gone_is_a_404(client):
     assert (
         client.post("/api/bathroom/delete", json={"date": DATE, "entry_id": 999}).status_code
