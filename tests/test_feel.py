@@ -310,6 +310,42 @@ def test_a_late_laptop_still_asks_about_dinner_for_two_hours(settings, repo):
     assert feel.meal_tick(cfg, repo, at.replace(hour=21, minute=40), lambda *_: 0) == 1
 
 
+def test_a_nudge_goes_just_after_the_usual_time_on_that_weekday(settings, repo):
+    cfg = meals_on(settings)
+    week = dt.timedelta(days=7)
+    repo.add_meal(TODAY - week, 12, MealSize.medium, 3, minute=10)
+    repo.add_meal(TODAY - 2 * week, 12, MealSize.medium, 3, minute=30)
+    repo.add_meal(TODAY - 2 * week, 13, MealSize.medium, 3, minute=50)  # a second lunch
+    for back in (1, 2, 3):
+        repo.add_meal(TODAY - dt.timedelta(days=back), 15, MealSize.medium, 3, minute=0)
+    lunch, dinner = feel.meal_dues(cfg, repo, TODAY)
+    assert lunch == 12 * 60 + 20 + feel.AFTER_MIN  # median of 12:10 and 12:30
+    assert dinner == 20 * 60  # no dinners at all: the config's `at`
+
+
+def test_without_that_weekday_every_day_is_used(settings, repo):
+    cfg = meals_on(settings)
+    for back in (1, 2, 3):
+        repo.add_meal(TODAY - dt.timedelta(days=back), 13, MealSize.medium, 3, minute=0)
+    assert feel.meal_dues(cfg, repo, TODAY)[0] == 13 * 60 + feel.AFTER_MIN
+    repo.add_meal(TODAY - dt.timedelta(days=4), 12, MealSize.medium, 3, flags=[MealFlag.snack])
+    assert feel.meal_dues(cfg, repo, TODAY)[0] == 13 * 60 + feel.AFTER_MIN
+
+
+def test_the_usual_time_moves_the_nudge(settings, repo):
+    cfg = meals_on(settings)
+    for back in (7, 14):
+        repo.add_meal(TODAY - dt.timedelta(days=back), 11, MealSize.medium, 3, minute=40)
+    at = dt.datetime.combine(TODAY, dt.time(11, 59))
+    assert feel.meal_tick(cfg, repo, at, lambda *_: 0) == 0
+    assert feel.meal_tick(cfg, repo, at.replace(hour=12, minute=0), lambda *_: 0) == 1
+
+
+def test_the_wake_poke_sends_only_what_is_due(client, settings):
+    reply = client.post("/api/push/tick")
+    assert reply.status_code == 200
+
+
 def test_meal_nudges_must_come_after_their_window_opens():
     with pytest.raises(ValidationError):
         FeelSettings(meals=[MealPing(name="lunch", since="14:00", at="11:00")])

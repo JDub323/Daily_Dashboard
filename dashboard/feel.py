@@ -157,7 +157,19 @@ def message(window: Any, date: dt.date, slot: int) -> dict[str, str]:
 Sender = Callable[[Any, Any, dict[str, str]], int]
 
 
+_TICKING = threading.Lock()
+"""One tick at a time. The scheduler thread and `POST /api/push/tick` (the
+wake task's poke) can land in the same second, and a ping is sent before it is
+marked, so two at once would send it twice."""
+
+
 def tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> int:
+    """One look at the clock, under `_TICKING` -- see `_tick`."""
+    with _TICKING:
+        return _tick(cfg, repo, now, send)
+
+
+def _tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> int:
     """One look at the clock: draw today's minutes if they are not drawn, and
     send any ping whose minute has come. Returns how many went out.
 
@@ -223,22 +235,83 @@ def meal_message(nudge: Any, date: dt.date, slot: int) -> dict[str, str]:
     }
 
 
+HISTORY_DAYS = 56
+"""How far back "when you usually eat" looks: eight of each weekday."""
+
+AFTER_MIN = 20
+"""How long after the usual time the nudge goes -- "right after", with room
+to have sat down and finished."""
+
+MIN_WEEKDAY = 2
+"""Same-weekday meals needed before that weekday gets its own time. Fewer,
+and every day's history is used; fewer than `MIN_ANY` of those, and the
+nudge goes at the `at` in config.toml."""
+
+MIN_ANY = 3
+
+
+def usual_minutes(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
+                  weekday: int | None) -> list[int]:
+    """When this meal was first eaten on each past day (of `weekday`, if
+    given). A meal is this nudge's if it falls between its `since` and the
+    next nudge's; a remembered hour is taken at its half; a snack is not one."""
+    since = nudges[slot].span[0]
+    until = nudges[slot + 1].span[0] if slot + 1 < len(nudges) else 24 * 60
+    first: dict[dt.date, int] = {}
+    for meal in meals:
+        at = _mod(meal.hour, meal.minute)
+        if meal.is_snack or not since <= at < until:
+            continue
+        if weekday is not None and meal.date.weekday() != weekday:
+            continue
+        first[meal.date] = min(at, first.get(meal.date, at))
+    return list(first.values())
+
+
+def meal_due(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
+             date: dt.date) -> int:
+    """The minute a nudge goes on `date`: `AFTER_MIN` past the median time
+    this meal is first eaten on that weekday, else on any day, else the
+    config's `at`. Never before its window opens."""
+    since, at = nudges[slot].span
+    times = usual_minutes(meals, nudges, slot, date.weekday())
+    if len(times) < MIN_WEEKDAY:
+        times = usual_minutes(meals, nudges, slot, None)
+        if len(times) < MIN_ANY:
+            return at
+    return max(since + 1, round(statistics.median(times)) + AFTER_MIN)
+
+
+def meal_dues(cfg: Any, repo: Any, date: dt.date) -> list[int]:
+    """Every nudge's minute on `date`, off the history before it."""
+    nudges = cfg.feel.meals
+    if not nudges:
+        return []
+    history = repo.meal_history(HISTORY_DAYS, before=date - dt.timedelta(days=1))
+    return [meal_due(history, nudges, slot, date) for slot in range(len(nudges))]
+
+
 def meal_tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> int:
     """Send any meal nudge whose minute has come and whose meal is not in.
 
-    Nothing is drawn: a nudge goes at its `at`, or up to `LATE_MEAL_MIN` after
-    it, and only once -- the row in `meal_ping` is what a restart reads."""
+    Nothing is drawn: a nudge goes just after you usually eat that meal on
+    this weekday (`meal_due`), or up to `LATE_MEAL_MIN` after it, and only
+    once -- the row in `meal_ping` is what a restart reads."""
     nudges = cfg.feel.meals
     if not nudges:
         return 0
     today = now.date()
     minute = now.hour * 60 + now.minute
     sent = repo.meal_pings_sent(today)
+    if len(sent) == len(nudges):
+        return 0
+    dues = meal_dues(cfg, repo, today)
     meals = None
     fired = 0
     for slot, nudge in enumerate(nudges):
-        since, at = nudge.span
-        if slot in sent or not at <= minute <= at + LATE_MEAL_MIN:
+        since, _ = nudge.span
+        due = dues[slot]
+        if slot in sent or not due <= minute <= due + LATE_MEAL_MIN:
             continue
         meals = repo.meals_on(today) if meals is None else meals
         if ate_since(meals, since, minute):

@@ -896,10 +896,11 @@ class FeelWindow(Base):
 
 
 class MealPing(Base):
-    """A nudge to log a meal: at `at`, if no meal (a snack does not count) has
-    been logged since `since`, the laptop pushes one. A fixed minute, unlike a
-    feel ping -- this is a reminder, not a sample, so there is nothing to brace
-    for. Sent up to `feel.LATE_MEAL_MIN` late for a laptop that slept through it."""
+    """A nudge to log a meal: if no meal (a snack does not count) has been
+    logged since `since`, the laptop pushes one just after you usually eat it
+    on that weekday -- `feel.meal_due`, which falls back to `at` while there is
+    too little history. Not drawn, unlike a feel ping: this is a reminder, not
+    a sample. Sent up to `feel.LATE_MEAL_MIN` late for a laptop that slept."""
 
     name: str = Field(min_length=1, max_length=16, pattern=r"^[a-z]+$")
     since: str = Field(pattern=_CLOCK)

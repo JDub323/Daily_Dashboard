@@ -2187,6 +2187,20 @@ def _register(app: FastAPI) -> None:
         })
         return feel.status(cfg, repo).model_copy(update={"sent": reached})
 
+    @app.post("/api/push/tick")
+    def push_tick(cfg: Cfg, repo: Repo) -> api.PushStatus:
+        """One look at the clock now, rather than at the scheduler's next.
+
+        What `install-wake-task.ps1`'s task calls after it wakes the laptop:
+        a laptop woken from standby goes back to sleep in well under the
+        scheduler's minute, so the wake has to bring its own tick. Sends only
+        what is due -- the same `feel.tick` -- so a poke at any other time is
+        harmless."""
+        if not cfg.feel.pings:
+            return feel.status(cfg, repo)
+        sent = feel.tick(cfg, repo, dt.datetime.now())
+        return feel.status(cfg, repo).model_copy(update={"sent": sent})
+
     @app.post("/api/garmin/sync")
     def garmin_sync(cfg: Cfg, repo: Repo, body: api.GarminSyncRequest) -> api.HealthPanel:
         """A sync you asked for, run **on the request** rather than behind it.

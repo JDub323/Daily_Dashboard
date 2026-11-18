@@ -537,10 +537,13 @@ name = "evening"
 start = "17:00"
 end = "20:00"
 
-# Meal nudges, on the same push and the same switch. At `at`, if no meal (a
-# snack does not count) has been logged since `since`, the phone is asked to
-# log it; tapping opens the eat tab. A fixed minute, not a drawn one -- it is a
-# reminder, not a sample. A laptop asleep at `at` sends it up to two hours late.
+# Meal nudges, on the same push and the same switch. If no meal (a snack does
+# not count) has been logged since `since`, the phone is asked to log it;
+# tapping opens the eat tab. It goes 20 minutes after you usually eat that
+# meal on that weekday (median of the last 8 weeks; a meal belongs to the
+# nudge whose `since` it follows). With under 2 of that weekday it uses every
+# day; with under 3 of those it goes at `at`. A laptop asleep at that minute
+# sends it up to two hours late -- and see install-wake-task.ps1.
 [[feel.meals]]
 name = "breakfast"
 since = "05:00"
