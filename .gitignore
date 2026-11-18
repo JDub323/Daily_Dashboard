@@ -53,3 +53,4 @@ scratch/
 # repo has a public remote. `athlete.example.toml` is the committed shape.
 athlete.toml
 athlete-questionnaire.md
+athlete-handoffs.md
