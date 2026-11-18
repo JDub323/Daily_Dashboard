@@ -47,6 +47,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (
+    activities,
     athlete,
     content,
     feeds,
@@ -2018,6 +2019,28 @@ def _register(app: FastAPI) -> None:
             quality=body.quality,
             started=body.started,
             lifts=[(e.lift, e.sets, e.reps, e.seconds, e.weight) for e in body.lifts],
+        )
+        # The watch may already have this one; join them now rather than at
+        # the next sync. See `activities.link`.
+        activities.link(repo, body.date, body.date)
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/session/claim")
+    def session_claim(cfg: Cfg, repo: Repo, body: api.ClaimRequest) -> api.HealthPanel:
+        """A session from an activity the watch recorded -- the phone's
+        "recorded, not logged" row. Its minutes, start and (where the watch
+        asked) RPE are the watch's, and the row says so. A second claim of
+        the same activity is a 409, not a second session."""
+        activity = repo.activity(body.activity_id)
+        if activity is None:
+            raise LookupError(f"no activity {body.activity_id}")
+        repo.claim_activity(
+            activity,
+            body.kind,
+            focus=body.focus,
+            rpe=body.rpe,
+            quality=body.quality,
+            note=body.note,
         )
         return state.health_panel(cfg, repo, body.date)
 

@@ -39,6 +39,7 @@ from .common import (
     Track,
     UrineColor,
     Url,
+    ValueSource,
     Volume,
     span_hours,
 )
@@ -772,10 +773,54 @@ class TrainingSession(Base):
     file, and this is a record of what it said at the time rather than a live
     pointer into a file that can be re-edited underneath it."""
 
+    minutes_source: ValueSource = ValueSource.typed
+    rpe_source: ValueSource = ValueSource.typed
+    """Where `minutes` and `rpe` came from: typed on the phone, or copied off
+    the watch activity this session claimed. A `watch` value follows the
+    activity on every re-sync and a `typed` one is never touched -- see
+    `dashboard/activities.py`."""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def load(self) -> int:
         return self.rpe * self.minutes
+
+
+class WatchActivity(Base):
+    """One activity the Forerunner recorded, as Garmin reports it.
+
+    The watch's half of the done layer. `training_session` is his half, and
+    the two meet at `TrainingSession.garmin_activity_id`. An activity is
+    real whether or not anyone claimed it.
+    """
+
+    id: int
+    """Garmin's activityId."""
+    date: dt.date
+    """The local day it started on, as the watch dated it."""
+    started: ClockTime
+    type: str
+    """Garmin's typeKey -- `strength_training`, `hiit`, `indoor_cardio`."""
+    seconds: int = Field(ge=1, le=86_400)
+    """Timer time, so a paused watch does not count the pause."""
+    avg_hr: int | None = None
+    max_hr: int | None = None
+    """Stored, never scored. Wrist HR under gloves is not a measurement."""
+    calories: int | None = None
+    aerobic_te: float | None = Field(default=None, ge=0, le=5)
+    anaerobic_te: float | None = Field(default=None, ge=0, le=5)
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    """Self Evaluation's perceived effort, on the session log's 1-10."""
+    feel: int | None = Field(default=None, ge=1, le=5)
+    """Self Evaluation's "how did you feel", 1 very weak to 5 very strong."""
+    source: ValueSource = ValueSource.watch
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def minutes(self) -> int:
+        """Whole minutes, never zero -- the session log's unit, and what a
+        claim writes into `training_session.minutes`."""
+        return max(1, (self.seconds + 30) // 60)
 
 
 class BathroomLog(Base):

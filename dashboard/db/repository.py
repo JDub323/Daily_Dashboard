@@ -2450,6 +2450,129 @@ class Repository:
         rows = self.conn.execute("SELECT * FROM training_session ORDER BY date, id").fetchall()
         return [d.TrainingSession(**dict(r)) for r in rows]
 
+    # -- what the watch recorded ---------------------------------------------
+    #
+    # The joining rules -- which activity is which session -- live in
+    # `dashboard/activities.py`. These are the reads and writes it needs.
+
+    def upsert_activity(self, activity: d.WatchActivity) -> None:
+        """Insert or refresh one activity by Garmin's id. A re-sync answers
+        with the same activity, sometimes revised -- he answered the Self
+        Evaluation in the Connect app after saving -- so the newest wins."""
+        self.conn.execute(
+            "INSERT INTO watch_activity (id, date, started, type, seconds, avg_hr, max_hr,"
+            " calories, aerobic_te, anaerobic_te, rpe, feel, source)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (id) DO UPDATE SET date = excluded.date, started = excluded.started,"
+            " type = excluded.type, seconds = excluded.seconds, avg_hr = excluded.avg_hr,"
+            " max_hr = excluded.max_hr, calories = excluded.calories,"
+            " aerobic_te = excluded.aerobic_te, anaerobic_te = excluded.anaerobic_te,"
+            " rpe = excluded.rpe, feel = excluded.feel, source = excluded.source",
+            (
+                activity.id,
+                _iso(activity.date),
+                activity.started,
+                activity.type,
+                activity.seconds,
+                activity.avg_hr,
+                activity.max_hr,
+                activity.calories,
+                activity.aerobic_te,
+                activity.anaerobic_te,
+                activity.rpe,
+                activity.feel,
+                activity.source.value,
+            ),
+        )
+
+    def activity(self, activity_id: int) -> d.WatchActivity | None:
+        row = self.conn.execute(
+            "SELECT * FROM watch_activity WHERE id = ?", (activity_id,)
+        ).fetchone()
+        return d.WatchActivity(**dict(row)) if row else None
+
+    def activities_between(self, start: dt.date, end: dt.date) -> list[d.WatchActivity]:
+        """Inclusive both ends, earliest first."""
+        rows = self.conn.execute(
+            "SELECT * FROM watch_activity WHERE date BETWEEN ? AND ? ORDER BY date, started, id",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        return [d.WatchActivity(**dict(r)) for r in rows]
+
+    def sessions_between(self, start: dt.date, end: dt.date) -> list[d.TrainingSession]:
+        rows = self.conn.execute(
+            "SELECT * FROM training_session WHERE date BETWEEN ? AND ? ORDER BY date, id",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        return [d.TrainingSession(**dict(r)) for r in rows]
+
+    def link_activity(self, session_id: int, activity_id: int) -> None:
+        """Join a hand-logged session to the activity it was. Only an
+        unlinked session takes a link: a second match cannot steal one."""
+        self.conn.execute(
+            "UPDATE training_session SET garmin_activity_id = ?"
+            " WHERE id = ? AND garmin_activity_id IS NULL",
+            (activity_id, session_id),
+        )
+
+    def follow_activity(self, activity: d.WatchActivity) -> None:
+        """Carry a revised activity into the session that claimed it -- but
+        only into the numbers that came from the watch. A `typed` one is his,
+        and a sync never touches it."""
+        self.conn.execute(
+            "UPDATE training_session SET minutes = ? "
+            "WHERE garmin_activity_id = ? AND minutes_source = 'watch'",
+            (min(activity.minutes, 600), activity.id),
+        )
+        if activity.rpe is not None:
+            self.conn.execute(
+                "UPDATE training_session SET rpe = ? "
+                "WHERE garmin_activity_id = ? AND rpe_source = 'watch'",
+                (activity.rpe, activity.id),
+            )
+
+    def claim_activity(
+        self,
+        activity: d.WatchActivity,
+        kind: SessionKind,
+        *,
+        focus: str | None = None,
+        rpe: int | None = None,
+        quality: int | None = None,
+        note: str | None = None,
+    ) -> d.TrainingSession:
+        """A session made from an activity: its day, its start, its minutes,
+        and its RPE unless one is given. Refused, not doubled, when the
+        activity is already claimed -- the UNIQUE on `garmin_activity_id` is
+        the guard, and this turns it into a sentence."""
+        typed = rpe is not None
+        effort = rpe if typed else activity.rpe
+        if effort is None:
+            raise ValueError("the watch has no RPE for this one -- pick one")
+        try:
+            row = self.conn.execute(
+                "INSERT INTO training_session (date, kind, rpe, minutes, note,"
+                " garmin_activity_id, focus, quality, started, minutes_source, rpe_source)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'watch', ?) RETURNING *",
+                (
+                    _iso(activity.date),
+                    SessionKind(kind).value,
+                    effort,
+                    min(activity.minutes, 600),
+                    note or None,
+                    activity.id,
+                    focus,
+                    quality,
+                    activity.started,
+                    "typed" if typed else "watch",
+                ),
+            ).fetchone()
+        except sqlite3.IntegrityError as error:
+            if "garmin_activity_id" in str(error):
+                raise ValueError("that activity is already logged") from None
+            raise
+        return d.TrainingSession(**dict(row))
+
     # -- the camp stopping and starting -------------------------------------
     #
     # Read whole, like `sessions` and for a smaller version of the same reason:

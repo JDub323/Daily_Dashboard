@@ -1605,6 +1605,17 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 }
 .ping-go.quiet { color: var(--faint); border-color: var(--border); }
 
+/* --- what the watch recorded ---------------------------------------------------
+   One row per activity nobody has claimed: the watch's line in tabular digits,
+   then the buttons that claim it. No colour of its own -- it is not done yet,
+   and gold is what done looks like; a claim waiting in the queue is the one
+   gold word here, as a queued hint is everywhere else. */
+.rec-row { margin-bottom: var(--s4); }
+.rec-row:last-child { margin-bottom: 0; }
+.rec-what { margin: 0 0 var(--s2); font-variant-numeric: tabular-nums; }
+.rec-note { margin: var(--s2) 0; font-size: var(--t-meta); color: var(--faint); }
+.rec-note.queued { color: var(--gold-text); }
+
 /* --- the workout ------------------------------------------------------------
    A picked block's day table, read while the session runs. One row per line of
    the PDF: the tag in a narrow display-face column, the exercise, the dose

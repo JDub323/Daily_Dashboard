@@ -3,12 +3,17 @@
 This is pass two of the health tab: the numbers a Forerunner 165 already
 measures, pulled in so they do not have to be typed. Sleep, HRV, resting heart
 rate, Body Battery, calories out, the day's stress average, what was sweated
-out, and -- on the days there is one -- a VO2max estimate. Deliberately **not**
-activities -- minutes and RPE stay hand-entered,
-because session load is rpe x minutes and a duration the watch is confident
-about paired with an RPE nobody answered is a load figure that is half
-invented. `training_session.garmin_activity_id` is already there for the day
-that changes; nothing here writes it.
+out, and -- on the days there is one -- a VO2max estimate.
+
+And, since 2026-11-18, the **activities** he starts on the watch: type,
+start, timer time, heart rate, calories, training effect, and the Self
+Evaluation prompt's effort and feel. They land in `watch_activity`, never in
+`training_session` directly. This module used to refuse them on the grounds
+that a duration the watch is confident about paired with an RPE nobody
+answered is a load figure half invented. The FR165's Self Evaluation prompt
+is what changed that: the RPE is now his own answer, asked the moment he
+saves. A session is still only made by him claiming the activity on the phone,
+or by his own hand-logged session matching it -- see `dashboard/activities.py`.
 
 Three properties this module is built around, in order of how much trouble
 they save:
@@ -61,9 +66,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import logs
+from . import activities, logs
 from .models import api
-from .models.common import EntrySource, HealthMetric
+from .models import domain as d
+from .models.common import EntrySource, HealthMetric, ValueSource
 
 log = logs.get(__name__)
 
@@ -361,6 +367,153 @@ def read_day(client: Any, date: dt.date) -> Iterator[tuple[HealthMetric, float]]
             yield metric, value
 
 
+# --- activities ---------------------------------------------------------------
+#
+# Two endpoints, because neither carries everything. The activity *list*
+# (`get_activities_by_date`) has the type, the clock, heart rate, calories and
+# training effect for every activity in a window, but not the Self Evaluation
+# answers. Those are only in one activity's own summary (`get_activity(id)`,
+# under `summaryDTO`), as `directWorkoutRpe` and `directWorkoutFeel` --
+# confirmed on his own runs on 2026-11-18, where the list said nothing and the
+# summary said 30 and 25. So the list is read once per window, and the summary
+# once per activity that still lacks an answer.
+
+
+def _real(value: Any, low: float, high: float) -> float | None:
+    """A float inside [low, high], or None. Unlike `_num`, zero can be a value
+    here: an anaerobic training effect of 0.0 is a run with none, measured."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if low <= number <= high else None
+
+
+def _whole(value: Any, low: int, high: int) -> int | None:
+    number = _real(value, low, high)
+    return round(number) if number is not None else None
+
+
+def activity_record(summary: Any) -> d.WatchActivity | None:
+    """One entry of the activity list as a row, or None if it is not one.
+
+    `startTimeLocal` is the watch's own local clock -- `"2026-11-10 07:45:00"`
+    -- so the date and the start come straight off it with no timezone
+    arithmetic, which is the only way a run started in another timezone still
+    lands on the day he lived it. `duration` is timer time, so a paused watch
+    does not count the pause; `elapsedDuration` would.
+
+    An activity typed into Garmin Connect by hand (`manualActivity`) is kept,
+    and its provenance says it was typed: its numbers are somebody's keyboard,
+    not a sensor.
+    """
+    if not isinstance(summary, dict):
+        return None
+    activity_id = summary.get("activityId")
+    start = summary.get("startTimeLocal")
+    seconds = _whole(summary.get("duration"), 1, 86_400)
+    if not isinstance(activity_id, int) or activity_id <= 0 or not seconds:
+        return None
+    if not isinstance(start, str):
+        return None
+    try:
+        when = dt.datetime.fromisoformat(start.replace(" ", "T"))
+    except ValueError:
+        return None
+    type_key = _dig(summary, "activityType", "typeKey")
+    aerobic = _real(summary.get("aerobicTrainingEffect"), 0, 5)
+    anaerobic = _real(summary.get("anaerobicTrainingEffect"), 0, 5)
+    return d.WatchActivity(
+        id=activity_id,
+        date=when.date(),
+        started=when.strftime("%H:%M"),
+        type=type_key if isinstance(type_key, str) and type_key else "other",
+        seconds=seconds,
+        avg_hr=_whole(summary.get("averageHR"), 20, 250),
+        max_hr=_whole(summary.get("maxHR"), 20, 250),
+        calories=_whole(summary.get("calories"), 1, 10_000),
+        aerobic_te=round(aerobic, 1) if aerobic is not None else None,
+        anaerobic_te=round(anaerobic, 1) if anaerobic is not None else None,
+        source=ValueSource.typed if summary.get("manualActivity") is True else ValueSource.watch,
+    )
+
+
+def self_evaluation(detail: Any) -> tuple[int | None, int | None]:
+    """`(rpe, feel)` off one activity's summary, on this codebase's scales.
+
+    Garmin stores perceived effort as **10-100** (the watch's 1-10, times
+    ten) and feel as **0-100 in steps of 25**: very weak, weak, normal,
+    strong, very strong. They come back as 1-10 and 1-5, so they sit beside
+    `training_session.rpe` and `quality` without a conversion at every read.
+    Feel's 0 is an answer ("very weak") and not an absence, which is why this
+    does not go through `_num`. A field that is missing is a prompt he
+    skipped, or a profile that does not ask, and is None.
+    """
+    dto = _dig(detail, "summaryDTO") or {}
+    effort = _real(dto.get("directWorkoutRpe"), 1, 100)
+    feel = _real(dto.get("directWorkoutFeel"), 0, 100)
+    rpe = min(10, max(1, round(effort / 10))) if effort is not None else None
+    feel_5 = min(5, round(feel / 25) + 1) if feel is not None else None
+    return rpe, feel_5
+
+
+def sync_activities(client: Any, repo: Any, start: dt.date, end: dt.date) -> int:
+    """Pull every activity dated `start`..`end`, store it, link it. Returns
+    how many activities were written.
+
+    The summary call per activity is the expensive part, so it is made only
+    for an activity that is new or still has an unanswered Self Evaluation.
+    An answer given in the Connect app an hour later is still picked up,
+    while an activity whose answers are already stored costs nothing to
+    re-sync.
+
+    Same house rules as `read_day`: one bad activity costs itself, and a
+    failure here costs the activities and nothing else.
+    """
+    fetch = getattr(client, "get_activities_by_date", None)
+    if fetch is None:
+        return 0
+    try:
+        listed = fetch(start.isoformat(), end.isoformat())
+    except Exception as error:
+        log.warning("garmin activities %s..%s failed: %s", start, end, error)
+        return 0
+    wrote = 0
+    for summary in listed if isinstance(listed, list) else []:
+        try:
+            record = activity_record(summary)
+        except Exception:
+            log.exception("garmin activity had a shape activity_record could not read")
+            continue
+        if record is None or not start <= record.date <= end:
+            continue
+        stored = repo.activity(record.id)
+        rpe, feel = (stored.rpe, stored.feel) if stored else (None, None)
+        detail_fetch = getattr(client, "get_activity", None)
+        if (rpe is None or feel is None) and detail_fetch is not None:
+            try:
+                fresh_rpe, fresh_feel = self_evaluation(detail_fetch(str(record.id)))
+            except Exception as error:
+                log.warning("garmin activity %s summary failed: %s", record.id, error)
+            else:
+                # An answer once stored is never taken back by a summary
+                # that comes back without one -- a payload that changed
+                # shape must cost the new answer, not the old one.
+                rpe = fresh_rpe if fresh_rpe is not None else rpe
+                feel = fresh_feel if fresh_feel is not None else feel
+        record = record.model_copy(update={"rpe": rpe, "feel": feel})
+        try:
+            repo.upsert_activity(record)
+        except Exception:
+            log.exception("could not store garmin activity %s", record.id)
+            continue
+        wrote += 1
+    try:
+        activities.link(repo, start, end)
+    except Exception:
+        log.exception("could not link garmin activities %s..%s", start, end)
+    return wrote
+
+
 # --- the client -------------------------------------------------------------
 
 
@@ -442,6 +595,9 @@ def sync(cfg: Any, repo: Any, today: dt.date, days: int = 3, client: Any = None)
             # ones that changed keeps "wrote 0" meaning what it says.
             if entry is not None and entry.source is EntrySource.garmin:
                 wrote += 1
+    # The same window, so an activity saved after breakfast against
+    # yesterday is picked up by the same re-pull that revises the night.
+    wrote += sync_activities(api_client, repo, today - dt.timedelta(days=days - 1), today)
     return wrote
 
 
@@ -600,9 +756,13 @@ def main(argv: list[str] | None = None) -> int:
     from .db import Database, Repository
 
     parser = argparse.ArgumentParser(prog="dashboard.garmin", description=__doc__)
-    parser.add_argument("command", choices=["login", "sync", "status"])
+    parser.add_argument("command", choices=["login", "sync", "status", "activities"])
     parser.add_argument("--date", help="the day to sync through (default: today, locally)")
     parser.add_argument("--days", type=int, default=3)
+    parser.add_argument(
+        "--since",
+        help="activities only: the first day to backfill from (default: --days back)",
+    )
     args = parser.parse_args(argv)
 
     cfg = load_settings()
@@ -652,7 +812,17 @@ def main(argv: list[str] | None = None) -> int:
     date = dt.date.fromisoformat(args.date) if args.date else dt.date.today()
     db = Database(cfg.path("db"))
     try:
-        wrote = sync(cfg, Repository(db.conn), date, args.days)
+        if args.command == "activities":
+            # The backfill. Activities only, because the daily metrics behind
+            # a long window are six calls a day and already in the table.
+            since = (
+                dt.date.fromisoformat(args.since)
+                if args.since
+                else date - dt.timedelta(days=args.days - 1)
+            )
+            wrote = sync_activities(connect(cfg), Repository(db.conn), since, date)
+        else:
+            wrote = sync(cfg, Repository(db.conn), date, args.days)
     except GarminError as error:
         print(str(error))
         return 1

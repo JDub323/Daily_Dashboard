@@ -79,6 +79,7 @@ from .domain import (
     TopicInfo,
     TrainingSession,
     Trick,
+    WatchActivity,
     WordGrade,
     WordOfDay,
     Workout,
@@ -560,6 +561,39 @@ class SessionRequest(DateBody):
         in the tree would otherwise write a category that exists in exactly one
         row and is never seen again.
         """
+        if self.focus is None:
+            return self
+        implied = SESSION_FOCUS.get(self.focus)
+        if implied is None:
+            raise ValueError(f"{self.focus} is not a session focus")
+        if implied is not self.kind:
+            raise ValueError(f"{self.focus} is {implied.value}, not {self.kind.value}")
+        return self
+
+
+class ClaimRequest(DateBody):
+    """"That was me": log a session from an activity the watch recorded.
+
+    The minutes, the start and -- where the watch asked -- the RPE come off
+    the activity, so a claim is one tap. `rpe` is for an activity the watch
+    has no effort for (he skipped the prompt, or the profile does not ask);
+    given, it is typed and outranks the watch for good.
+
+    `date` is the browser's today, which picks the panel that comes back. The
+    session is dated by the activity, not by this -- an evening HIIT claimed
+    after midnight is still the evening's.
+    """
+
+    activity_id: int = Field(ge=1)
+    kind: SessionKind
+    focus: str | None = Field(default=None, max_length=64)
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    quality: int | None = Field(default=None, ge=1, le=5)
+    note: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _focus_agrees_with_kind(self) -> ClaimRequest:
+        """`SessionRequest`'s rule, for the same reason."""
         if self.focus is None:
             return self
         implied = SESSION_FOCUS.get(self.focus)
@@ -1918,6 +1952,32 @@ class FeelPanel(Base):
     lookback: FeelLookback | None = None
 
 
+class ClaimOption(Base):
+    """One way to claim an activity: a button on the phone.
+
+    Computed server-side from the activity's Garmin type, so the phone never
+    carries a table of Garmin's vocabulary. A Strength activity has one; a
+    Cardio one has three, because "cardio" on the watch is HIIT on some days,
+    steady on others and practice on a third, and the watch cannot say which.
+    """
+
+    label: str
+    kind: SessionKind
+    focus: str | None = None
+
+
+class ActivityView(WatchActivity):
+    """A `WatchActivity` as the phone draws it."""
+
+    label: str
+    """Plain words for the Garmin type -- `strength`, `HIIT`, `run`."""
+
+    session_id: int | None = None
+    """The session that claimed this, or None: "recorded, not logged"."""
+
+    claim: list[ClaimOption] = Field(default_factory=list)
+
+
 class HealthPanel(Base):
     """The health tab's whole payload.
 
@@ -1964,6 +2024,11 @@ class HealthPanel(Base):
     responsible for. `Repository.log_health` guarantees the second outranks the
     first for good, so the distinction stays true rather than being this
     morning's accident."""
+
+    activities_today: list[ActivityView] = Field(default_factory=list)
+    """What the watch recorded today, claimed or not. The phone lists the
+    unclaimed ones as "recorded, not logged" and prints the watch's numbers
+    beside the sessions that claimed the rest."""
 
     loads: list[tuple[dt.date, float]] = Field(default_factory=list)
     """Daily load over the last four weeks, rest days included as zero -- the

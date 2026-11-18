@@ -2480,6 +2480,78 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT, WITHOUT ROWID;
         """,
     ),
+    (
+        42,
+        """
+        -- What the watch recorded: one row per Garmin activity.
+        --
+        -- He starts an activity on the Forerunner for lifts, runs and HIIT
+        -- and types nothing into it, so until now everything it measured --
+        -- the clock, the heart rate, and since the 165's Self Evaluation
+        -- prompt his own effort and feel -- stopped at Garmin. This is the
+        -- *done* layer as the watch saw it, kept apart from
+        -- `training_session`, which is the done layer as he logged it. The
+        -- two are joined by the column that table has carried since
+        -- migration 17, `training_session.garmin_activity_id`, which an
+        -- activity fills when it is claimed or matched (`dashboard/
+        -- activities.py`). An activity nobody claimed is still a real row:
+        -- "recorded, not logged".
+        --
+        -- `id` is Garmin's own activityId, which makes a re-sync an upsert
+        -- and never a second row.
+        --
+        -- `type` is Garmin's typeKey (`strength_training`, `hiit`,
+        -- `indoor_cardio`, `running`), identity in migration 33's sense:
+        -- shape-checked, never CHECKed against a list, because the list is
+        -- Garmin's and grows.
+        --
+        -- `rpe` and `feel` are the Self Evaluation answers, converted at the
+        -- boundary from Garmin's 10-100 and 0-100 to the 1-10 and 1-5 every
+        -- other scale here uses. NULL where he skipped the prompt, or where
+        -- the activity profile does not ask.
+        --
+        -- Heart rate is stored for every activity and read by nothing that
+        -- scores. Optical wrist HR under 16 oz gloves is not a measurement a
+        -- training decision should rest on, so a boxing session's load stays
+        -- rpe x minutes, as migration 17 said it would.
+        --
+        -- `source` is the provenance of the whole row: `watch` for what the
+        -- watch measured, `typed` for an activity entered by hand in Garmin
+        -- Connect, whose numbers are somebody's typing and not a sensor.
+        CREATE TABLE watch_activity (
+            id            INTEGER PRIMARY KEY,
+            date          TEXT NOT NULL CHECK (date IS strftime('%Y-%m-%d', date)),
+            started       TEXT NOT NULL CHECK (started IS strftime('%H:%M', started)
+                                               AND started < '24:00'),
+            type          TEXT NOT NULL CHECK (length(type) BETWEEN 1 AND 64),
+            seconds       INTEGER NOT NULL CHECK (seconds BETWEEN 1 AND 86400),
+            avg_hr        INTEGER CHECK (avg_hr IS NULL OR avg_hr BETWEEN 20 AND 250),
+            max_hr        INTEGER CHECK (max_hr IS NULL OR max_hr BETWEEN 20 AND 250),
+            calories      INTEGER CHECK (calories IS NULL OR calories BETWEEN 1 AND 10000),
+            aerobic_te    REAL CHECK (aerobic_te IS NULL OR aerobic_te BETWEEN 0 AND 5),
+            anaerobic_te  REAL CHECK (anaerobic_te IS NULL OR anaerobic_te BETWEEN 0 AND 5),
+            rpe           INTEGER CHECK (rpe IS NULL OR rpe BETWEEN 1 AND 10),
+            feel          INTEGER CHECK (feel IS NULL OR feel BETWEEN 1 AND 5),
+            source        TEXT NOT NULL CHECK (source IN ('watch', 'typed'))
+        ) STRICT;
+
+        CREATE INDEX watch_activity_date ON watch_activity (date);
+
+        -- Where a session's two load numbers came from.
+        --
+        -- A claimed activity supplies minutes and RPE as measured values.
+        -- They have to be copied, because both columns are NOT NULL and
+        -- rebuilding this table to loosen them is off the table now that
+        -- `lift_log` holds a foreign key into it. So the copy says it is one:
+        -- `watch` follows the activity on every re-sync, and `typed` is never
+        -- touched -- manual outranks garmin, here as in `health_entry`.
+        -- Every row already in the table was typed.
+        ALTER TABLE training_session ADD COLUMN minutes_source TEXT NOT NULL
+            DEFAULT 'typed' CHECK (minutes_source IN ('typed', 'watch'));
+        ALTER TABLE training_session ADD COLUMN rpe_source TEXT NOT NULL
+            DEFAULT 'typed' CHECK (rpe_source IN ('typed', 'watch'));
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

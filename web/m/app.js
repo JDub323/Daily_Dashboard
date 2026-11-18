@@ -657,9 +657,14 @@ function sendDay(path, body, label) {
  */
 const REACH_MS = 4000;
 
-async function load() {
+async function load(beat = null) {
+  // `beat` is the laptop's pulse vocabulary (`focus`): a reason to go and look
+  // at the watch, floored server-side so it is never more than one Garmin trip
+  // in five minutes. Only the way into the session tab passes it — see
+  // `lookAtTheWatch`.
+  const why = beat ? `&beat=${beat}` : "";
   try {
-    const response = await fetch(`/api/health?date=${today()}`, {
+    const response = await fetch(`/api/health?date=${today()}${why}`, {
       signal: AbortSignal.timeout(REACH_MS),
     });
     if (!response.ok) return;
@@ -2729,6 +2734,115 @@ function workoutView(block, workout) {
   );
 }
 
+// --- what the watch recorded ---------------------------------------------------
+//
+// He starts a watch activity for lifts, runs and HIIT and types nothing into
+// it. The laptop pulls those in (`dashboard/activities.py`), and the ones no
+// session has claimed are listed at the top of this card. One tap makes a
+// session out of one, with the watch's minutes, start and -- where its Self
+// Evaluation prompt asked -- RPE. Those numbers are printed as the watch's
+// wherever they appear, and logging the session by hand instead is how one is
+// overridden: the laptop joins a hand-logged session to the activity it was,
+// and his typed numbers stand.
+
+/** Garmin's five words for "how did you feel", on the 1-5 the laptop stores. */
+const FEEL_WORD = { 1: "very weak", 2: "weak", 3: "normal", 4: "strong", 5: "very strong" };
+
+/** An RPE picked on a row whose watch did not ask, by activity id. Held until
+ *  the claim is sent, so a redraw between the two taps does not lose it. */
+let claimRpe = {};
+
+const watchActivities = () => panel?.activities_today ?? [];
+
+/** `HR 144/195`, or nothing. "wrist" in front of it for a boxing session: an
+ *  optical sensor under a 16 oz glove reads the glove as much as the pulse,
+ *  and the laptop scores nothing on it. */
+const heartWords = (activity, kind) => {
+  if (!activity?.avg_hr) return null;
+  const words = `HR ${activity.avg_hr}/${activity.max_hr ?? "–"}`;
+  return kind === "boxing" || kind === "sparring" ? `wrist ${words}` : words;
+};
+
+/** `rpe 6 · 52m`, saying which of the two came off the watch. */
+const loadWords = (e) => {
+  const rpe = e.rpe_source === "watch";
+  const minutes = e.minutes_source === "watch";
+  if (rpe && minutes) return `rpe ${e.rpe} · ${e.minutes}m (watch)`;
+  return `rpe ${e.rpe}${rpe ? " (watch)" : ""} · ${e.minutes}m${minutes ? " (watch)" : ""}`;
+};
+
+/** The activity a session claimed, from today's list. */
+const claimedBy = (e) =>
+  e.garmin_activity_id ? watchActivities().find((a) => a.id === e.garmin_activity_id) : null;
+
+/**
+ * Today's activities no session has claimed: "recorded, not logged".
+ *
+ * Absent when there are none, which is every day the watch stayed in the
+ * drawer. A claim waiting in the queue keeps its row, saying so, rather than
+ * vanishing: the row only goes once the laptop has made the session.
+ */
+function recorded() {
+  const claiming = new Set(queuedFor("/api/session/claim").map((e) => e.activity_id));
+  const rows = watchActivities().filter((a) => a.session_id == null);
+  if (!rows.length) return null;
+  return el("div.q.rec", null,
+    el("div.q-head", null,
+      el("span.q-name", { text: "recorded, not logged" }),
+      el("span.q-hint", { text: "from the watch" }),
+    ),
+    ...rows.map((a) => recordedRow(a, claiming.has(a.id))),
+  );
+}
+
+function recordedRow(a, queued) {
+  const facts = [
+    clockTime(a.started),
+    a.label,
+    `${a.minutes}m`,
+    heartWords(a, null),
+    a.rpe ? `rpe ${a.rpe}` : null,
+    a.feel ? `felt ${FEEL_WORD[a.feel]}` : null,
+  ].filter(Boolean).join(" · ");
+  const what = el("p.rec-what", { text: facts });
+  if (queued) return el("div.rec-row", null, what, el("p.rec-note.queued", { text: "claimed · queued" }));
+
+  const rpe = a.rpe ?? claimRpe[a.id] ?? null;
+  const claim = (option) => {
+    // The one question the watch may not have asked. Refused here rather than
+    // sent, because the laptop would refuse it too and the queue drops a 4xx.
+    if (!rpe) return void toast("pick an RPE first");
+    const body = { activity_id: a.id, kind: option.kind };
+    if (option.focus) body.focus = option.focus;
+    if (!a.rpe) body.rpe = rpe;
+    delete claimRpe[a.id];
+    send("/api/session/claim", body, "session");
+  };
+  // One option is a yes/no ("that was this lift"), so it says "log it". More
+  // than one is the question the watch could not answer -- a Cardio activity
+  // was HIIT, or steady, or the conditioning half of practice.
+  const labels = a.claim.length === 1 ? ["log it"] : a.claim.map((o) => o.label);
+  return el("div.rec-row", null,
+    what,
+    // Asked only when the watch did not ask it. Never pre-filled: an RPE is
+    // his answer or nothing, which is why this row exists at all.
+    a.rpe
+      ? null
+      : el(optsClass(Array.from({ length: 10 }, (_, i) => i + 1)), null,
+          ...Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
+            el("button.opt.num", {
+              class: rpe === n ? "on" : "",
+              "aria-pressed": rpe === n,
+              text: String(n),
+              onclick: () => { claimRpe = { ...claimRpe, [a.id]: n }; draw(); },
+            }))),
+    a.rpe ? null : el("p.rec-note", { text: rpe ? RPE_ANCHOR[rpe] : "the watch did not ask — rpe?" }),
+    el(optsClass(labels), null,
+      ...a.claim.map((option, i) =>
+        el("button.opt", { text: labels[i], onclick: () => claim(option) }))),
+  );
+}
+
 /**
  * A training session: what, how hard, how long.
  *
@@ -2944,6 +3058,10 @@ function sessionLog() {
         // health row on its own save button, so it neither waits for the form
         // below it nor is lost by it.
         ...tests(),
+        // What the watch recorded and nobody has logged. Above the form,
+        // because claiming one is the whole log: the form below is for the
+        // sessions the watch did not see, and for overriding one it did.
+        recorded(),
         // Absent on a rest day, on the eleven unwritten weeks, and once every
         // block has been logged — all three are days on which there is nothing
         // to answer, and a row of no buttons above the form would be the card
@@ -3115,7 +3233,8 @@ function sessionLog() {
           (e) => [
             e.started ? clockTime(e.started) : null,
             focusLabel(e.focus),
-            `rpe ${e.rpe} · ${e.minutes}m`,
+            loadWords(e),
+            heartWords(claimedBy(e), e.kind),
             e.quality ? QUALITY_ANCHOR[e.quality] : null,
             planToken(e),
             e.note ? (e.note.length > 60 ? `“${e.note.slice(0, 59)}…”` : `“${e.note}”`) : null,
@@ -3750,7 +3869,34 @@ function openTab(id) {
   tab = id;
   count(id);
   if (onDayTab(id) && !onDayTab(from)) loadDay();
+  if (id === "session") lookAtTheWatch();
   draw();
+}
+
+/** How long the laptop's Garmin sync takes to land, measured: a list call and
+ *  a summary or two, each a round trip to Garmin. */
+const WATCH_LAG_MS = 8000;
+let watchLook = null;
+
+/**
+ * Go and see what the watch recorded, on the way into the session tab.
+ *
+ * The one place the phone asks the laptop to sync Garmin. A workout saved on
+ * the watch reaches Garmin through the phone within a minute, but the laptop
+ * only fetches it when something asks, and before this nothing on the phone
+ * did. So opening the session tab is the ask: the first read
+ * kicks the sync (and draws whatever the laptop already has), and one more
+ * read a few seconds later picks up what it brought back, which is what puts
+ * "recorded, not logged" on screen after a workout. Two reads, both
+ * idempotent, both bounded by `REACH_MS`. A bad connection costs nothing but
+ * time.
+ */
+function lookAtTheWatch() {
+  load("focus").then(drawWhenFree);
+  clearTimeout(watchLook);
+  watchLook = setTimeout(() => {
+    if (tab === "session" && !document.hidden) load().then(drawWhenFree);
+  }, WATCH_LAG_MS);
 }
 
 /**
@@ -4206,6 +4352,9 @@ document.addEventListener("visibilitychange", () => {
   }
   count("open");
   count(tab);
+  // Picked up after a workout, still on the session tab: the same ask that
+  // opening the tab makes.
+  if (tab === "session") lookAtTheWatch();
   draw();
 });
 

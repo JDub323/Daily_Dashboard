@@ -1,0 +1,309 @@
+{
+ "_note": "Recorded from a Forerunner 165 account on 2026-11-18 and trimmed: activity ids are fake, and names, locations and owner fields are removed. `list` is get_activities_by_date for 2026-11-10..2026-11-17 (a subset); `detail` is get_activity(id) for each, trimmed to summaryDTO. Only the running activity answered the Self Evaluation prompt.",
+ "list": [
+  {
+   "activityId": 9000000001,
+   "activityType": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-17 18:48:33",
+   "startTimeGMT": "2026-11-17 23:48:33",
+   "duration": 922.4990234375,
+   "elapsedDuration": 922.4990234375,
+   "movingDuration": 0.0,
+   "averageHR": 124.0,
+   "maxHR": 163.0,
+   "calories": 149.0,
+   "aerobicTrainingEffect": 1.5,
+   "anaerobicTrainingEffect": 2.0999999046325684,
+   "trainingEffectLabel": "ANAEROBIC_CAPACITY",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 7,
+   "vigorousIntensityMinutes": 5
+  },
+  {
+   "activityId": 9000000002,
+   "activityType": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-17 06:45:46",
+   "startTimeGMT": "2026-11-17 11:45:46",
+   "duration": 857.3900146484375,
+   "elapsedDuration": 857.3900146484375,
+   "movingDuration": 0.0,
+   "averageHR": 138.0,
+   "maxHR": 179.0,
+   "calories": 176.0,
+   "aerobicTrainingEffect": 2.0999999046325684,
+   "anaerobicTrainingEffect": 2.0,
+   "trainingEffectLabel": "RECOVERY",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 3,
+   "vigorousIntensityMinutes": 9
+  },
+  {
+   "activityId": 9000000003,
+   "activityType": {
+    "typeId": 13,
+    "typeKey": "strength_training",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-16 19:13:15",
+   "startTimeGMT": "2026-11-17 00:13:15",
+   "duration": 1169.8590087890625,
+   "elapsedDuration": 1169.8590087890625,
+   "movingDuration": 28.493000030517578,
+   "averageHR": 107.0,
+   "maxHR": 146.0,
+   "calories": 135.0,
+   "aerobicTrainingEffect": 0.5,
+   "anaerobicTrainingEffect": 0.0,
+   "trainingEffectLabel": "AEROBIC_BASE",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 17,
+   "vigorousIntensityMinutes": 0
+  },
+  {
+   "activityId": 9000000004,
+   "activityType": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-16 17:31:58",
+   "startTimeGMT": "2026-11-16 22:31:58",
+   "duration": 1457.5379638671875,
+   "elapsedDuration": 1457.5379638671875,
+   "movingDuration": 0.0,
+   "averageHR": 144.0,
+   "maxHR": 195.0,
+   "calories": 311.0,
+   "aerobicTrainingEffect": 2.9000000953674316,
+   "anaerobicTrainingEffect": 2.700000047683716,
+   "trainingEffectLabel": "SPEED",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 3,
+   "vigorousIntensityMinutes": 19
+  },
+  {
+   "activityId": 9000000005,
+   "activityType": {
+    "typeId": 13,
+    "typeKey": "strength_training",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-15 23:58:09",
+   "startTimeGMT": "2026-11-16 04:58:09",
+   "duration": 1235.1390380859375,
+   "elapsedDuration": 1235.1390380859375,
+   "movingDuration": 1235.1390380859375,
+   "averageHR": 116.0,
+   "maxHR": 144.0,
+   "calories": 174.0,
+   "aerobicTrainingEffect": 1.0,
+   "anaerobicTrainingEffect": 0.0,
+   "trainingEffectLabel": "AEROBIC_BASE",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 10,
+   "vigorousIntensityMinutes": 7
+  },
+  {
+   "activityId": 9000000006,
+   "activityType": {
+    "typeId": 180,
+    "typeKey": "hiit",
+    "parentTypeId": 29
+   },
+   "startTimeLocal": "2026-11-10 17:16:38",
+   "startTimeGMT": "2026-11-10 22:16:38",
+   "duration": 1499.18603515625,
+   "elapsedDuration": 1499.18603515625,
+   "movingDuration": 1499.18603515625,
+   "averageHR": 155.0,
+   "maxHR": 184.0,
+   "calories": 360.0,
+   "aerobicTrainingEffect": 3.200000047683716,
+   "anaerobicTrainingEffect": 3.200000047683716,
+   "trainingEffectLabel": "SPEED",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 2,
+   "vigorousIntensityMinutes": 22
+  },
+  {
+   "activityId": 9000000007,
+   "activityType": {
+    "typeId": 1,
+    "typeKey": "running",
+    "parentTypeId": 17
+   },
+   "startTimeLocal": "2026-11-10 07:45:00",
+   "startTimeGMT": "2026-11-10 12:45:00",
+   "duration": 694.4310302734375,
+   "elapsedDuration": 727.4390258789062,
+   "movingDuration": 693.885986328125,
+   "averageHR": 139.0,
+   "maxHR": 171.0,
+   "calories": 143.0,
+   "aerobicTrainingEffect": 2.0999999046325684,
+   "anaerobicTrainingEffect": 0.0,
+   "trainingEffectLabel": "RECOVERY",
+   "manualActivity": false,
+   "timeZoneId": 149,
+   "moderateIntensityMinutes": 1,
+   "vigorousIntensityMinutes": 9
+  }
+ ],
+ "detail": {
+  "9000000001": {
+   "activityId": 9000000001,
+   "activityTypeDTO": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-17T18:48:33.0",
+    "startTimeGMT": "2026-11-17T23:48:33.0",
+    "duration": 922.499,
+    "elapsedDuration": 922.499,
+    "movingDuration": 0.0,
+    "averageHR": 124.0,
+    "maxHR": 163.0,
+    "minHR": 71.0,
+    "calories": 149.0,
+    "trainingEffect": 1.5,
+    "anaerobicTrainingEffect": 2.0999999046325684,
+    "trainingEffectLabel": "ANAEROBIC_CAPACITY"
+   }
+  },
+  "9000000002": {
+   "activityId": 9000000002,
+   "activityTypeDTO": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-17T06:45:46.0",
+    "duration": 857.3900146484375,
+    "averageHR": 138.0,
+    "maxHR": 179.0,
+    "calories": 176.0,
+    "trainingEffect": 2.0999999046325684,
+    "anaerobicTrainingEffect": 2.0
+   }
+  },
+  "9000000003": {
+   "activityId": 9000000003,
+   "activityTypeDTO": {
+    "typeId": 13,
+    "typeKey": "strength_training",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-16T19:13:15.0",
+    "startTimeGMT": "2026-11-17T00:13:15.0",
+    "duration": 1169.859,
+    "elapsedDuration": 1169.859,
+    "movingDuration": 28.493,
+    "averageHR": 107.0,
+    "maxHR": 146.0,
+    "minHR": 36.0,
+    "calories": 135.0,
+    "trainingEffect": 0.5,
+    "anaerobicTrainingEffect": 0.0,
+    "trainingEffectLabel": "AEROBIC_BASE"
+   }
+  },
+  "9000000004": {
+   "activityId": 9000000004,
+   "activityTypeDTO": {
+    "typeId": 11,
+    "typeKey": "indoor_cardio",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-16T17:31:58.0",
+    "duration": 1457.5379638671875,
+    "averageHR": 144.0,
+    "maxHR": 195.0,
+    "calories": 311.0,
+    "trainingEffect": 2.9000000953674316,
+    "anaerobicTrainingEffect": 2.700000047683716
+   }
+  },
+  "9000000005": {
+   "activityId": 9000000005,
+   "activityTypeDTO": {
+    "typeId": 13,
+    "typeKey": "strength_training",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-15T23:58:09.0",
+    "duration": 1235.1390380859375,
+    "averageHR": 116.0,
+    "maxHR": 144.0,
+    "calories": 174.0,
+    "trainingEffect": 1.0,
+    "anaerobicTrainingEffect": 0.0
+   }
+  },
+  "9000000006": {
+   "activityId": 9000000006,
+   "activityTypeDTO": {
+    "typeId": 180,
+    "typeKey": "hiit",
+    "parentTypeId": 29
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-10T17:16:38.0",
+    "startTimeGMT": "2026-11-10T22:16:38.0",
+    "duration": 1499.186,
+    "elapsedDuration": 1499.186,
+    "movingDuration": 1499.186,
+    "averageHR": 155.0,
+    "maxHR": 184.0,
+    "minHR": 79.0,
+    "calories": 360.0,
+    "trainingEffect": 3.200000047683716,
+    "anaerobicTrainingEffect": 3.200000047683716,
+    "trainingEffectLabel": "SPEED"
+   }
+  },
+  "9000000007": {
+   "activityId": 9000000007,
+   "activityTypeDTO": {
+    "typeId": 1,
+    "typeKey": "running",
+    "parentTypeId": 17
+   },
+   "summaryDTO": {
+    "startTimeLocal": "2026-11-10T07:45:00.0",
+    "startTimeGMT": "2026-11-10T12:45:00.0",
+    "duration": 694.431,
+    "elapsedDuration": 727.439,
+    "movingDuration": 693.886,
+    "averageHR": 139.0,
+    "maxHR": 171.0,
+    "minHR": 92.0,
+    "calories": 143.0,
+    "trainingEffect": 2.0999999046325684,
+    "anaerobicTrainingEffect": 0.0,
+    "trainingEffectLabel": "RECOVERY",
+    "directWorkoutFeel": 25,
+    "directWorkoutRpe": 30
+   }
+  }
+ }
+}

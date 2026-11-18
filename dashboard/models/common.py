@@ -374,6 +374,37 @@ class EntrySource(StrEnum):
     garmin = "garmin"
 
 
+class ValueSource(StrEnum):
+    """Where one number on a row came from -- the provenance words the
+    training ontology uses for every log it joins.
+
+    Not `Provenance`, which is the elo history's and means something else.
+    Not `EntrySource`, which predates this and answers only "hand or sync" for
+    a health row. A number can be typed, read off the watch, read off a clock,
+    looked up from a label, or estimated, and a load built from them should be
+    able to say which of those it rests on. Only `typed` and `watch` are
+    written today (`training_session.minutes_source` / `rpe_source`, and
+    `watch_activity.source`); the other three are here so the logs that need
+    them reach for the same word.
+    """
+
+    typed = "typed"
+    """Entered by a person, on the phone or in Garmin Connect."""
+
+    watch = "watch"
+    """Measured or asked by the watch -- including the Self Evaluation prompt,
+    which is his answer but the watch's question, put at the moment he saved."""
+
+    clock = "clock"
+    """Timed by a clock that ran while it happened."""
+
+    label = "label"
+    """Read off a label or a table rather than measured."""
+
+    estimate = "estimate"
+    """A guess, and it says so."""
+
+
 class InputState(StrEnum):
     """Why one input to a score is or is not carrying a number.
 
