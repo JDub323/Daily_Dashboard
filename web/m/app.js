@@ -52,7 +52,7 @@
 // quietly brought the store, the nav ring, the capture stack and the desktop's
 // HTTP client along with them.
 import {
-  applicableSteps, BATHROOM_STEPS, CHECKIN_ITEMS, drinkNameLabel, DRINK_STEPS,
+  alreadyLogged, applicableSteps, BATHROOM_STEPS, CHECKIN_ITEMS, drinkNameLabel, DRINK_STEPS,
   FEEL_NOTE_MAX, FEEL_STEPS, feelWords, SEVERITY,
   focusLabel, focusLevels, forcedPath, likelyMeals, MEAL_LABEL_MAX, MEAL_STEPS, mealDrinks, mealFills,
   mealItem, mealMatches, mealName, mealTree, missingSteps, newMealSlug, openBlocks, parseAmount, prunedDraft, prunedTree, QUALITY_ANCHOR, RPE_ANCHOR,
@@ -864,6 +864,14 @@ const rowsFor = (path, fromPanel, deletePath) => {
   ].sort(byClock);
 };
 
+/** The meals on `date` as this screen knows them. The laptop's half is today's
+ *  only, because that is the only day the panel carries; another day is what
+ *  the queue holds for it. */
+const mealsOn = (date) =>
+  date === today()
+    ? rowsFor("/api/meal", panel?.meals_today, "/api/meal/delete")
+    : pendingOn(date).filter((e) => e.path === "/api/meal").map((e) => e.body);
+
 /** Today's sessions as this screen understands them: what the laptop has, plus
  *  what is still queued, minus what a queued delete is on its way to removing. */
 const sessionRows = () =>
@@ -1420,6 +1428,12 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
       quality: fills.quality,
       flags: [...(fills.flags ?? [])],
     };
+    // Already logged this hour: picked instead, so a second tap is a change
+    // you can see rather than a second meal. See `alreadyLogged`.
+    if (alreadyLogged(mealsOn(body.date), body)) {
+      toast(`already logged at ${entryClock(hour, null)} — press log for a second one`);
+      return false;
+    }
     enrich?.(body);
     answers = {};
     picker = fresh();
@@ -3798,7 +3812,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v28";
+const BUILD = "log-v29";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

@@ -161,6 +161,29 @@ export const mealFills = (menu, slug) => mealItem(menu, slug)?.fills ?? null;
  *  (`menu.usual_drinks`); a menu from before that has none. */
 export const mealDrinks = (menu, slug) => mealItem(menu, slug)?.drinks ?? [];
 
+/**
+ * Whether `body` — a one-tap about to be written — is already one of `rows`:
+ * the same name, on the same day, in the same hour.
+ *
+ * The one-tap leaves the form empty, so the name you just tapped is still
+ * under your thumb and still armed, and from the second tap on nothing on
+ * screen changes: the receipt card is redrawn with the same words and the cap
+ * never lights. A tap that seems to have missed gets tapped again. On
+ * 2026-11-09 that was fifteen breakfasts and thirty drinks, all queued before
+ * the one send that delivered them. So a name already logged in that hour is
+ * not written again by a tap — it is picked, which fills the form and does
+ * change the screen — and a second plate in the same hour is a `log` press.
+ *
+ * `rows` is the meals as the screen draws them: the laptop's and the queue's,
+ * minus whatever a queued delete is removing, so deleting the first one puts
+ * the tap back.
+ */
+export const alreadyLogged = (rows, body) =>
+  (rows ?? []).some((row) =>
+    row.preset === body.preset
+    && row.hour === body.hour
+    && String(row.date) === String(body.date));
+
 const byRank = (a, b) => (a.rank ?? 0) - (b.rank ?? 0) || a.label.localeCompare(b.label);
 
 /**

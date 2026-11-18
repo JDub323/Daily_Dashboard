@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  alreadyLogged,
   applicableSteps,
   BATHROOM_STEPS as BATHROOM,
   DRINK_STEPS as DRINKS,
@@ -206,6 +207,47 @@ describe("counting the day's meals", () => {
     // whatever the panel hands it, and a rule that quietly dropped older rows
     // would rewrite the history of a required task.
     assert.equal(squareMeals([{}, {}]).length, 2);
+  });
+});
+
+describe("a one-tap that is already on the list", () => {
+  // The rows of 2026-11-09: one breakfast, tapped fifteen times.
+  const tap = {
+    date: "2026-11-09", hour: 8, preset: "eggs_yogurt_fruit_bowl",
+    size: "large", quality: 4, flags: [],
+  };
+
+  it("writes one meal for fifteen taps on the same name", () => {
+    // The loop `tapped` runs, one tap at a time: a tap writes only if the
+    // list it is looking at does not have it yet.
+    const rows = [];
+    for (let i = 0; i < 15; i += 1) {
+      if (!alreadyLogged(rows, tap)) rows.push({ ...tap, queued: true });
+    }
+    assert.equal(rows.length, 1);
+  });
+
+  it("knows a meal the laptop already has, not only a queued one", () => {
+    // Sent, then tapped again: the panel's row carries its id and an ISO date.
+    const sent = [{ id: 118, date: "2026-11-09", hour: 8, preset: "eggs_yogurt_fruit_bowl" }];
+    assert.equal(alreadyLogged(sent, tap), true);
+  });
+
+  it("still writes the same name in another hour, on another day, or another name", () => {
+    const rows = [{ ...tap, queued: true }];
+    assert.equal(alreadyLogged(rows, { ...tap, hour: 12 }), false);
+    assert.equal(alreadyLogged(rows, { ...tap, date: "2026-11-10" }), false);
+    assert.equal(alreadyLogged(rows, { ...tap, preset: "chicken_salad" }), false);
+  });
+
+  it("writes on an empty day, or with no list at all", () => {
+    assert.equal(alreadyLogged([], tap), false);
+    assert.equal(alreadyLogged(undefined, tap), false);
+  });
+
+  it("does not take an unnamed meal for a named one", () => {
+    // A meal logged through the form with no name has `preset: null`.
+    assert.equal(alreadyLogged([{ ...tap, preset: null }], tap), false);
   });
 });
 
