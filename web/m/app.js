@@ -2240,15 +2240,16 @@ function checkinLog() {
           mini: () => `${weight} lb`,
           skip: weight != null ? "keep ›" : "skip ›",
         },
-        // Done by itself only when nothing on it was touched this morning — a
-        // saved night, or both wheels from this phone's defaults, which is the
-        // ordinary morning and should cost nothing. Turned by hand, it waits
-        // for `done ›`: the wheels are two answers, and closing on the first
-        // would shut the row under the second.
+        // Done by itself only when the night is already saved — a correction
+        // later in the day. From this phone's defaults it stays open until
+        // `done ›` (his call, 2026-11-18): a default closed before he looked
+        // at it was a night nobody checked. Turned by hand it waits too: the
+        // clock is two answers, and closing on the first would shut the row
+        // under the second.
         {
           name: "night",
           label: "in bed",
-          complete: nightOk && bedFrom !== "draft" && wokeFrom !== "draft",
+          complete: nightOk && bedFrom === "saved" && wokeFrom === "saved",
           full: () => night({
             bed,
             woke,
@@ -3797,7 +3798,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v27";
+const BUILD = "log-v28";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
