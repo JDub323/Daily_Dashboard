@@ -899,6 +899,7 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             kept=repo.meal_days(today),
             drinks=repo.meal_drinks(today),
         ),
+        jug=api.Jug.of(cfg.drinks.jug_oz),
         loads=sorted(loads.items()),
         derived=api.HealthDerived(
             acwr=health.acwr(sessions, today),

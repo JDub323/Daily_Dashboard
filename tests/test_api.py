@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from dashboard import content, feeds, garmin
+from dashboard import content, feeds, garmin, state
 from dashboard.models import api
 from dashboard.models import domain as d
 from dashboard.models.common import HealthMetric, Track
@@ -1995,6 +1995,35 @@ def test_a_snack_says_so(client):
         json={"date": DATE, "hour": 16, "size": "small", "quality": 5, "flags": ["snack"]},
     ).json()
     assert panel["meals_today"][0]["is_snack"] is True
+
+
+def test_the_jug_is_twelve_ounce_drinks_to_two_places():
+    assert api.Jug.of(36) == api.Jug(oz=36, amount=3.0)
+    assert api.Jug.of(16.9).amount == 1.41
+    assert api.Jug.of(None) is None
+
+
+def test_the_jug_rides_the_panel_and_lands_as_plain_water(client, settings):
+    """What the phone's "finished my jug" cap posts is the panel's own amount,
+    no tags and no name -- by composition a jug is a glass of water -- with the
+    minute, since the cap is pressed as it happens."""
+    panel = client.post(
+        "/api/drink", json={"date": DATE, "hour": 9, "tags": [], "amount": 1}
+    ).json()
+    jug = panel["jug"]
+    assert jug == {"oz": settings.drinks.jug_oz, "amount": round(settings.drinks.jug_oz / 12, 2)}
+    panel = client.post(
+        "/api/drink",
+        json={"date": DATE, "hour": 10, "minute": 5, "tags": [], "name": None,
+              "amount": jug["amount"]},
+    ).json()
+    row = panel["drinks_today"][-1]
+    assert (row["tags"], row["name"], row["amount"], row["minute"]) == ([], None, jug["amount"], 5)
+
+
+def test_no_jug_size_is_no_cap(settings, repo):
+    cfg = settings.model_copy(update={"drinks": settings.drinks.model_copy(update={"jug_oz": None})})
+    assert state.health_panel(cfg, repo, TODAY).jug is None
 
 
 def _menu(panel: dict) -> dict[str, dict]:

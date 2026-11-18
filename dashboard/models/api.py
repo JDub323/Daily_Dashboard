@@ -1832,6 +1832,20 @@ class UsualDrink(Base):
     amount: float
 
 
+class Jug(Base):
+    """The jug he drinks from, as the phone logs it: plain water -- no tags,
+    no name, because by composition that is all a jug is -- at `amount`."""
+
+    oz: float = Field(gt=0, le=240)
+    amount: float = Field(gt=0, le=20)
+    """In drinks, twelve ounces each (see `DrinkLog.amount`), to two places.
+    Worked out here so the phone posts the server's number and not its own."""
+
+    @classmethod
+    def of(cls, oz: float | None) -> Jug | None:
+        return None if oz is None else cls(oz=oz, amount=round(oz / 12, 2))
+
+
 class MealName(Base):
     """One entry on the meal menu, as `dashboard/menu.py` reads it today.
 
@@ -2009,6 +2023,10 @@ class HealthPanel(Base):
     """The meal log's names -- the menu the phone draws and the vocabulary its
     name box searches. On this panel because every meal write answers with
     this panel, so a name the phone just sent comes back already on it."""
+
+    jug: Jug | None = None
+    """The jug from `[drinks].jug_oz`, or None when none is set -- which is
+    what hides the phone's "finished my jug" cap."""
 
     garmin: GarminStatus = Field(default_factory=GarminStatus)
 

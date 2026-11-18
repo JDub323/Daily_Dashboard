@@ -979,6 +979,20 @@ class FeelSettings(Base):
         return self
 
 
+class DrinkSettings(Base):
+    """The drink log's standing facts -- one, so far: the jug.
+
+    He drinks from one jug all day and never logged it, because a jug is not
+    one of the six container buttons and typing `3` every refill is the tax the
+    log was built not to charge. With `jug_oz` set, the drink ladder carries a
+    "finished my jug" cap that logs it as plain water in one tap.
+    """
+
+    jug_oz: float | None = Field(default=None, gt=0, le=240)
+    """Fluid ounces when full. None hides the cap. The ceiling is the drink
+    log's own: 240 oz is twenty drinks, the most one row may hold."""
+
+
 class CalendarSettings(Base):
     command: list[str] = Field(default_factory=lambda: ["gcalcli", "--nocolor"])
     cache_seconds: int = Field(default=300, ge=0)
@@ -1145,6 +1159,7 @@ class Settings(Base):
     portfolio: PortfolioSettings = Field(default_factory=PortfolioSettings)
     garmin: GarminSettings = Field(default_factory=GarminSettings)
     feel: FeelSettings = Field(default_factory=FeelSettings)
+    drinks: DrinkSettings = Field(default_factory=DrinkSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
     news: NewsSettings = Field(default_factory=NewsSettings)

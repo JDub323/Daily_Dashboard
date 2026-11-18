@@ -85,9 +85,12 @@ import {
 // and none of the store, the panel harness or the nav ring.
 import { initSplash, paintSplash } from "../app/splash.js";
 import {
-  forget, forgetDay, recall, recallDay, recallMenu, remember, rememberDay, rememberMenu,
-  stillTrue,
+  forget, forgetDay, recall, recallDay, recallJug, recallMenu, remember, rememberDay,
+  rememberJug, rememberMenu, stillTrue,
 } from "./held.js";
+// The jug, a plate's numbers and its modifiers — what a tap posts and what a
+// plate adds up to. No DOM; imports `when.js` and nothing else.
+import { JUG_FRESH_MS, jugBody, jugWords } from "./plates.js";
 import { drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn } from "./queue.js";
 import { count, tallies } from "./tally.js";
 // The boxes under a workout's lifts — draft, validation, "as written". Imports
@@ -179,7 +182,16 @@ function adopt(fresh) {
     menu = fresh.meal_menu;
     rememberMenu(menu);
   }
+  // The jug the same way, and null counts: it is how a deleted `jug_oz` line
+  // takes the cap off.
+  if (fresh && "jug" in fresh) {
+    jug = fresh.jug ?? null;
+    rememberJug(jug);
+  }
 }
+
+/** The jug the laptop last described, `{oz, amount}`, or null for no cap. */
+let jug = recallJug();
 
 /**
  * The meal menu the laptop last sent — `logs.js` says what one is — kept
@@ -1635,7 +1647,10 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
  *   1.5  bottle 16.9oz is 1.4 and a US pint is 1.33 — both round here
  *   2    24oz   a big cup, two cans
  *   3    flask  a 32oz Nalgene is 2.67, a 40oz flask is 3.33
- *   4    jug    48oz, or the half-litres you stop counting individually
+ *   4    48oz   or the half-litres you stop counting individually. It was
+ *               captioned `jug` until his own jug got a cap of its own
+ *               (`jugCap`, 36oz): two jugs a tap apart that disagree by a drink
+ *               is a wrong row waiting for a thumb.
  *
  * The precision lost by rounding a Nalgene from 2.67 to 3 is precision this
  * log never had: it exists to show the shape of a day's hydration, and being
@@ -1652,7 +1667,7 @@ const AMOUNTS = [
   [1.5, "bottle"],
   [2, "24oz"],
   [3, "flask"],
-  [4, "jug"],
+  [4, "48oz"],
 ];
 
 function amountRow(step, answers, answer) {
@@ -2144,8 +2159,50 @@ function eatScreen() {
     offered && intake === "drinks"
       ? el("p.offer", { text: "meal logged — anything to drink with it?" })
       : null,
+    intake === "drinks" ? jugCap() : null,
     ...log.render(),
   ];
+}
+
+/** The jug the cap just logged, `{ entry, at }`, while it can be taken back. */
+let justJug = null;
+
+/**
+ * "finished my jug": one tap, plain water, the jug's amount, at the hour bar's
+ * time (`jugBody`). Above the ladder rather than in it, because it is the
+ * whole entry — nothing below it needs answering.
+ *
+ * For a few minutes after, the same cap reads "logged · undo" and takes it
+ * back, so a stray thumb is one more tap and a double tap cannot log two jugs.
+ * After that, or once it is sent, it is a fresh cap again: the next jug is a
+ * real one, and a sent one is deleted from the list like any other row.
+ */
+function jugCap() {
+  if (!jug) return null;
+  const fresh = justJug && stillHere(justJug.entry) && Date.now() - justJug.at < JUG_FRESH_MS;
+  if (!fresh) justJug = null;
+  const at = justJug ? entryClock(justJug.entry.body.hour, justJug.entry.body.minute) : null;
+  return el("div.jug", null,
+    el("button.opt.jug-cap", {
+      class: justJug ? "on" : "",
+      "aria-pressed": Boolean(justJug),
+      text: justJug ? `jug logged · ${at} · undo` : `finished my jug · ${jugWords(jug)}`,
+      ...safeTap(() => {
+        if (justJug) {
+          if (stillHere(justJug.entry)) drop(justJug.entry.id);
+          justJug = null;
+          draw();
+          return;
+        }
+        const entry = send("/api/drink", jugBody(jug, hour), "drink");
+        if (!entry) return;
+        justJug = { entry, at: Date.now() };
+        offered = false;
+        count("eat.jug");
+        draw();
+      }),
+    }),
+  );
 }
 
 /**

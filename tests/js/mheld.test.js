@@ -39,7 +39,7 @@ globalThis.localStorage = {
 };
 
 const {
-  forget, forgetDay, recall, recallDay, remember, rememberDay, stillTrue,
+  forget, forgetDay, recall, recallDay, recallJug, remember, rememberDay, rememberJug, stillTrue,
 } = await import("../../web/m/held.js");
 
 const KEY = "dashboard.m.panel";
@@ -262,5 +262,30 @@ describe("the day the phone kept", () => {
     // schedule rather than a wrong one in the meantime.
     const held = dayPanel("2026-09-05", [at("2026-09-05"), at("2026-09-06")]);
     assert.deepEqual(stillTrue(held, "2026-09-07").events, []);
+  });
+});
+
+describe("the jug", () => {
+  it("is kept across days, like the menu", () => {
+    assert.equal(rememberJug({ oz: 36, amount: 3 }), true);
+    assert.deepEqual(recallJug(), { oz: 36, amount: 3 });
+  });
+
+  it("remembers null, which is how a deleted jug_oz takes the cap off", () => {
+    rememberJug({ oz: 36, amount: 3 });
+    assert.equal(rememberJug(null), true);
+    assert.equal(recallJug(), null);
+  });
+
+  it("ignores a panel from before the jug, and anything malformed", () => {
+    rememberJug({ oz: 36, amount: 3 });
+    assert.equal(rememberJug(undefined), false);
+    assert.equal(rememberJug({ oz: 36, amount: 40 }), false);
+    assert.deepEqual(recallJug(), { oz: 36, amount: 3 });
+  });
+
+  it("is null when storage is unreadable", () => {
+    storageThrows = true;
+    assert.equal(recallJug(), null);
   });
 });

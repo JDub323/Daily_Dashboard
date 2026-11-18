@@ -69,6 +69,8 @@ const SHELL = [
   // The workout's lift boxes: the draft, the checks, the as-written fill.
   // Imports nothing.
   "./lifts.js",
+  // The jug, a plate's numbers and its modifiers. Imports `when.js`.
+  "./plates.js",
   "./style.css",
   // The theme, the device layer and the title screen, all shared with the
   // dashboard. `style.css` imports them, and an @import is a separate request

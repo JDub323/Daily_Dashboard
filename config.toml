@@ -559,6 +559,12 @@ name = "dinner"
 since = "16:30"
 at = "20:30"
 
+[drinks]
+# The jug he drinks from all day, full. Puts a "finished my jug" cap on the
+# phone's drink ladder that logs it as plain water in one tap (36 oz is 3
+# drinks of 12). Delete the line to take the cap off.
+jug_oz = 36
+
 [calendar]
 # argv, not a shell string -- see feeds.gcalcli. `wsl -e` is prepended
 # automatically when the server runs on Windows.

@@ -191,6 +191,38 @@ export function recallMenu() {
   return [];
 }
 
+// The jug (`[drinks].jug_oz`), on the menu's terms: not about a day, kept until
+// a panel says otherwise. A panel saying `jug: null` takes the cap off — the
+// line was deleted from config.toml — so null is remembered too, not skipped.
+
+const JUG_KEY = "dashboard.m.jug";
+
+const isJug = (jug) =>
+  jug === null
+  || (Boolean(jug) && typeof jug === "object"
+    && Number.isFinite(jug.oz) && Number.isFinite(jug.amount) && jug.amount > 0 && jug.amount <= 20);
+
+/** Keep the laptop's last `jug`. `undefined` (a panel from before the jug) is
+ *  not an answer and changes nothing. */
+export function rememberJug(jug) {
+  if (!isJug(jug)) return false;
+  try {
+    localStorage.setItem(JUG_KEY, JSON.stringify(jug));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The last jug heard, or null. */
+export function recallJug() {
+  try {
+    const held = JSON.parse(localStorage.getItem(JUG_KEY) ?? "null");
+    if (isJug(held)) return held;
+  } catch { /* unreadable is the same as absent */ }
+  return null;
+}
+
 /**
  * What is left of a cached day once the day has turned over.
  *
