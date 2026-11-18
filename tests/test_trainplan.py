@@ -486,14 +486,14 @@ def test_the_shipped_plan_loads() -> None:
     """
     plan = real()
     assert plan.start.weekday() == trainplan.SUNDAY
-    assert plan.fight == dt.date(2027, 2, 17)
+    assert plan.fight == dt.date(2027, 2, 14)
 
 
-def test_the_fight_is_the_wednesday_of_the_last_week_of_the_program() -> None:
-    """The sheet never wrote the date down; this is the arithmetic that
-    recovered it, kept as a test so it stays checked rather than remembered."""
+def test_the_fight_falls_in_the_last_week_of_the_program() -> None:
+    """Bout 1 is a guess until the tournament announces it (athlete.toml
+    holds all three bouts). Whatever the guess, it has to land inside the
+    program, or days-out and the camp's last week stop agreeing."""
     plan = real()
-    assert plan.fight.strftime("%A") == "Wednesday"
     assert trainplan.camp_week(plan, plan.fight) == plan.weeks - 1
 
 
@@ -541,7 +541,7 @@ def test_the_plan_reaches_the_browser_on_the_health_panel(client) -> None:
     body = client.get("/api/state", params={"date": "2026-08-31"}).json()
     plan = body["health"]["plan"]
 
-    assert plan["days_out"] == 170
+    assert plan["days_out"] == 167
     assert plan["week"] == 3
     assert plan["weeks"] == 28
     assert plan["week_planned"] is True
@@ -563,7 +563,7 @@ def test_an_unwritten_week_reaches_the_browser_as_such(client) -> None:
     plan = client.get("/api/state", params={"date": "2026-08-26"}).json()["health"]["plan"]
     assert plan["today"] == []
     assert plan["week_planned"] is False
-    assert plan["days_out"] == 175
+    assert plan["days_out"] == 172
 
 
 # --- standing commitments --------------------------------------------------

@@ -1,0 +1,117 @@
+# The shape of athlete.toml, with placeholder values.
+#
+# athlete.toml itself is ignored by git: it holds weight and injury history.
+# Copy this file to athlete.toml and fill it in. The server reads it and never
+# writes it. Slow-changing facts only -- anything with a date and a number
+# (tests, checks, sessions, weigh-ins) belongs in the database.
+
+as_of = 2026-01-01
+
+[athlete]
+age = 0
+height_in = 0
+# reach_in = 0
+stance = "orthodox"               # orthodox | southpaw | switch
+hand = "right"
+style = ""
+seasons = 0
+lifting_since_age = 0
+
+[coaching]
+mentor = ""
+wants_help_with = []
+
+[record]
+bouts = 0
+wins = 0
+losses = 0
+
+# [[record.bout]]
+# year = 2026
+# event = ""
+# round = 1
+# result = "loss"                 # win | loss
+# weigh_in_lb = 0.0
+# decided_by = []
+# first_to_go = ""                # breathing | shoulders | legs | head
+
+[tournament]
+name = ""
+wins_to_title = 0
+gloves_oz = 16
+headgear = true
+
+[[tournament.bout]]
+n = 1
+date = 2027-01-01
+confirmed = false
+rounds = 3
+round_s = 120
+rest_s = 60
+weigh_in = ""
+
+[weight]
+class_lb = 0
+lowest_trained_well_lb = 0
+
+# One table per region; health is 0-10 as it is now.
+[body.example_region]
+health = 10
+history = []
+trigger = ""
+fix = ""
+
+[[constraint]]
+id = "example_injury"
+region = "example_region"
+kind = "injury"                   # injury | illness | travel | exams
+since = 2026-01-01
+status = "returning"
+gate_passed = 0
+blocks = []
+gates = [
+  { n = 1, unlocks = "", check = "" },
+]
+
+[training]
+lift_days = 2
+lift_days_max = 3
+am_sessions = 2
+spar_max = 3
+spar_rule = "never two days running"
+
+[training.lifts]
+lower = []
+upper = []
+sets = 3
+
+[training.numbers]
+as_of = 2026-01-01
+
+[training.rounds_now]
+shadow = 0
+bag = 0
+mitts = 0
+
+[goals]
+ranked = []
+
+[[window]]
+name = ""
+start = 2026-01-01
+# end = 2026-01-02
+
+[schedule]
+best_window = ""
+
+[kit]
+school_gym = []
+own = []
+could_buy = []
+
+[food]
+meals_a_day = 3
+
+[measuring]
+test_window = ""
+film = ""

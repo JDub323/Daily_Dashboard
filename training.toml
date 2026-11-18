@@ -54,11 +54,13 @@ start = 2026-08-09
 # Weeks 0-27 inclusive.
 weeks = 28
 
-# The Wednesday of the week containing 2027-02-17 is 2027-02-17 itself, and it
-# falls in week 27 -- the last week of the program. That the sheet's "weeks
-# 19-27 are in the new year" note lands exactly here is the reason to believe
-# both numbers.
-fight = 2027-02-17
+# Bout 1 of Bengal Bouts 2027 -- a guess, because the dates are not announced.
+# 2026's opening night was Feb 17; his own estimate is Feb 14, and he chose it.
+# It is the Sunday that opens week 27, the last week of the program.
+#
+# athlete.toml holds all three bouts. This line mirrors bout 1 until the server
+# reads that file: change both together.
+fight = 2027-02-14
 
 
 # --- the library -----------------------------------------------------------
