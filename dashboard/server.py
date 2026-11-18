@@ -47,6 +47,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import (
+    athlete,
     content,
     feeds,
     feel,
@@ -75,6 +76,7 @@ from .feeds import FeedError, Feeds
 from .llm import LlmError
 from .models import api
 from .models import domain as dom
+from .models.profile import AthleteProfile
 from .models.common import DayMode, Deck, PaperStatus, Track
 from .models.domain import PokedokuResult, WordleResult
 
@@ -125,6 +127,10 @@ async def lifespan(app: FastAPI):
     load_env(cfg.root / ".env")
     app.state.db = Database(cfg.path("db"))
     app.state.feeds = Feeds(cfg)
+    # Read once now so a bad edit to athlete.toml is in the log from boot. It
+    # never stops the boot: the profile names the fault, and the fight date
+    # falls back to training.toml until it is fixed.
+    athlete.check(cfg.path("athlete"))
     # Both stores are per-process and in memory, so a restart re-locks the
     # portfolio. That is the intent, not a limitation: nothing about a
     # five-minute unlock should outlive the process that granted it.
@@ -1934,6 +1940,14 @@ def _register(app: FastAPI) -> None:
     # 6pm moves this week's load, the ratio and the monotony at once -- handing
     # back one row would leave the browser to recompute three numbers it has
     # deliberately never been taught to compute.
+
+    @app.get("/api/athlete")
+    def athlete_profile(cfg: Cfg, repo: Repo, date: Today) -> AthleteProfile:
+        """The athlete profile: athlete.toml joined to the scale, the watch and
+        the logs. Its own route rather than more of `/api/health`, because it
+        is read when the view opens and not on every pulse -- nothing on it
+        changes by the minute."""
+        return athlete.profile(cfg, repo, date)
 
     @app.get("/api/health")
     def health_panel(

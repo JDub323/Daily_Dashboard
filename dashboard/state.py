@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from . import (
+    athlete,
     content,
     feel,
     garmin,
@@ -718,6 +719,11 @@ def training_plan(
     program = trainplan.program(cfg.path("training"))
     if program is None:
         return None
+    # Bout 1 of athlete.toml is the fight. `[program].fight` is only the
+    # fallback for a checkout without that file -- which the file is, being
+    # gitignored -- so one date is edited and every countdown follows it.
+    if (fight := athlete.bout_one(cfg.path("athlete"))) is not None:
+        program = program.model_copy(update={"fight": fight})
     breaks = repo.camp_breaks()
     blocks = trainplan.prescription(program, today, breaks)
     week = trainplan.camp_week(program, today, breaks)

@@ -65,6 +65,7 @@ body[data-tab="politics"] #bg { background-image: url("/assets/bg/politics.svg")
 body[data-tab="dailies"]  #bg { background-image: url("/assets/bg/dailies.svg"); }
 body[data-tab="markets"]  #bg { background-image: url("/assets/bg/markets.svg"); }
 body[data-tab="health"]   #bg { background-image: url("/assets/bg/health.svg"); }
+body[data-tab="fighter"]  #bg { background-image: url("/assets/bg/fighter.svg"); }
 
 /* The old radial wash, kept as a second layer so the top of the page still
    lifts away from the black. */
@@ -1798,3 +1799,133 @@ input:focus, textarea:focus {
 .camp-control input { width: 22ch; font-size: var(--t-meta); }
 .camp-control input.bad { border-color: var(--bad); }
 .camp-control input.bad:focus { outline-color: var(--bad); }
+
+/* --- the fighter tab -------------------------------------------------------
+   The athlete profile: slow facts from athlete.toml beside the numbers the
+   database holds. Facts only, so nothing here is styled as a sentence to
+   read; it is a sheet to scan. Severity on the body map is the debate
+   panels' scale (ok / gold / bad), and gold in the gate strip means what it
+   means everywhere else: a gate already passed. */
+
+/* Where a number came from. A stamp, not a label: smaller than anything near
+   it, and only `watch` lit, because a measured figure is the one kind that
+   needs no second look. */
+.src { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint);
+       border: 1px solid var(--border-soft); border-radius: var(--r-mark); padding: 0 4px; }
+.src-watch { color: var(--accent-dim); border-color: var(--accent-dim); }
+.src-estimate { border-style: dashed; }
+
+/* The tale of the tape: a ruled sheet of cells, not cards inside a card. Six
+   across rather than auto-fill, so twelve cells make two full rows instead
+   of two and a ragged third. */
+.tape { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+        margin: var(--s3) 0 0; border-top: 1px solid var(--border-soft);
+        border-left: 1px solid var(--border-soft); }
+.tape-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0;
+             padding: var(--s2) var(--s3); border-right: 1px solid var(--border-soft);
+             border-bottom: 1px solid var(--border-soft); }
+.tape-cell dt { margin: 0; font-size: var(--t-meta); letter-spacing: .1em;
+                text-transform: uppercase; color: var(--dim); }
+.tape-cell dd { margin: 0; line-height: 1.1; }
+.tape-value { font-family: var(--font-display); font-weight: 700; font-size: var(--t-display);
+              font-variant-numeric: tabular-nums; color: var(--fg); }
+.tape-cell small { font-size: var(--t-meta); color: var(--faint); line-height: 1.35; }
+.tape-blank small { color: var(--bad); }
+
+/* The fight card. */
+.card-table, .region-table { width: 100%; border-collapse: collapse; font-size: var(--t-body); }
+.card-table th, .region-table th { text-align: left; font-size: var(--t-meta); font-weight: 400;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--faint);
+  padding: 0 var(--s2) var(--s1) 0; border-bottom: 1px solid var(--border-soft); }
+.card-table td, .region-table td { padding: var(--s1) var(--s2) var(--s1) 0; vertical-align: top;
+  border-bottom: 1px solid var(--border-soft); font-variant-numeric: tabular-nums; }
+.card-table td:last-child, .card-table th:last-child { text-align: right; padding-right: 0; }
+.card-past td { color: var(--faint); }
+.card-weighins { margin: var(--s2) 0; display: flex; flex-direction: column; gap: 2px; }
+
+/* The weight. The scale is cyan because it is the current reading; the class
+   is the one line on the chart that is a limit. */
+.weight-line { align-items: baseline; }
+.weight-chart { width: 100%; height: auto; display: block; margin: var(--s1) 0; }
+.weight-chart .axis { font-size: 10px; fill: var(--faint); }
+.weight-chart .grid-line { stroke: var(--border-soft); stroke-width: 1; }
+.weight-chart .class-line { stroke: var(--bad); stroke-width: 1.5; }
+.weight-chart .class-label { fill: var(--bad); }
+.weight-chart .bout-line { stroke: var(--border); stroke-dasharray: 2 3; }
+.weight-chart .bout-label { fill: var(--dim); font-weight: 700; }
+.weight-chart .today-line { stroke: var(--dim); stroke-width: 1; }
+.weight-chart .glide { fill: none; stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .7; }
+.weight-chart .mean { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.weight-chart .dot { fill: var(--accent); fill-opacity: .4; }
+
+/* The hexes, three across. A missing spoke is dashed and its label faint. */
+.hexes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--s4); }
+.hex-figure { margin: 0; display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.hex-figure .row { margin: 0; }
+.hex-title { font-size: var(--t-meta); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.hex { width: 100%; max-width: 340px; height: auto; display: block; align-self: center; overflow: visible; }
+.hex .ring { fill: none; stroke: var(--border-soft); }
+.hex .spoke { stroke: var(--border); }
+.hex .spoke-missing { stroke-dasharray: 3 4; }
+.hex .axis { font-size: 10px; fill: var(--faint); }
+.hex-label { font-size: 11px; font-weight: 600; letter-spacing: .06em; fill: var(--fg); }
+.hex-label.hex-missing { fill: var(--faint); }
+.hex-why { cursor: pointer; }
+.hex-why:hover, .hex-why:focus-visible { fill: var(--accent); outline: none; }
+.hex .shape { stroke-width: 2; stroke-linejoin: round; fill-opacity: .16; }
+.hex .shape-cap { stroke: var(--accent); fill: var(--accent); }
+.hex .shape-inv { stroke: var(--gold); fill: var(--gold); }
+.hex .shape-fuel { stroke: var(--ok); fill: var(--ok); }
+.hex circle.vertex { stroke: var(--panel); stroke-width: 2; fill-opacity: 1; }
+.why { display: grid; grid-template-columns: 12ch 1fr; gap: var(--s2) var(--s4); margin: 0;
+       max-width: var(--measure-text); }
+.why dt { font-size: var(--t-meta); letter-spacing: .1em; text-transform: uppercase;
+          color: var(--accent-dim); padding-top: 2px; }
+.why dd { margin: 0; line-height: 1.5; }
+
+/* The body. */
+.bodywrap { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+            gap: var(--s4); align-items: start; }
+.bodymap-box { display: flex; flex-direction: column; gap: var(--s1); }
+.bodymap { width: 100%; height: auto; display: block; }
+.bodymap .body { fill: var(--raised); }
+.bodymap .limb { fill: none; stroke: var(--raised); stroke-linecap: round; stroke-linejoin: round; }
+.bodymap .leader { fill: none; stroke: var(--border); }
+.bodymap .body-label { font-size: 14px; fill: var(--dim); }
+.bodymap .mark { stroke: var(--panel); stroke-width: 2; }
+.bodymap .mark-rear { fill-opacity: .25; stroke-width: 2; }
+.bodymap circle.mark-ok { fill: var(--ok); } .bodymap .mark-rear.mark-ok { stroke: var(--ok); }
+.bodymap circle.mark-mid { fill: var(--gold); } .bodymap .mark-rear.mark-mid { stroke: var(--gold); }
+.bodymap circle.mark-bad { fill: var(--bad); } .bodymap .mark-rear.mark-bad { stroke: var(--bad); }
+.bodymap circle.mark-gate { fill: var(--accent); } .bodymap .mark-rear.mark-gate { stroke: var(--accent); }
+.bodymap circle.mark-none { fill: var(--raised); }
+.bodymap .mark-score { font-size: 12px; font-weight: 700; fill: var(--bg); pointer-events: none; }
+.region-table td:first-child, .region-table td:nth-child(2),
+.region-table th { white-space: nowrap; }
+.region-table td.small { line-height: 1.4; }
+.bodymap .mark-rear + .mark-score { fill: var(--fg); }
+.body-side { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.constraint { display: flex; flex-direction: column; gap: var(--s1); }
+.constraint .row { margin: 0; }
+.gates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s1); }
+.gate { font-size: var(--t-meta); line-height: 1.35; padding: var(--s1) var(--s2);
+        border: 1px solid var(--border-soft); border-radius: var(--r-sm); color: var(--faint); }
+.gate-passed { border-color: var(--gold-dim); color: var(--gold-text); }
+.gate-next { border: 1px dashed var(--accent); color: var(--fg); }
+.tone-ok { color: var(--ok); } .tone-mid { color: var(--gold); } .tone-bad { color: var(--bad); }
+
+/* How he trains: three quotas as a row of counters, then the facts. */
+.train { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+.train-col { display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.quotas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.quota { display: flex; flex-direction: column; gap: 1px; padding: var(--s1) var(--s2);
+         border: 1px solid var(--border-soft); border-radius: var(--r-sm); min-width: 0; }
+.quota-label { font-size: var(--t-meta); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+.goals { margin: 0; padding-left: var(--s4); display: flex; flex-direction: column; gap: 2px; color: var(--dim); }
+
+@media (max-width: 1100px) {
+  .tape { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .bodywrap, .train { grid-template-columns: 1fr; }
+}

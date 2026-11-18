@@ -1,0 +1,98 @@
+# The six stats on the profile's hexes, and which training feeds which.
+#
+# Hand-edited, read by the server and never written by it -- the same rule as
+# training.toml and athlete.toml. Unlike athlete.toml it holds nothing
+# personal, so it is tracked.
+#
+# Two halves. `[[stat]]` says what each stat *is*: the profile shows only the
+# name, and the rest is what its "why" box says when you ask. `[feeds]` says
+# which logged training counts toward it, which is what the Investment hex is
+# drawn from: the share of the window's logged minutes each stat received.
+#
+# The order of the `[[stat]]` tables is the order round the hex.
+
+[[stat]]
+id = "engine"
+name = "Engine"
+question = "Can you hold your pace in round three?"
+why = "Three-round amateur bouts run mostly on the aerobic system, with repeated bursts on top and a minute to recover."
+free = "Resting heart rate, and the watch's VO2max estimate."
+tested_by = "A fixed-pace heart check on the treadmill. A bout rehearsal on the bag."
+old_school = "Roadwork on a fixed loop. Rounds on the bag without fading."
+moves_with = "Easy aerobic volume, then round-length intervals with short rests. The club HIIT already covers muscular endurance."
+
+[[stat]]
+id = "power"
+name = "Power"
+question = "How hard is one clean shot?"
+why = "A punch starts at the floor. In studies of elite amateurs, punch impact tracks lower-body strength and jump height."
+free = "Nothing. The watch cannot see it."
+tested_by = "Jump, best of three. A rotational med-ball throw each side. The top set of each main lift."
+old_school = "Whether the heavy bag folds or only swings."
+moves_with = "Heavy lifts at 3-5 reps, jumps and throws, done fresh."
+
+[[stat]]
+id = "speed"
+name = "Speed"
+question = "Who lands first?"
+why = "Three things in a row: seeing it, deciding, moving. Coordination lives here as much as in Craft."
+free = "Nothing."
+tested_by = "A 10-second punch burst. Choice reaction time. A 30-second rope count."
+old_school = "Speed bag and double-end bag rhythm."
+moves_with = "Short, fast work with full rest. Speed is not trained tired."
+
+[[stat]]
+id = "craft"
+name = "Craft"
+question = "Does the boxing work against someone hitting back?"
+why = "No gym test stands in for rounds with a partner, and this is the stat the tournament scores directly."
+free = "Nothing."
+tested_by = "Rounds banked by mode. A short rating after each spar: range, composure, breathing, output. Every spar filmed."
+old_school = "Rounds in the bank, and what the coach says."
+moves_with = "Ring time inside the club's three-a-week limit, and themed bag rounds between."
+
+[[stat]]
+id = "armor"
+name = "Armor"
+question = "Will the body hold until March?"
+why = "Unbroken weeks beat any single hard week, and the tournament runs five weeks past bout 1."
+free = "Days trained against days planned."
+tested_by = "The hamstring gate. Bridge reps and pain each side. Neck reps on the head harness. The body map, re-rated weekly."
+old_school = "Neck bridges. Medicine ball to the body."
+moves_with = "Rehab on schedule, neck work, the wrist holds, calisthenics for the shoulders, sane sparring volume."
+
+[[stat]]
+id = "recovery"
+name = "Recovery"
+question = "Is the work turning into fitness?"
+why = "Training is the dose. The gain happens afterwards, mostly asleep."
+free = "HRV against your own band, resting heart rate, sleep, stress, the morning check-in."
+tested_by = "Nothing extra."
+old_school = "How the stairs feel in the morning."
+moves_with = "Sleep first. Fewer Friday nights. Easy days that are actually easy."
+# No training feeds it, and that is the honest answer: the Investment hex draws
+# this spoke dashed and prints these words instead of a share.
+unfed = "paid in sleep"
+
+
+# --- what feeds what ---------------------------------------------------------
+#
+# Keys are a session kind (`boxing`) or a leaf of the session tree
+# (`boxing.mitts`, see SESSION_FOCUS in dashboard/models/common.py). The most
+# specific key wins, so a leaf here overrides its kind. A value is one stat, or
+# a split that sums to 1: `{ craft = 0.5, speed = 0.5 }`.
+#
+# Every kind must have an entry. A kind left out would drop its minutes out of
+# the hex without a word, so the file refuses to load instead.
+
+[feeds]
+boxing = "craft"
+sparring = "craft"
+roadwork = "engine"
+conditioning = "engine"
+strength = "power"
+sport = "speed"
+other = "armor"
+
+# A walk is easy aerobic volume, not accessory work.
+"other.walk" = "engine"

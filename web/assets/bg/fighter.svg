@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+<!-- Fighter: Gemini down the right, the twins drawn as two partners squared
+     up -- Castor's jab reaching across, Pollux's hand up to meet it. Orion,
+     on the health tab, is one fighter; this is the other half of a spar. -->
+<g fill="#cdd6e4" stroke="#cdd6e4" stroke-linecap="round" stroke-linejoin="round">
+
+  <!-- the field -->
+  <g stroke="none">
+    <circle cx="490" cy="747" r="2.1" opacity="0.48"/>
+    <circle cx="1360" cy="56" r="1.9" opacity="0.47"/>
+    <circle cx="216" cy="726" r="1.7" opacity="0.33"/>
+    <circle cx="22" cy="130" r="2.0" opacity="0.39"/>
+    <circle cx="419" cy="394" r="1.4" opacity="0.32"/>
+    <circle cx="904" cy="406" r="1.7" opacity="0.64"/>
+    <circle cx="1531" cy="704" r="1.3" opacity="0.59"/>
+    <circle cx="51" cy="869" r="1.9" opacity="0.34"/>
+    <circle cx="204" cy="658" r="0.9" opacity="0.43"/>
+    <circle cx="841" cy="356" r="1.6" opacity="0.61"/>
+    <circle cx="266" cy="680" r="1.8" opacity="0.63"/>
+    <circle cx="255" cy="730" r="1.7" opacity="0.64"/>
+    <circle cx="619" cy="689" r="2.0" opacity="0.51"/>
+    <circle cx="188" cy="360" r="2.0" opacity="0.52"/>
+    <circle cx="562" cy="234" r="1.7" opacity="0.55"/>
+    <circle cx="325" cy="244" r="1.8" opacity="0.59"/>
+    <circle cx="878" cy="717" r="1.0" opacity="0.44"/>
+    <circle cx="387" cy="47" r="2.1" opacity="0.65"/>
+    <circle cx="833" cy="279" r="1.8" opacity="0.36"/>
+    <circle cx="860" cy="866" r="1.4" opacity="0.52"/>
+    <circle cx="397" cy="672" r="1.4" opacity="0.49"/>
+    <circle cx="776" cy="602" r="2.1" opacity="0.49"/>
+    <circle cx="922" cy="265" r="2.1" opacity="0.58"/>
+    <circle cx="493" cy="440" r="1.6" opacity="0.46"/>
+    <circle cx="494" cy="237" r="1.0" opacity="0.49"/>
+    <circle cx="756" cy="69" r="2.1" opacity="0.51"/>
+    <circle cx="1011" cy="634" r="1.7" opacity="0.46"/>
+    <circle cx="1481" cy="499" r="1.7" opacity="0.49"/>
+    <circle cx="734" cy="728" r="2.1" opacity="0.63"/>
+    <circle cx="148" cy="447" r="2.1" opacity="0.26"/>
+    <circle cx="1329" cy="57" r="1.0" opacity="0.30"/>
+    <circle cx="257" cy="755" r="1.9" opacity="0.57"/>
+    <circle cx="790" cy="404" r="1.9" opacity="0.35"/>
+    <circle cx="979" cy="485" r="1.8" opacity="0.60"/>
+    <circle cx="299" cy="404" r="1.7" opacity="0.48"/>
+    <circle cx="262" cy="128" r="1.3" opacity="0.33"/>
+    <circle cx="1580" cy="636" r="1.5" opacity="0.51"/>
+    <circle cx="1014" cy="330" r="0.9" opacity="0.60"/>
+    <circle cx="1347" cy="863" r="1.8" opacity="0.57"/>
+    <circle cx="540" cy="274" r="1.9" opacity="0.28"/>
+    <circle cx="142" cy="105" r="1.1" opacity="0.30"/>
+    <circle cx="1527" cy="545" r="1.3" opacity="0.60"/>
+    <circle cx="1240" cy="777" r="1.1" opacity="0.57"/>
+    <circle cx="805" cy="289" r="1.9" opacity="0.46"/>
+    <circle cx="908" cy="346" r="1.1" opacity="0.32"/>
+    <circle cx="1422" cy="788" r="1.9" opacity="0.48"/>
+    <circle cx="477" cy="457" r="1.5" opacity="0.36"/>
+    <circle cx="267" cy="721" r="2.0" opacity="0.29"/>
+    <circle cx="135" cy="472" r="1.7" opacity="0.59"/>
+    <circle cx="465" cy="206" r="1.0" opacity="0.38"/>
+  </g>
+
+  <!-- the figure: lines under, stars over, so a join never sits on a star -->
+  <g fill="none" stroke-width="1.6" opacity=".45">
+    <path d="M1150 190 L1160 282 L1150 468 L1092 700 M1150 468 L1192 690 M1160 282 L1250 300"/>
+    <path d="M1352 210 L1336 300 L1352 480 L1300 702 M1352 480 L1412 688 M1336 300 L1266 334"/>
+  </g>
+  <g stroke="none">
+    <circle cx="1150" cy="190" r="4.2"/>
+    <circle cx="1160" cy="282" r="3.0"/>
+    <circle cx="1250" cy="300" r="2.6"/>
+    <circle cx="1150" cy="468" r="3.2"/>
+    <circle cx="1092" cy="700" r="3.4"/>
+    <circle cx="1192" cy="690" r="2.8"/>
+    <circle cx="1352" cy="210" r="4.6"/>
+    <circle cx="1336" cy="300" r="3.0"/>
+    <circle cx="1266" cy="334" r="2.4"/>
+    <circle cx="1352" cy="480" r="3.2"/>
+    <circle cx="1300" cy="702" r="2.8"/>
+    <circle cx="1412" cy="688" r="3.4"/>
+  </g>
+</g>
+</svg>

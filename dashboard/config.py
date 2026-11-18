@@ -110,6 +110,16 @@ class PathSettings(Base):
     means the phone shows a block's name and no table. See
     `dashboard/workouts.py`."""
 
+    athlete: str = "athlete.toml"
+    """The athlete: the slow facts -- the tape, the bouts, the body, how he
+    trains. Read-only and optional, like `training`, and gitignored because it
+    holds weight and injury history; `athlete.example.toml` is its shape. See
+    `dashboard/athlete.py`."""
+
+    stats: str = "stats.toml"
+    """The six stats on the profile's hexes, and which training feeds which.
+    Read-only and tracked. See `dashboard/athlete.py`."""
+
     usage: str = "usage.json"
     """How often each phone screen is opened, per day -- `{date: {screen: n}}`.
 

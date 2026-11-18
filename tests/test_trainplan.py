@@ -541,7 +541,11 @@ def test_the_plan_reaches_the_browser_on_the_health_panel(client) -> None:
     body = client.get("/api/state", params={"date": "2026-08-31"}).json()
     plan = body["health"]["plan"]
 
-    assert plan["days_out"] == 167
+    # The fight is bout 1 of the athlete file -- the suite's is the committed
+    # example, whose bout 1 is 2027-01-01 -- and not training.toml's fallback
+    # (Feb 14, 167 days). tests/test_athlete.py covers the fallback.
+    assert plan["fight"] == "2027-01-01"
+    assert plan["days_out"] == 123
     assert plan["week"] == 3
     assert plan["weeks"] == 28
     assert plan["week_planned"] is True
@@ -563,7 +567,7 @@ def test_an_unwritten_week_reaches_the_browser_as_such(client) -> None:
     plan = client.get("/api/state", params={"date": "2026-08-26"}).json()["health"]["plan"]
     assert plan["today"] == []
     assert plan["week_planned"] is False
-    assert plan["days_out"] == 172
+    assert plan["days_out"] == 128  # to the example's bout 1, as above
 
 
 # --- standing commitments --------------------------------------------------

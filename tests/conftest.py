@@ -47,6 +47,11 @@ def settings(tmp_path) -> Settings:
                     # wants a profile writes it here -- pointing at the real
                     # path let a test create interests.md in the project root.
                     "interests": str(tmp_path / "interests.md"),
+                    # The committed shape, never the real file: athlete.toml
+                    # is gitignored and holds weight and injury history, and a
+                    # suite that read it would pass in one checkout and fail in
+                    # the next.
+                    "athlete": str(ROOT / "athlete.example.toml"),
                     # Written by every test that posts a tally.
                     "usage": str(tmp_path / "usage.json"),
                     # Made on first use by anything that asks for the push key,

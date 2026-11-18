@@ -53,6 +53,10 @@ weigh_in = ""
 [weight]
 class_lb = 0
 lowest_trained_well_lb = 0
+# Optional: the walk-around to glide to, and by when. Without them it is the
+# class plus a 3 lb water cut, a week before bout 1.
+# walk_around_lb = 0
+# walk_around_by = 2027-01-01
 
 # One table per region; health is 0-10 as it is now.
 [body.example_region]

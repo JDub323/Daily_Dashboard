@@ -58,8 +58,10 @@ weeks = 28
 # 2026's opening night was Feb 17; his own estimate is Feb 14, and he chose it.
 # It is the Sunday that opens week 27, the last week of the program.
 #
-# athlete.toml holds all three bouts. This line mirrors bout 1 until the server
-# reads that file: change both together.
+# The fallback only. The server takes the fight from bout 1 of athlete.toml
+# when that file exists (dashboard/athlete.py, `bout_one`); this line is used
+# by a checkout without it -- the file is gitignored -- so keep the two on the
+# same date.
 fight = 2027-02-14
 
 

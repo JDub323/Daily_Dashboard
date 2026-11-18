@@ -25,6 +25,7 @@ import daylog from "./panels/daylog.js";
 import deck from "./panels/deck.js";
 import games from "./panels/games.js";
 import health from "./panels/health.js";
+import fighter from "./panels/fighter.js";
 import investigate from "./panels/investigate.js";
 import markets from "./panels/markets.js";
 import math from "./panels/math.js";
@@ -141,6 +142,11 @@ const PANELS = [
   // What that buys is the thing the tab could not have while it was a page of
   // forms: it fits one screen, and everything on it is something you *read*.
   health,
+  // fighter — the tape is the hero; then the card beside the weight, the three
+  // hexes across, and the body beside how he trains. All six draw one
+  // payload, and redraw themselves when the health slice moves (see the head
+  // of panels/fighter.js), so none of them needs a line in WATCHES.
+  ...fighter,
 ];
 
 async function loadConfig() {
