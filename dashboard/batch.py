@@ -873,6 +873,32 @@ def validate(settings: Settings, raw: str) -> tuple[DailyBatch | None, list[str]
 # --- cli -------------------------------------------------------------------
 
 
+def _plates_cli(args: argparse.Namespace) -> int:
+    """The photo task's two commands. See `dashboard/photos.py`.
+
+    Both read a snapshot copy, like every command here: the task writes a file
+    and the server takes it in, so nothing on this side writes the database."""
+    from . import photos  # the server's modules stay out of the math CLI's path
+
+    settings = load_settings()
+    date = args.date or dt.date.today()
+    with snapshot(settings.path("db")) as repo:
+        if args.photo_context:
+            print(json.dumps(photos.context(settings, repo, date), indent=2))
+            return 0
+        path = args.validate_plates
+        if not path.is_absolute():
+            path = settings.root / path
+        problems = photos.check(path, repo, batch=not args.doc)
+    if problems:
+        print(f"REJECTED {path}", file=sys.stderr)
+        for line in problems:
+            print(f"  - {line}", file=sys.stderr)
+        return 1
+    print(f"OK {path}: the dashboard takes it in on its next panel read")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="batch.sh",
@@ -900,8 +926,22 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--validate-trick", metavar="FILE", type=Path, help="check a generated trick set"
     )
+    ap.add_argument(
+        "--photo-context",
+        action="store_true",
+        help="print what the photo task needs: waiting meal photos, plates, the brief",
+    )
+    ap.add_argument(
+        "--validate-plates", metavar="FILE", type=Path, help="check a written plates file"
+    )
+    ap.add_argument(
+        "--doc", action="store_true", help="with --validate-plates: his Doc, which may replace"
+    )
     ap.add_argument("--date", type=dt.date.fromisoformat, help="default: today, locally")
     args = ap.parse_args(argv)
+
+    if args.photo_context or args.validate_plates:
+        return _plates_cli(args)
 
     wanted = [
         args.context,

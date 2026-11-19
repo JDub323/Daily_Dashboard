@@ -57,6 +57,9 @@ def settings(tmp_path) -> Settings:
                     # Made on first use by anything that asks for the push key,
                     # and a credential: never the real one.
                     "push_key": str(tmp_path / "push_key.pem"),
+                    # Photos the camera button posts: pictures of meals, and
+                    # the real folder is his.
+                    "photos": str(tmp_path / "photos"),
                 }
             ),
             "server": cfg.server.model_copy(update={"log_file": None, "open_browser": False}),

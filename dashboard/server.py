@@ -56,6 +56,7 @@ from . import (
     interests,
     investigate,
     logs,
+    photos,
     plates,
     portfolio,
     scoring,
@@ -2174,6 +2175,14 @@ def _register(app: FastAPI) -> None:
             label=body.label,
             mods=body.mods,
         )
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/meal/photo")
+    def meal_photo(cfg: Cfg, repo: Repo, body: api.PhotoMealRequest) -> api.HealthPanel:
+        """A meal from the camera button: logged now, numbers from the photo
+        batch later. Never refused over the picture -- see `photos.save`."""
+        file = photos.save(cfg.path("photos"), body.photo, body.date)
+        repo.add_photo_meal(body.date, body.hour, body.minute, file, body.note)
         return state.health_panel(cfg, repo, body.date)
 
     @app.post("/api/plate/item")

@@ -1773,3 +1773,25 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 .plate-field .amount { min-width: 0; }
 .opt.plate-add { width: 100%; min-height: 40px; }
 .plate-total { margin: var(--s3) 0 0; color: var(--tab-text); }
+
+/* --- the camera button ------------------------------------------------------
+   Third cap in the meal's tools row. A label around a file input: iOS opens
+   the camera only for a tap on the input or its label. The input is kept in
+   the page, invisible, rather than display:none, which some iOS versions will
+   not activate through a label. */
+.opts-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.photo-cap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.photo-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}

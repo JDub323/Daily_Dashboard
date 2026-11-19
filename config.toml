@@ -65,6 +65,9 @@ investigations = "investigations"
 # you write a theorem out in nvim instead of in the textarea. Working files,
 # not records: the graded answer is a database row, and these are gitignored.
 scratch = "scratch"
+# Meal photos from the phone's camera button. Gitignored, never in the database;
+# the photo batch reads them from here a few times a day.
+photos = "photos"
 
 [llm]
 model = "claude-sonnet-5"

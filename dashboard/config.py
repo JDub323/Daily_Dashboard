@@ -141,6 +141,12 @@ class PathSettings(Base):
     pings once more, since a subscription is bound to the key it was made
     against."""
 
+    photos: str = "photos"
+    """Meal photos from the phone's camera button, one JPEG per photo meal,
+    named in `meal_photo.file`. Gitignored and outside the database, as asked:
+    the database says which meal a photo belongs to and the folder holds it.
+    The photo batch (`./batch.sh --photo-context`) reads them from here."""
+
     proofbook: str = "proofbook.json"
     """The proof textbook's contents, parsed once by `dashboard.proofbook`.
 

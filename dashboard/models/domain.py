@@ -30,6 +30,7 @@ from .common import (
     MealSlug,
     ModKind,
     PaperStatus,
+    PhotoState,
     ProblemKind,
     Provenance,
     Rating,
@@ -945,6 +946,10 @@ class MealLog(Base):
     choice: correcting a plate corrects every meal logged as it. None when
     nothing it names has any items yet, which is every meal before plates had
     numbers. `dashboard/plates.py` does the arithmetic."""
+
+    photo: PhotoState | None = None
+    """Set on a meal logged from the camera button: `waiting` until the photo
+    batch names its plate. None on every other meal."""
 
     @computed_field  # type: ignore[prop-decorator]
     @property

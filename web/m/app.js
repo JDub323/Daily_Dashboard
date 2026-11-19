@@ -92,8 +92,10 @@ import {
 // plate adds up to. No DOM; imports `when.js` and nothing else.
 import {
   addOnMatches, hasMod, itemLine, JUG_FRESH_MS, jugBody, jugWords, macroLine, mealMacros,
-  modChips, modText, moreMods, newAddOn, numberIn, toggleMod, withItemEdits,
+  modChips, modText, moreMods, newAddOn, numberIn, timeBody, toggleMod, withItemEdits,
 } from "./plates.js";
+// The camera button's shrink-to-1024px. Imports nothing.
+import { shrink } from "./photo.js";
 import {
   amend, drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn,
 } from "./queue.js";
@@ -1558,12 +1560,75 @@ function menuRow(step, draft, answer, picker, tap) {
           onclick: () => pick(chosen),
         })
       : null,
-    el("div.opts.opts-2.menu-tools", null,
+    el("div.opts.opts-3.menu-tools", null,
       opener("menu", picker.view === "menu" ? "menu ▴" : "menu ▾"),
       opener("name", chosen ? "name a variation" : "name it"),
+      photoCap(),
     ),
     picker.view === "menu" ? menuTree(all, chosen, cap, grid, picker, redraw) : null,
     picker.view === "name" ? nameBox(all, chosen, cap, grid, picker, pick, redraw) : null,
+  );
+}
+
+/**
+ * The camera button: a meal that is none of the plates, logged as its time and
+ * its picture in one go — no size, no quality, nothing to answer. The photo
+ * batch on the laptop estimates it a few times a day and turns it into a plate,
+ * so the next one like it is a tap on the menu.
+ *
+ * A `<label>` around the file input, because iOS opens the camera only for a
+ * tap on the input itself or on its label — a button that calls `.click()` on
+ * a hidden input is refused outside the tap's own stack.
+ */
+function photoCap() {
+  const input = el("input.photo-input", { type: "file", accept: "image/*" });
+  input.setAttribute("capture", "environment");
+  input.setAttribute("aria-label", "take a photo of the meal");
+  input.addEventListener("change", () => takePhoto(input.files?.[0] ?? null));
+  return el("label.opt.menu-open.photo-cap", null, el("span", { text: "photo" }), input);
+}
+
+/** The photo meal on the receipt line, while it can still be taken back. */
+let justPhoto = null;
+
+async function takePhoto(file) {
+  if (!file) return;
+  let photo;
+  try {
+    photo = await shrink(file);
+  } catch {
+    toast("could not read that photo — try again");
+    return;
+  }
+  const entry = send("/api/meal/photo", { ...timeBody(hour), photo, note: null }, "photo meal");
+  if (!entry) return;
+  forgetJust();
+  justPhoto = entry;
+  intake = "drinks";
+  offered = true;
+  count("eat.photo");
+  draw();
+}
+
+/** "photo meal logged · 1:20pm · numbers come later [undo]" — until the send. */
+function photoCard() {
+  if (justPhoto && !stillHere(justPhoto)) justPhoto = null;
+  if (!justPhoto) return null;
+  const at = entryClock(justPhoto.body.hour, justPhoto.body.minute);
+  return el("div.just", { role: "status" },
+    el("div.just-head", null,
+      el("span.just-what", { text: `logged a photo meal · ${at} · its numbers come after the next batch` }),
+      el("button.just-act", {
+        text: "undo",
+        onclick: () => {
+          if (stillHere(justPhoto)) drop(justPhoto.id);
+          justPhoto = null;
+          intake = "meals";
+          offered = false;
+          draw();
+        },
+      }),
+    ),
   );
 }
 
@@ -2110,7 +2175,12 @@ const say = (amount) => String(Math.round(amount * 100) / 100);
 const INTAKE = {
   meals: {
     label: "meal",
-    rows: () => rowsFor("/api/meal", panel?.meals_today, "/api/meal/delete"),
+    // Photo meals on their way are meals too; the picture itself stays in
+    // the queue entry and is not carried into the row.
+    rows: () => [
+      ...rowsFor("/api/meal", panel?.meals_today, "/api/meal/delete"),
+      ...queuedFor("/api/meal/photo").map(({ photo, ...row }) => ({ ...row, photo: "queued" })),
+    ].sort(byClock),
     // The name stands in for size and quality rather than joining them: it is
     // what filled them, so printing all three spends half the row saying
     // "large, 5" under a line that already says chicken and sweet potato.
@@ -2119,6 +2189,9 @@ const INTAKE = {
     // when the plate has numbers: the laptop's for a sent row, this phone's sum
     // for a queued one.
     describe: (e) => {
+      // A photo meal says where its numbers are until the batch has named it.
+      const waiting = PHOTO_WORDS[e.photo];
+      if (waiting && !e.preset) return `photo meal · ${waiting}`;
       const all = mealMenu();
       const numbers = e.queued || !("macros" in e) ? mealMacros(all, e) : e.macros;
       return [
@@ -2142,6 +2215,13 @@ const INTAKE = {
       + ` · ${say(e.amount)}`,
     remove: { path: "/api/drink/delete", field: "entry_id" },
   },
+};
+
+/** What a photo meal's row says before it is a plate. */
+const PHOTO_WORDS = {
+  queued: "not sent yet",
+  waiting: "numbers after the next batch",
+  failed: "the picture did not come through",
 };
 
 /** Today's meals and drinks as one list, earliest first. */
@@ -2425,6 +2505,7 @@ function eatScreen() {
         })),
     ),
     justCard(),
+    photoCard(),
     offered && intake === "drinks"
       ? el("p.offer", { text: "meal logged — anything to drink with it?" })
       : null,
@@ -4284,7 +4365,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v30";
+const BUILD = "log-v31";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

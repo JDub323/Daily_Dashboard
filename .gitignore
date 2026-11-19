@@ -49,6 +49,10 @@ textbooks/
 # the recall boxes' scratch buffers — see [paths].scratch
 scratch/
 
+# meal photos from the phone's camera button — see [paths].photos. Pictures of
+# what he eats, and the repo has a public remote.
+photos/
+
 # the athlete profile -- age, weight plan, injury history. Personal, and the
 # repo has a public remote. `athlete.example.toml` is the committed shape.
 athlete.toml

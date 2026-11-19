@@ -31,10 +31,16 @@ export const JUG_FRESH_MS = 3 * 60_000;
  * (`dateForHour`: an hour later than now is yesterday's).
  */
 export function jugBody(jug, hour, now = new Date()) {
-  const water = { tags: [], name: null, amount: jug.amount };
+  return { ...timeBody(hour, now), tags: [], name: null, amount: jug.amount };
+}
+
+/** The when of a one-tap entry — the jug, a photo meal — from the hour bar:
+ *  to the minute when the bar is on the hour it is now (it happened just now),
+ *  otherwise that hour, dated by `dateForHour`. */
+export function timeBody(hour, now = new Date()) {
   return hour === now.getHours()
-    ? { date: localISO(now), hour, minute: now.getMinutes(), ...water }
-    : { date: dateForHour(hour, now), hour, ...water };
+    ? { date: localISO(now), hour, minute: now.getMinutes() }
+    : { date: dateForHour(hour, now), hour };
 }
 
 /** `36 oz` — never `36.0 oz`. */

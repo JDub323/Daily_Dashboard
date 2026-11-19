@@ -873,6 +873,16 @@ PLATE_ITEM_MAX = 48
 """How long an item's name may be: `queso fresco`, `balsamic vinaigrette`."""
 
 
+class PhotoState(StrEnum):
+    """Where a photo meal is: logged and `waiting` for the batch to estimate
+    it, `estimated` (it names a plate now), or `failed` -- the picture never
+    decoded, and the meal stands without one."""
+
+    waiting = "waiting"
+    estimated = "estimated"
+    failed = "failed"
+
+
 def canonical_flags(flags: Iterable[str]) -> list[MealFlag]:
     """One meal's flags, deduplicated and put in `MealFlag` order.
 

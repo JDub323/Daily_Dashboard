@@ -713,6 +713,27 @@ class MealRequest(DateBody):
         return self
 
 
+PHOTO_MAX_CHARS = 4_000_000
+"""Base64 text of one photo, at most -- about 3 MB of JPEG. The phone shrinks a
+picture to 1024px first, which comes to a tenth of this."""
+
+
+class PhotoMealRequest(DateBody):
+    """A meal logged from the camera button: the time and the picture, nothing
+    else to answer. The numbers, the size and the quality come later, from the
+    photo batch; until then the meal stands as a medium plate of quality 3,
+    which is what any meal logged without answers would be.
+
+    `photo` is base64 JPEG or PNG. A picture that will not decode does not
+    refuse the meal -- a 4xx would be a lost meal out of a phone's queue -- it
+    logs the meal with its photo `failed`."""
+
+    hour: int = Field(ge=0, le=23)
+    minute: int | None = Field(default=None, ge=0, le=59)
+    photo: str = Field(min_length=1, max_length=PHOTO_MAX_CHARS)
+    note: str | None = Field(default=None, max_length=200)
+
+
 class PlateItemRequest(DateBody):
     """Write one item on a plate -- his correction, so `typed`.
 

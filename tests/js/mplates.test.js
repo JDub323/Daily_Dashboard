@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 
 import {
   addOnMatches, hasMod, itemLine, jugBody, jugWords, macroLine, mealMacros, modChips, moreMods,
-  newAddOn, numberIn, toggleMod, total, withItemEdits,
+  newAddOn, numberIn, timeBody, toggleMod, total, withItemEdits,
 } from "../../web/m/plates.js";
 
 const JUG = { oz: 36, amount: 3 };
@@ -155,5 +155,14 @@ describe("a correction not sent yet", () => {
     assert.equal(numberIn(" 12.5 ", 500), 12.5);
     assert.equal(numberIn("abc", 500), undefined);
     assert.equal(numberIn("900", 500), undefined);
+  });
+});
+
+describe("the when of a one-tap entry", () => {
+  it("is to the minute on the hour it is now, the hour alone otherwise", () => {
+    const now = new Date(2026, 10, 18, 13, 20);
+    assert.deepEqual(timeBody(13, now), { date: "2026-11-18", hour: 13, minute: 20 });
+    assert.deepEqual(timeBody(12, now), { date: "2026-11-18", hour: 12 });
+    assert.deepEqual(timeBody(21, now), { date: "2026-11-17", hour: 21 });
   });
 });

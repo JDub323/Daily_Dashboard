@@ -40,6 +40,7 @@ from ..models.common import (
     MealSize,
     ModKind,
     PaperStatus,
+    PhotoState,
     ProblemKind,
     Provenance,
     SessionKind,
@@ -2741,6 +2742,11 @@ class Repository:
             ids,
         ):
             mods[meal_id].append(d.MealMod(kind=kind, target=target))
+        photos = dict(
+            self.conn.execute(
+                f"SELECT meal_id, state FROM meal_photo WHERE meal_id IN ({holes})", ids
+            ).fetchall()
+        )
         # The numbers are read through the plate as it is now -- his choice,
         # see `dashboard/plates.py` -- so the whole item table comes along. It
         # is a few hundred rows at most.
@@ -2751,9 +2757,100 @@ class Repository:
                 flags=canonical_flags(flags[r["id"]]),
                 mods=mods[r["id"]],
                 macros=plates.meal_macros(r["preset"], mods[r["id"]], items),
+                photo=photos.get(r["id"]),
             )
             for r in rows
         ]
+
+    # --- photo meals ----------------------------------------------------------
+    #
+    # See migration 43 and `dashboard/photos.py`.
+
+    def add_photo_meal(
+        self,
+        date: dt.date,
+        hour: int,
+        minute: int | None,
+        file: str | None,
+        note: str | None = None,
+    ) -> d.MealLog:
+        """A meal from the camera button: the time and the picture now, the
+        rest from the photo batch. Medium and quality 3 stand in until then --
+        what any meal logged without answers would be. `file` None is a picture
+        that never decoded: the meal stands, its photo `failed`."""
+        with transaction(self.conn):
+            row = self.conn.execute(
+                "INSERT INTO meal_log (date, hour, size, quality, note, preset, minute) "
+                "VALUES (?, ?, 'medium', 3, ?, NULL, ?) RETURNING *",
+                (_iso(date), hour, note or None, minute),
+            ).fetchone()
+            self.conn.execute(
+                "INSERT INTO meal_photo (meal_id, file, taken, state) VALUES (?, ?, ?, ?)",
+                (
+                    row["id"],
+                    file,
+                    dt.datetime.now().isoformat(timespec="seconds"),
+                    PhotoState.waiting.value if file else PhotoState.failed.value,
+                ),
+            )
+        return self._meals([row])[0]
+
+    def waiting_photos(self) -> list[tuple[int, dt.date, int, int | None, str, str | None]]:
+        """Photo meals still waiting for the batch, oldest first, as
+        `(meal_id, date, hour, minute, file, note)`."""
+        return [
+            (r["id"], dt.date.fromisoformat(r["date"]), r["hour"], r["minute"], r["file"], r["note"])
+            for r in self.conn.execute(
+                "SELECT m.id, m.date, m.hour, m.minute, m.note, p.file FROM meal_photo p "
+                "JOIN meal_log m ON m.id = p.meal_id WHERE p.state = 'waiting' "
+                "ORDER BY m.date, m.hour, m.id"
+            )
+        ]
+
+    def settle_photo(self, estimate: plates.PhotoEstimate) -> bool:
+        """Turn a waiting photo meal into a meal of `estimate.plate`, with the
+        estimate's size, quality and flags. False when the meal is gone or was
+        settled already -- an earlier file got there first."""
+        waiting = self.conn.execute(
+            "SELECT 1 FROM meal_photo WHERE meal_id = ? AND state = 'waiting'",
+            (estimate.meal_id,),
+        ).fetchone()
+        if not waiting:
+            return False
+        self._name_meal(estimate.plate, estimate.label)
+        self.conn.execute(
+            "UPDATE meal_log SET preset = ?, size = ?, quality = ? WHERE id = ?",
+            (estimate.plate, MealSize(estimate.size).value, estimate.quality, estimate.meal_id),
+        )
+        # On the menu from the day it was eaten, so running it back is one tap
+        # rather than a search: a plate earns its place by two meals, and a
+        # photo meal is the first. Thirty kept days uneaten and it fades, like
+        # any name. A name that already has a grace keeps it.
+        self.conn.execute(
+            "UPDATE meal_name SET given = coalesce(given, "
+            "(SELECT date FROM meal_log WHERE id = ?)) WHERE slug = ?",
+            (estimate.meal_id, estimate.plate),
+        )
+        self.conn.execute("DELETE FROM meal_flag WHERE meal_id = ?", (estimate.meal_id,))
+        self.conn.executemany(
+            "INSERT INTO meal_flag (meal_id, flag) VALUES (?, ?)",
+            [(estimate.meal_id, flag.value) for flag in canonical_flags(estimate.flags)],
+        )
+        self.conn.execute(
+            "UPDATE meal_photo SET state = 'estimated' WHERE meal_id = ?", (estimate.meal_id,)
+        )
+        return True
+
+    def plates_eaten(self) -> set[str]:
+        """Every slug a meal has named, as its plate or as an add-on -- what
+        the photo batch may owe numbers to."""
+        eaten = {
+            r[0] for r in self.conn.execute("SELECT DISTINCT preset FROM meal_log WHERE preset IS NOT NULL")
+        }
+        eaten |= {
+            r[0] for r in self.conn.execute("SELECT DISTINCT target FROM meal_mod WHERE kind = 'add'")
+        }
+        return eaten
 
     def add_meal(
         self,

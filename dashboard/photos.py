@@ -1,0 +1,191 @@
+"""Photo meals: a picture now, the numbers later.
+
+Asked for 2026-11-18 for the meals that are not one of his plates -- the
+dining-hall special, a protein bar, a plate at a friend's. The camera button on
+the phone logs the meal at once with its time and the picture (`save` below,
+`POST /api/meal/photo`); logging never waits on an estimate.
+
+The estimate comes from a scheduled local Claude task a few times a day -- his
+choice, free and hours late, over a paid vision call per photo (about $0.001 on
+Haiku 5.5 or $0.02 on Sonnet 5.5; he declined both). The task runs
+`./batch.sh --photo-context`, which prints everything below as JSON: the
+waiting photos with paths it can open, his plates so it can match the nearest,
+the plates eaten without numbers, the rules and the schema. It writes
+`batches/plates-photo-<stamp>.json` and checks it with `--validate-plates`; the
+server takes the file in on its next panel read (`plates.absorb`), turning each
+photo into a plate -- a new one, or a variation of the nearest -- so running it
+back is one tap.
+
+Pictures live in `[paths].photos`, never in the database or in git.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import datetime as dt
+import re
+import secrets
+from pathlib import Path
+from typing import Any
+
+from . import logs, plates
+from .config import Settings
+from .db.repository import Repository
+
+log = logs.get(__name__)
+
+MAX_BYTES = 3_000_000
+
+KINDS = {b"\xff\xd8\xff": ".jpg", b"\x89PNG\r\n\x1a\n": ".png"}
+
+
+def save(directory: Path, data: str, date: dt.date) -> str | None:
+    """Write one photo and return its file name, or None when it is not a
+    JPEG or PNG -- the meal is logged either way, with its photo `failed`."""
+    text = data.split(",", 1)[1] if data.startswith("data:") else data
+    try:
+        raw = base64.b64decode(text, validate=True)
+    except (binascii.Error, ValueError):
+        log.warning("photo meal: the picture is not base64")
+        return None
+    suffix = next((ext for magic, ext in KINDS.items() if raw.startswith(magic)), None)
+    if suffix is None or len(raw) > MAX_BYTES:
+        log.warning("photo meal: not a JPEG or PNG under %d bytes", MAX_BYTES)
+        return None
+    directory.mkdir(parents=True, exist_ok=True)
+    name = f"{date.isoformat()}-{secrets.token_hex(4)}{suffix}"
+    (directory / name).write_bytes(raw)
+    return name
+
+
+def windows_path(path: Path) -> str:
+    """`/mnt/c/Users/...` as `C:\\Users\\...` -- the task runs on Windows and
+    opens the picture there. Any other path is returned as it is."""
+    text = str(path)
+    found = re.match(r"^/mnt/([a-z])/(.*)$", text)
+    if not found:
+        return text
+    return f"{found.group(1).upper()}:\\" + found.group(2).replace("/", "\\")
+
+
+BRIEF = """\
+Estimate each waiting meal photo, and give numbers to the plates listed in
+`unfilled`. Write one JSON file in the schema below to `output_windows_path`
+(the same file as `output_path`, seen from Windows), then run the validate
+command. Nothing else in the repo changes. With `nothing_to_do` true, stop.
+
+For each photo (open `windows_path` to see it):
+1. Packaged product (a protein shake, a bar, a can): read the nutrition label
+   in the photo if it shows, else use that product's published numbers. One
+   item per product, `source` = "label", confidence omitted.
+2. Anything else (dining hall, homemade, restaurant): list the components you
+   can see, each with grams as served and kcal / protein / carbs / fat, `source`
+   = "estimate" and a `confidence` from 0 to 1. Be honest: portions from a
+   photo are rarely better than 0.5.
+3. Match it against `plates`. If it is one of them as listed, name that slug in
+   `photos[].plate` and add no plate entry. If it is one of them with a real
+   difference (more chicken, a different side), make a variation: slug
+   "<parent>.<what_differs>", label = the difference in a few words, with its
+   own full item list. Otherwise a new base plate: a short lowercase slug and a
+   label he would recognise ("stir fry + rice").
+4. `size` from the total: under 550 kcal small, under 950 medium, else large.
+   `quality` 1-5 for how processed (5 = whole ingredients cooked plainly,
+   1 = fast food / candy). `flags` from: protein, fried, snack, salty.
+
+For each plate in `unfilled`: give it items from its words alone, all
+`estimate`, with confidences.
+"""
+
+RULES = [
+    "slugs: lowercase a-z0-9 and underscores, at most one dot (parent.variation), 2-64 chars",
+    "labels: at most 40 characters",
+    "every estimate item has a confidence; label items have none",
+    "numbers in grams and kcal; leave a number out rather than guess zero",
+    "photos[].meal_id must be one of the waiting photos",
+    "never set replace: true -- that is for his own edits",
+]
+
+SCHEMA = {
+    "plates": [
+        {
+            "slug": "stir_fry_rice",
+            "label": "stir fry + rice",
+            "items": [
+                {"name": "white rice", "grams": 200, "kcal": 260, "protein": 5,
+                 "carbs": 57, "fat": 1, "source": "estimate", "confidence": 0.5},
+            ],
+        }
+    ],
+    "photos": [
+        {"meal_id": 123, "plate": "stir_fry_rice", "size": "medium", "quality": 3,
+         "flags": ["protein"]}
+    ],
+}
+
+
+def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, Any]:
+    """What one run of the photo task needs, as JSON."""
+    folder = settings.path("photos")
+    items = repo.plate_items()
+    names = repo.meal_names()
+    used = repo.plates_eaten()
+    waiting = [
+        {
+            "meal_id": meal_id,
+            "date": date.isoformat(),
+            "at": f"{hour:02d}:{minute or 0:02d}",
+            "windows_path": windows_path(folder / file),
+            "note": note,
+        }
+        for meal_id, date, hour, minute, file, note in repo.waiting_photos()
+    ]
+    unfilled = [
+        {"slug": slug, "label": label}
+        for slug, label, _ in names
+        if slug in used and not plates.items_for(slug, items)[0]
+    ]
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
+    out = settings.path("batches") / f"{plates.PREFIX}photo-{stamp}.json"
+    return {
+        "date": today.isoformat(),
+        "nothing_to_do": not waiting and not unfilled,
+        "waiting": waiting,
+        "plates": [
+            {
+                "slug": slug,
+                "label": label,
+                "items": [item.model_dump(exclude_none=True) for item in plates.items_for(slug, items)[0]],
+            }
+            for slug, label, _ in names
+            if plates.items_for(slug, items)[0]
+        ],
+        "unfilled": unfilled,
+        "output_path": str(out),
+        "output_windows_path": windows_path(out),
+        "validate": f"./batch.sh --validate-plates {out}",
+        "brief": BRIEF,
+        "rules": RULES,
+        "schema": SCHEMA,
+    }
+
+
+def check(path: Path, repo: Repository, *, batch: bool = True) -> list[str]:
+    """What is wrong with a written file, against the database as it stands.
+    Empty is good. `batch=False` is his Doc, which may replace items."""
+    try:
+        file = plates.PlateFile.model_validate_json(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"does not parse: {e}"]
+    out = plates.problems(file)
+    waiting = {row[0] for row in repo.waiting_photos()}
+    known = {slug for slug, _, _ in repo.meal_names()} | {p.slug for p in file.plates}
+    for photo in file.photos:
+        if photo.meal_id not in waiting:
+            out.append(f"photo {photo.meal_id} is not waiting")
+        if photo.plate not in known:
+            out.append(f"photo {photo.meal_id} names {photo.plate!r}, which has no plate entry")
+    for entry in file.plates:
+        if entry.replace and batch:
+            out.append(f"{entry.slug}: replace is for his own edits, not the batch")
+    return out

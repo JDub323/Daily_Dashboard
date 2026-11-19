@@ -35,7 +35,15 @@ from . import logs
 from .db.connection import transaction
 from .models import api
 from .models import domain as d
-from .models.common import MEAL_LABEL_MAX, Base, ItemSource, MealSlug, ModKind
+from .models.common import (
+    MEAL_LABEL_MAX,
+    Base,
+    ItemSource,
+    MealFlag,
+    MealSize,
+    MealSlug,
+    ModKind,
+)
 
 if TYPE_CHECKING:
     from .db.repository import Repository
@@ -175,8 +183,22 @@ class PlateEntry(Base):
         return self
 
 
+class PhotoEstimate(Base):
+    """What the photo batch made of one photo meal: the plate it is now (one
+    of `plates`, or an existing one), and the size, quality and flags the
+    estimate says -- written over the placeholders the meal was logged with."""
+
+    meal_id: int
+    plate: MealSlug
+    label: str | None = Field(default=None, min_length=1, max_length=MEAL_LABEL_MAX)
+    size: MealSize
+    quality: int = Field(ge=1, le=5)
+    flags: list[MealFlag] = Field(default_factory=list, max_length=len(MealFlag))
+
+
 class PlateFile(Base):
     plates: list[PlateEntry] = Field(default_factory=list, max_length=400)
+    photos: list[PhotoEstimate] = Field(default_factory=list, max_length=100)
 
 
 def problems(file: PlateFile) -> list[str]:
@@ -195,12 +217,16 @@ def problems(file: PlateFile) -> list[str]:
 
 
 def apply(repo: Repository, file: PlateFile, today: dt.date) -> int:
-    """Write a file's plates. Returns how many plates gained items."""
+    """Write a file's plates, then settle its photos onto them. Returns how
+    many plates gained items. A photo whose meal was deleted, or was settled by
+    an earlier file, is passed over."""
     written = 0
     for entry in file.plates:
         written += repo.set_plate(entry.slug, entry.label, entry.items, replace=entry.replace)
         for mod in entry.mods:
             repo.give_plate_mod(entry.slug, mod.kind, mod.target, today, mod.label)
+    for photo in file.photos:
+        repo.settle_photo(photo)
     return written
 
 

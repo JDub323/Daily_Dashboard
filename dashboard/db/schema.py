@@ -2617,6 +2617,32 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT, WITHOUT ROWID;
         """,
     ),
+    (
+        43,
+        """
+        -- A photo of an off-routine meal, waiting for its numbers. Asked for
+        -- 2026-11-18: the meal is logged the moment the photo is taken (time +
+        -- photo), and the numbers come later from a scheduled local Claude task
+        -- that reads the photo a few times a day -- his choice, free and
+        -- delayed, over a paid call per photo.
+        --
+        -- The picture itself is a file in `[paths].photos`, never a BLOB: the
+        -- database says which meal it belongs to, the folder holds it.
+        -- `state` is `waiting` until the batch has turned it into a plate (the
+        -- meal then names that plate, and its size and quality are the
+        -- estimate's), and `failed` for a photo that never decoded -- the meal
+        -- is kept either way, because a write is never refused over a picture.
+        CREATE TABLE meal_photo (
+            meal_id  INTEGER PRIMARY KEY REFERENCES meal_log (id) ON DELETE CASCADE,
+            file     TEXT UNIQUE CHECK (file IS NULL OR length(file) BETWEEN 5 AND 80),
+            taken    TEXT NOT NULL,
+            state    TEXT NOT NULL CHECK (state IN ('waiting', 'estimated', 'failed')),
+            CHECK ((state = 'failed') = (file IS NULL))
+        ) STRICT;
+
+        CREATE INDEX meal_photo_state ON meal_photo (state);
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)
