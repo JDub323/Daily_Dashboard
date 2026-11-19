@@ -844,6 +844,35 @@ class MealFlag(StrEnum):
     salty = "salty"
 
 
+class ItemSource(StrEnum):
+    """Where a plate item's numbers came from -- the provenance every number
+    in the ontology carries (typed / watch / clock / label / estimate; the two
+    machines never weigh food, so three of them apply here).
+
+    In order of trust, least first: a meal's total takes the least-trusted
+    source among its items, because a sum is only as good as its worst term.
+    """
+
+    estimate = "estimate"
+    """A guess -- from a photo, or from the words alone -- with a confidence."""
+    label = "label"
+    """Off a package's nutrition panel, or that product's published numbers."""
+    typed = "typed"
+    """He wrote it, or corrected a number that was there."""
+
+
+class ModKind(StrEnum):
+    """What a modifier does to a plate: `add` another plate on top (a sweet
+    potato, a doughnut, ranch), or `drop` one of its own items (no ranch)."""
+
+    add = "add"
+    drop = "drop"
+
+
+PLATE_ITEM_MAX = 48
+"""How long an item's name may be: `queso fresco`, `balsamic vinaigrette`."""
+
+
 def canonical_flags(flags: Iterable[str]) -> list[MealFlag]:
     """One meal's flags, deduplicated and put in `MealFlag` order.
 

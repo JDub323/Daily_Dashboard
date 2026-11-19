@@ -21,11 +21,12 @@ from __future__ import annotations
 import datetime as dt
 from typing import Annotated
 
-from pydantic import Field, computed_field, model_validator
+from pydantic import Field, TypeAdapter, computed_field, model_validator
 
 from .common import (
     FEEL_NOTE_MAX,
     MEAL_LABEL_MAX,
+    PLATE_ITEM_MAX,
     SESSION_FOCUS,
     Base,
     BathroomKind,
@@ -41,6 +42,7 @@ from .common import (
     MealFlag,
     MealSize,
     MealSlug,
+    ModKind,
     Rating,
     Score,
     SessionKind,
@@ -65,10 +67,13 @@ from .domain import (
     Investigation,
     InvestigationDay,
     LiftLog,
+    Macros,
     MathProblem,
     MealLog,
+    MealMod,
     Paper,
     PlanGroup,
+    PlateItem,
     PrescribedBlock,
     RatingEvent,
     Readiness,
@@ -635,6 +640,31 @@ class BathroomRequest(DateBody):
         return self
 
 
+class MealModRequest(Base):
+    """One modifier as the phone posts it. An `add` names a plate by slug and
+    may carry that plate's words, the way a meal carries `label`: an add-on
+    typed on the phone ("+ a doughnut") reaches the menu by riding on the
+    first meal that has it. A `drop` names one of the plate's items."""
+
+    kind: ModKind
+    target: str = Field(min_length=1, max_length=64)
+    label: str | None = Field(default=None, min_length=1, max_length=MEAL_LABEL_MAX)
+
+    @model_validator(mode="after")
+    def target_fits_kind(self) -> MealModRequest:
+        """An add-on is a meal name, so it is held to the slug pattern -- the
+        same 422-from-a-kitchen argument `MealSlug` makes. A dropped item is
+        held only to an item name's length."""
+        if self.kind is ModKind.add:
+            _MOD_SLUG.validate_python(self.target)
+        elif len(self.target) > PLATE_ITEM_MAX:
+            raise ValueError(f"an item name is at most {PLATE_ITEM_MAX} characters")
+        return self
+
+
+_MOD_SLUG = TypeAdapter(MealSlug)
+
+
 class MealRequest(DateBody):
     hour: int = Field(ge=0, le=23)
     minute: int | None = Field(default=None, ge=0, le=59)
@@ -668,10 +698,42 @@ class MealRequest(DateBody):
 
     note: str | None = Field(default=None, max_length=200)
 
+    mods: list[MealModRequest] = Field(default_factory=list, max_length=12)
+    """What was added to the plate or taken off it, one tap each on the
+    phone's receipt card. Defaulted, so a body from before modifiers -- a day
+    old, out of a queue -- still means what it meant. Duplicates collapse."""
+
     @model_validator(mode="after")
     def canonicalise(self) -> MealRequest:
         self.flags = canonical_flags(self.flags)
+        seen: dict[tuple[ModKind, str], MealModRequest] = {}
+        for mod in self.mods:
+            seen.setdefault((mod.kind, mod.target), mod)
+        self.mods = list(seen.values())
         return self
+
+
+class PlateItemRequest(DateBody):
+    """Write one item on a plate -- his correction, so `typed`.
+
+    `was` is the item's old name when he renamed it (or None for a new item or
+    an unrenamed one). A number left out is "not known", not zero. The panel
+    comes back, as from every log, because every meal of that plate just
+    changed with it."""
+
+    plate: MealSlug
+    name: str = Field(min_length=1, max_length=PLATE_ITEM_MAX)
+    was: str | None = Field(default=None, min_length=1, max_length=PLATE_ITEM_MAX)
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    kcal: float | None = Field(default=None, ge=0, le=5000)
+    protein: float | None = Field(default=None, ge=0, le=500)
+    carbs: float | None = Field(default=None, ge=0, le=1000)
+    fat: float | None = Field(default=None, ge=0, le=500)
+
+
+class PlateItemDeleteRequest(DateBody):
+    plate: MealSlug
+    name: str = Field(min_length=1, max_length=PLATE_ITEM_MAX)
 
 
 class DrinkRequest(DateBody):
@@ -1846,6 +1908,17 @@ class Jug(Base):
         return None if oz is None else cls(oz=oz, amount=round(oz / 12, 2))
 
 
+class OfferedMod(Base):
+    """One modifier chip on a plate: what it posts (`kind`, `target`) and
+    what it says. `uses` is how often it rode on this plate's family in the
+    last thirty kept days; 0 for one he listed and has not used yet."""
+
+    kind: ModKind
+    target: str
+    label: str
+    uses: int = 0
+
+
 class MealName(Base):
     """One entry on the meal menu, as `dashboard/menu.py` reads it today.
 
@@ -1889,6 +1962,35 @@ class MealName(Base):
 
     last: dt.date | None = None
     """When it was last eaten."""
+
+    items: list[PlateItem] = Field(default_factory=list)
+    """What the plate is made of. A variation with none of its own carries
+    its parent's here, and says so with `borrowed`."""
+
+    borrowed: bool = False
+
+    macros: Macros | None = None
+    """The plate as it comes, before any modifier. None with no items."""
+
+    mods: list[OfferedMod] = Field(default_factory=list)
+    """The modifier chips this plate offers, commonest first -- see
+    `menu.offered_mods`."""
+
+
+class DayIntake(Base):
+    """One day's eating, in numbers, for the week's fuel.
+
+    The totals are over the meals whose plates have numbers; `meals` is every
+    meal that day and `counted` how many of them those were, so a day with one
+    plate known out of four says so instead of reading as a light day."""
+
+    date: dt.date
+    meals: int = 0
+    counted: int = 0
+    kcal: float = 0.0
+    protein: float = 0.0
+    carbs: float = 0.0
+    fat: float = 0.0
 
 
 class FeelPing(Base):
@@ -2027,6 +2129,10 @@ class HealthPanel(Base):
     jug: Jug | None = None
     """The jug from `[drinks].jug_oz`, or None when none is set -- which is
     what hides the phone's "finished my jug" cap."""
+
+    intake_week: list[DayIntake] = Field(default_factory=list)
+    """The last seven days in numbers, oldest first -- what the week's fuel
+    is drawn from once plates carry macros. See `plates.intake_days`."""
 
     garmin: GarminStatus = Field(default_factory=GarminStatus)
 

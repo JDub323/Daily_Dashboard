@@ -558,12 +558,24 @@ def daily_intake(
     with rest days, and the difference is real: a day with no session on it is
     a day you did not train, and a day with no food on it is a day you did not
     write down what you ate.
+
+    A meal whose plate has whole numbers counts its own kcal; any other is
+    its size bucket (`MEAL_KCAL`), as every meal was before plates. Read off
+    `macros`, which is composition -- never off the plate's name.
     """
     return {
-        date: sum(meal_kcal(entry.size) for entry in entries)
+        date: sum(_meal_energy(entry) for entry in entries)
         for date, entries in _by_day(meals, today, days).items()
         if len(entries) >= MIN_MEALS_FOR_DAY
     }
+
+
+def _meal_energy(meal: d.MealLog) -> float:
+    """One meal's kcal: the plate's when it is known whole, else the bucket."""
+    numbers = meal.macros
+    if numbers is not None and not numbers.partial and numbers.kcal is not None:
+        return numbers.kcal
+    return meal_kcal(meal.size)
 
 
 def intake_mean(meals: Sequence[d.MealLog], today: dt.date) -> float | None:

@@ -1691,3 +1691,85 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
    entry. Lit in the drink hue for the few minutes it reads "undo". */
 .jug { margin: 0 0 var(--s3); }
 .jug-cap { width: 100%; }
+
+/* --- a plate's modifiers and numbers, on the receipt card ---------------------
+   The chips are caps in the meal hue, small: they ride under a receipt and
+   must read as part of it, not as a second form. Lit when on, like any cap. */
+.just-mods { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
+.opt.mod {
+  min-height: 36px;
+  padding: 0 var(--s3);
+  font-size: 9px;
+  letter-spacing: .08em;
+  text-transform: none;
+  border-color: color-mix(in srgb, var(--hue-meals) 35%, transparent);
+}
+.opt.mod.on {
+  color: var(--lit-meals);
+  border-color: color-mix(in srgb, var(--hue-meals) 70%, transparent);
+  background: color-mix(in srgb, var(--hue-meals) 16%, transparent);
+  box-shadow: inset 0 -2px 0 var(--hue-meals);
+}
+.opt.mod-more { color: var(--dim); }
+.mod-more-box { margin-top: var(--s2); }
+.mod-more-box .opts { margin-bottom: var(--s2); }
+.mod-more-box .row { margin-top: 0; }
+.mod-more-box .menu-hits:not(:empty) { margin-top: var(--s2); }
+
+/* What the plate adds up to. A line of text that opens the plate, so it is a
+   button that looks like the receipt it belongs to. Dimmer when there are no
+   numbers yet: that is an invitation, not a reading. */
+.just-numbers {
+  display: block;
+  width: 100%;
+  margin-top: var(--s2);
+  padding: var(--s2) 0 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--hue-meals) 25%, transparent);
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: var(--lit-meals);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.just-numbers.none { color: var(--dim); }
+
+/* A meal row that opens its plate. */
+.entry-open {
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* --- the plate sheet ------------------------------------------------------- */
+.plate-note { margin: var(--s2) 0 var(--s3); font-size: var(--t-meta); color: var(--faint); line-height: 1.5; }
+.plate-items { list-style: none; margin: 0 0 var(--s3); padding: 0; }
+.plate-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--s2);
+  align-items: center;
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.plate-name { color: var(--fg); }
+.plate-nums { grid-column: 1; font-size: var(--t-meta); color: var(--dim); }
+.plate-item .just-act { grid-column: 2; grid-row: 1 / span 2; }
+.plate-item.editing { display: block; }
+.plate-form {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--s2);
+}
+.plate-form.bad .amount { border-color: var(--bad); }
+.plate-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-meta); color: var(--dim); }
+.plate-field:first-child { grid-column: 1 / -1; }
+.plate-field .amount { min-width: 0; }
+.opt.plate-add { width: 100%; min-height: 40px; }
+.plate-total { margin: var(--s3) 0 0; color: var(--tab-text); }

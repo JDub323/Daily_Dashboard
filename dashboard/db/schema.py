@@ -2552,6 +2552,71 @@ MIGRATIONS: list[tuple[int, str]] = [
             DEFAULT 'typed' CHECK (rpe_source IN ('typed', 'watch'));
         """,
     ),
+    (
+        43,
+        """
+        -- What a plate is made of, and what rides on it. Asked for 2026-11-18:
+        -- "a usual plate in one tap with modifier taps; not a whole menu", and
+        -- real numbers behind the week's fuel.
+        --
+        -- A plate is a `meal_name` row -- the same slug `meal_log.preset`
+        -- holds -- and these are its items, each with grams and macros and
+        -- where the numbers came from: `typed` (he wrote or corrected it),
+        -- `label` (off a package) or `estimate` (a guess, with a confidence).
+        -- A NULL number is "not known", never zero.
+        --
+        -- His choice: history follows the plate. A meal's numbers are read
+        -- through its plate at request time, not copied onto the meal, so
+        -- correcting the chicken salad corrects every chicken salad. A plate
+        -- that really changed becomes a variation instead. A variation with no
+        -- items of its own borrows its parent's, exactly as its fills do.
+        --
+        -- Foreign keys, unlike `meal_log.preset`: these rows are about the
+        -- name row itself, and a renamed slug (a photo meal folded into a
+        -- variation) has to carry them along.
+        CREATE TABLE plate_item (
+            plate       TEXT NOT NULL REFERENCES meal_name (slug)
+                            ON DELETE CASCADE ON UPDATE CASCADE,
+            position    INTEGER NOT NULL CHECK (position BETWEEN 0 AND 39),
+            name        TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 48),
+            grams       REAL CHECK (grams IS NULL OR (grams > 0 AND grams <= 5000)),
+            kcal        REAL CHECK (kcal IS NULL OR kcal BETWEEN 0 AND 5000),
+            protein     REAL CHECK (protein IS NULL OR protein BETWEEN 0 AND 500),
+            carbs       REAL CHECK (carbs IS NULL OR carbs BETWEEN 0 AND 1000),
+            fat         REAL CHECK (fat IS NULL OR fat BETWEEN 0 AND 500),
+            source      TEXT NOT NULL CHECK (source IN ('typed', 'label', 'estimate')),
+            confidence  REAL CHECK (confidence IS NULL OR confidence BETWEEN 0 AND 1),
+            PRIMARY KEY (plate, name)
+        ) STRICT, WITHOUT ROWID;
+
+        -- What was done to one meal's plate: `add` another plate on top (the
+        -- target is a `meal_name` slug -- a sweet potato, a doughnut, a side
+        -- of ranch) or `drop` one of the plate's own items (the target is the
+        -- item's name). One tap each on the phone. Identity, like `preset`:
+        -- the slug is not a foreign key, and the write path makes sure the
+        -- add-on's name row exists.
+        CREATE TABLE meal_mod (
+            meal_id  INTEGER NOT NULL REFERENCES meal_log (id) ON DELETE CASCADE,
+            kind     TEXT NOT NULL CHECK (kind IN ('add', 'drop')),
+            target   TEXT NOT NULL CHECK (length(target) BETWEEN 1 AND 64),
+            PRIMARY KEY (meal_id, kind, target)
+        ) STRICT, WITHOUT ROWID;
+
+        -- Modifiers offered on a plate before they were ever used -- the ones
+        -- he listed once. `given` is their grace, as `meal_name.given` is a
+        -- name's: thirty kept days unused and the chip goes, one use brings it
+        -- back. Modifiers he makes on the phone need no row here; they are
+        -- learned off `meal_mod`.
+        CREATE TABLE plate_mod (
+            plate   TEXT NOT NULL REFERENCES meal_name (slug)
+                        ON DELETE CASCADE ON UPDATE CASCADE,
+            kind    TEXT NOT NULL CHECK (kind IN ('add', 'drop')),
+            target  TEXT NOT NULL CHECK (length(target) BETWEEN 1 AND 64),
+            given   TEXT NOT NULL CHECK (given IS strftime('%Y-%m-%d', given)),
+            PRIMARY KEY (plate, kind, target)
+        ) STRICT, WITHOUT ROWID;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

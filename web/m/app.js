@@ -90,8 +90,13 @@ import {
 } from "./held.js";
 // The jug, a plate's numbers and its modifiers — what a tap posts and what a
 // plate adds up to. No DOM; imports `when.js` and nothing else.
-import { JUG_FRESH_MS, jugBody, jugWords } from "./plates.js";
-import { drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn } from "./queue.js";
+import {
+  addOnMatches, hasMod, itemLine, JUG_FRESH_MS, jugBody, jugWords, macroLine, mealMacros,
+  modChips, modText, moreMods, newAddOn, numberIn, toggleMod, withItemEdits,
+} from "./plates.js";
+import {
+  amend, drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn,
+} from "./queue.js";
 import { count, tallies } from "./tally.js";
 // The boxes under a workout's lifts — draft, validation, "as written". Imports
 // nothing.
@@ -212,12 +217,22 @@ let named = [];
  * way to the laptop — in the queue, or in the form. A name typed an hour ago
  * in a kitchen with no signal is a name the box should already find.
  */
-const mealMenu = () => withNamed(menu, [
-  ...pending()
-    .filter((entry) => entry.path === "/api/meal" && entry.body?.preset)
-    .map((entry) => ({ slug: entry.body.preset, label: entry.body.label })),
-  ...named,
-]);
+const mealMenu = () => {
+  const queued = pending();
+  const meals = queued.filter((entry) => entry.path === "/api/meal");
+  // Add-ons typed on this phone are names too, on their way the same way. And
+  // a plate's numbers corrected here are this phone's numbers before the
+  // laptop has heard (`withItemEdits`).
+  return withItemEdits(withNamed(menu, [
+    ...meals
+      .filter((entry) => entry.body?.preset)
+      .map((entry) => ({ slug: entry.body.preset, label: entry.body.label })),
+    ...meals.flatMap((entry) => (entry.body?.mods ?? [])
+      .filter((mod) => mod.kind === "add")
+      .map((mod) => ({ slug: mod.target, label: mod.label }))),
+    ...named,
+  ]), queued);
+};
 
 /** Which day `panel` describes. `recall` will not hand back another day's, so
  *  this can only ever become stale by the app being left open across midnight —
@@ -552,7 +567,16 @@ let justLogged = null;
 
 function forgetJust() {
   justLogged = null;
+  modsOpen = false;
 }
+
+/** Whether the card's "more" is open: the plate's other items to drop, and a
+ *  box for an add-on that is not a chip. Closed with the card. */
+let modsOpen = false;
+
+/** Modifiers carried from an `edit` on the card to the meal it is logged
+ *  again as — see `MEALS.enrich`. */
+let carryMods = [];
 
 /** Log a named meal and its usual drinks in one go. `body` is the meal's,
  *  already dated and filled. */
@@ -606,6 +630,7 @@ function justCard() {
     drop(meal.id);
     const { preset, size, quality, flags } = meal.body;
     MEALS.load({ preset, size, quality, flags });
+    carryMods = [...(meal.body.mods ?? [])];
     forgetJust();
     intake = "meals";
     offered = false;
@@ -633,6 +658,225 @@ function justCard() {
               onclick: () => unDrink(entry),
             })))
       : null,
+    ...(meal.body.preset ? plateOnCard(meal, drinks) : []),
+  );
+}
+
+/**
+ * The plate half of the receipt card: its modifier chips, "more", and what it
+ * adds up to. A chip rewrites the queued meal in place (`amend`), so it is one
+ * tap and the meal is never logged twice or lost between two copies.
+ */
+function plateOnCard(meal, drinks) {
+  const all = mealMenu();
+  const { body } = meal;
+  const chips = modChips(all, body.preset, body.mods);
+  const setMods = (mods) => {
+    const next = { ...body, mods };
+    if (!amend(meal.id, next)) {
+      toast(stillHere(meal) ? "sending — tap it again in a moment" : "already sent");
+      return;
+    }
+    justLogged = { meal: { ...meal, body: next }, drinks };
+    draw();
+  };
+  const chip = ({ mod, text }) =>
+    el("button.opt.mod", {
+      class: hasMod(body.mods, mod) ? "on" : "",
+      "aria-pressed": hasMod(body.mods, mod),
+      text,
+      ...safeTap(() => setMods(toggleMod(body.mods, mod))),
+    });
+  const numbers = macroLine(mealMacros(all, body));
+  return [
+    el("div.just-mods", null,
+      ...chips.map(chip),
+      el("button.opt.mod.mod-more", {
+        "aria-expanded": modsOpen,
+        text: modsOpen ? "less ▴" : "more ▾",
+        onclick: () => { modsOpen = !modsOpen; draw(); },
+      }),
+    ),
+    modsOpen ? moreOnCard(all, body, chips, chip, setMods) : null,
+    el("button.just-numbers", {
+      class: numbers ? "" : "none",
+      text: numbers ? `${numbers} ›` : "no numbers yet · add them ›",
+      onclick: () => openPlate(body.preset),
+    }),
+  ];
+}
+
+/** Behind "more": every other modifier, and a box for an add-on that is none
+ *  of them. The box updates its hits in place — a draw per keystroke would
+ *  rebuild it under the thumb and drop the iOS keyboard (`nameBox` says why). */
+function moreOnCard(all, body, chips, chip, setMods) {
+  const rest = moreMods(all, body.preset, chips);
+  const put = (mod) => setMods(hasMod(body.mods, mod) ? body.mods : [...(body.mods ?? []), mod]);
+  const box = el("input.amount.name-box", {
+    type: "text",
+    maxlength: MEAL_LABEL_MAX,
+    placeholder: "anything else on it?",
+    autocomplete: "off",
+    autocapitalize: "none",
+    enterkeyhint: "done",
+    "aria-label": "add something to the plate",
+  });
+  const hits = el("div.menu-hits");
+  const add = el("button.go.small", { text: "add" });
+  const refresh = () => {
+    const found = addOnMatches(all, box.value, body.preset);
+    hits.replaceChildren(found.length
+      ? el(optsClass(found.map((hit) => hit.text)), null,
+          ...found.map(({ mod, text }) => el("button.opt.mod", { text, onclick: () => put(mod) })))
+      : "");
+    add.disabled = !newAddOn(box.value);
+    box.classList.remove("bad");
+  };
+  const commit = () => {
+    // Already a plate — by its words — is that plate, not a twin.
+    const same = sameMeal(all, box.value);
+    const mod = same && same.slug !== body.preset
+      ? { kind: "add", target: same.slug }
+      : newAddOn(box.value);
+    if (!mod) return void box.classList.add("bad");
+    put(mod);
+  };
+  box.addEventListener("input", refresh);
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") commit();
+  });
+  add.addEventListener("click", commit);
+  refresh();
+  return el("div.mod-more-box", null,
+    rest.length ? el(optsClass(rest.map((one) => one.text)), null, ...rest.map(chip)) : null,
+    el("div.row", null, box, add),
+    hits,
+  );
+}
+
+// --- the plate sheet -------------------------------------------------------------
+//
+// What a plate is made of, and the place to correct it: each item with its
+// grams and macros and where they came from. Opened from the card's numbers
+// line, or by tapping a meal in the list. A correction is `typed`, goes through
+// the queue like a meal, and changes every meal of that plate — his choice:
+// history follows the plate.
+
+/** `{ slug, edit }` while the sheet is up: `edit` is the item being changed,
+ *  `""` for a new one, null for none. */
+let plateSheet = null;
+
+function openPlate(slug) {
+  plateSheet = { slug, edit: null };
+  count("eat.plate");
+  draw();
+}
+
+const SOURCE_WORDS = { estimate: "est", label: "label", typed: "yours" };
+
+function plateScreen() {
+  const all = mealMenu();
+  const { slug } = plateSheet;
+  const plate = mealItem(all, slug);
+  const items = plate?.items ?? [];
+  const parent = plate?.parent ?? (slug.includes(".") ? slug.split(".")[0] : null);
+  const note = plate?.borrowed
+    ? `these are ${mealName(all, parent)}'s — a change here makes this plate its own`
+    : items.length
+      ? "est = a guess · label = off the package · yours = you typed it"
+      : "no numbers yet — add what is on it, or let the batch estimate it";
+  const row = (item) => plateSheet.edit === item.name
+    ? el("li.plate-item.editing", null, itemForm(slug, item))
+    : el("li.plate-item", null,
+        el("span.plate-name", { text: item.name }),
+        el("span.plate-nums", {
+          text: `${itemLine(item)} · ${SOURCE_WORDS[item.source] ?? item.source}`
+            + (item.confidence != null ? ` ${Math.round(item.confidence * 100)}%` : ""),
+        }),
+        el("button.just-act", {
+          text: "edit",
+          onclick: () => { plateSheet.edit = item.name; draw(); },
+        }));
+  const sum = macroLine(plate?.macros ?? null);
+  return [
+    el("button.menu-crumb", {
+      text: `‹ ${mealName(all, slug)}`,
+      onclick: () => { plateSheet = null; draw(); },
+    }),
+    el("p.plate-note", { text: note }),
+    items.length ? el("ul.plate-items", null, ...items.map(row)) : null,
+    plateSheet.edit === ""
+      ? itemForm(slug, null)
+      : el("button.opt.plate-add", {
+          text: "+ item",
+          onclick: () => { plateSheet.edit = ""; draw(); },
+        }),
+    sum ? el("p.plate-total", { text: `plate ${sum}` }) : null,
+  ];
+}
+
+/** The boxes for one item. Grams changed alone scales the macros with it —
+ *  the commonest correction is "it was more chicken than that". */
+function itemForm(slug, item) {
+  const box = (name, value, label, mode = "decimal") => el("label.plate-field", null,
+    el("span", { text: label }),
+    el("input.amount", {
+      type: "text",
+      inputmode: mode,
+      value: value == null ? "" : mode === "text" ? String(value) : String(Math.round(value * 10) / 10),
+      "data-field": name,
+      autocomplete: "off",
+      ...(mode === "text" ? { maxlength: 48, autocapitalize: "none" } : {}),
+    }));
+  const fields = [
+    box("name", item?.name ?? null, "item", "text"),
+    box("grams", item?.grams, "g"),
+    box("kcal", item?.kcal, "kcal"),
+    box("protein", item?.protein, "protein"),
+    box("carbs", item?.carbs, "carbs"),
+    box("fat", item?.fat, "fat"),
+  ];
+  const form = el("div.plate-form", null, ...fields);
+  const read = (name) => form.querySelector(`[data-field="${name}"]`).value;
+  const LIMITS = { grams: 5000, kcal: 5000, protein: 500, carbs: 1000, fat: 500 };
+  const save = () => {
+    const name = read("name").trim();
+    const nums = Object.fromEntries(
+      Object.entries(LIMITS).map(([key, max]) => [key, numberIn(read(key), max)]));
+    const bad = !name || Object.values(nums).some((value) => value === undefined);
+    form.classList.toggle("bad", bad);
+    if (bad) return toast("a name, and numbers only");
+    if (nums.grams === 0) nums.grams = null;
+    // Grams changed and nothing else: the macros follow the grams.
+    const untouched = ["kcal", "protein", "carbs", "fat"]
+      .every((key) => nums[key] === (item?.[key] == null ? null : Math.round(item[key] * 10) / 10));
+    if (item?.grams && nums.grams && nums.grams !== Math.round(item.grams * 10) / 10 && untouched) {
+      const scale = nums.grams / item.grams;
+      for (const key of ["kcal", "protein", "carbs", "fat"]) {
+        if (item[key] != null) nums[key] = Math.round(item[key] * scale * 10) / 10;
+      }
+    }
+    send("/api/plate/item", {
+      plate: slug,
+      name,
+      was: item && item.name !== name ? item.name : null,
+      ...nums,
+    }, "plate");
+    plateSheet.edit = null;
+    draw();
+  };
+  const remove = () => {
+    send("/api/plate/item/delete", { plate: slug, name: item.name }, "plate");
+    plateSheet.edit = null;
+    draw();
+  };
+  return el("div.plate-edit", null,
+    form,
+    el("div.row", null,
+      el("button.go.small", { text: "save", onclick: save }),
+      item ? el("button.go.small", { text: "delete", onclick: remove }) : null,
+      el("button.go.small", { text: "cancel", onclick: () => { plateSheet.edit = null; draw(); } }),
+    ),
   );
 }
 
@@ -1421,7 +1665,7 @@ function nameBox(all, chosen, cap, grid, picker, pick, redraw) {
  * rather than reimplemented, so there is one answer to whether a urine entry
  * is asked for a solidity and it is not this file's.
  */
-function quickLog({ id, label, steps, path, describe, empty, rows, remove, enrich, list, logged, tap }) {
+function quickLog({ id, label, steps, path, describe, empty, rows, remove, enrich, list, logged, tap, sent }) {
   let answers = {};
   /** Where the meal's name row is: which of its two buttons is open, which base
    *  meal the tree is opened at, what is in the name box, and whether a new
@@ -1504,7 +1748,7 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
         // Before the send, because the send is what draws: whatever this
         // changes about the screen lands in the same frame as the entry.
         logged?.();
-        await send(path, body, label);
+        sent?.(await send(path, body, label));
       };
 
       // Answering only ever changes the selection. It used to *post* the moment
@@ -1818,7 +2062,7 @@ function gradedRow(step, answers, answer) {
  * and are deleted down different paths. A row carrying `log` wears that log's
  * hue on its clock, which is how the two are told apart in that list.
  */
-function entryList(rows, describe, empty, { at = (e) => entryClock(e.hour, e.minute), byKind, remove } = {}) {
+function entryList(rows, describe, empty, { at = (e) => entryClock(e.hour, e.minute), byKind, remove, open } = {}) {
   if (!rows.length) return el("p.empty", { text: empty });
   // `byKind` widens the left column from a five-character stamp to a word. It
   // travels with `at`, because the two are the same decision: a list that puts
@@ -1827,7 +2071,10 @@ function entryList(rows, describe, empty, { at = (e) => entryClock(e.hour, e.min
     ...rows.map((entry) =>
       el("li.entry", { class: entry.queued ? "queued" : "", "data-log": entry.log },
         el("span.entry-at", { text: at(entry) }),
-        el("span.entry-what", { text: describe(entry) }),
+        // A row that has somewhere to go — a meal's plate — is a button.
+        open?.(entry)
+          ? el("button.entry-what.entry-open", { text: describe(entry), ...safeTap(open(entry)) })
+          : el("span.entry-what", { text: describe(entry) }),
         // A queued entry has no id on the far side yet, so there is nothing to
         // delete — it shows why instead. Reaching back into the queue to pull
         // one out would be a second way to remove something and a second thing
@@ -1868,10 +2115,19 @@ const INTAKE = {
     // what filled them, so printing all three spends half the row saying
     // "large, 5" under a line that already says chicken and sweet potato.
     // Flags are appended because nothing above them implies them.
-    describe: (e) => [
-      e.preset ? mealName(mealMenu(), e.preset) : `${e.size} · quality ${e.quality}`,
-      ...(e.flags ?? []),
-    ].join(" · "),
+    // Modifiers after the name (they say what the plate was) and the kcal last,
+    // when the plate has numbers: the laptop's for a sent row, this phone's sum
+    // for a queued one.
+    describe: (e) => {
+      const all = mealMenu();
+      const numbers = e.queued || !("macros" in e) ? mealMacros(all, e) : e.macros;
+      return [
+        e.preset ? mealName(all, e.preset) : `${e.size} · quality ${e.quality}`,
+        ...(e.mods ?? []).map((mod) => modText(all, mod)),
+        ...(e.flags ?? []),
+        ...(numbers?.kcal != null ? [`${numbers.partial ? "≥" : ""}${Math.round(numbers.kcal)} kcal`] : []),
+      ].join(" · ");
+    },
     remove: { path: "/api/meal/delete", field: "entry_id" },
   },
   drinks: {
@@ -1895,6 +2151,7 @@ function intakeList() {
     .sort(byClock);
   return entryList(rows, (e) => INTAKE[e.log].describe(e), "nothing eaten or drunk yet today", {
     remove: (e) => INTAKE[e.log].remove,
+    open: (e) => (e.log === "meals" && e.preset ? () => openPlate(e.preset) : null),
   });
 }
 
@@ -1912,7 +2169,17 @@ const MEALS = quickLog({
   // so the form's own list of new names can be let go.
   enrich: (body) => {
     if (body.preset) body.label = mealItem(mealMenu(), body.preset)?.label;
+    // An `edit` off the receipt card brings its modifiers back with it.
+    if (body.preset && carryMods.length) body.mods = carryMods;
+    carryMods = [];
     named = [];
+  },
+  // A plate picked by hand gets the receipt card too, so its modifiers are
+  // the same taps as after a one-tap.
+  sent: (entry) => {
+    if (!entry?.body?.preset) return;
+    justLogged = { meal: entry, drinks: [] };
+    draw();
   },
   // A meal usually comes with a drink, so the drink ladder is what is up
   // next. Leaving without one costs nothing — nothing is half-filled.
@@ -2137,6 +2404,8 @@ const SESSION = sessionLog();
  * the one that is up, so turning it is visibly turning the screen.
  */
 function eatScreen() {
+  // The plate sheet has the screen to itself, the way the meal's menu does.
+  if (plateSheet) return plateScreen();
   const log = intake === "drinks" ? DRINKS : MEALS;
   return [
     el("div.intake", { role: "group", "aria-label": "meal or drink" },
@@ -4015,7 +4284,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v29";
+const BUILD = "log-v30";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

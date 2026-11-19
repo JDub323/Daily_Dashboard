@@ -56,6 +56,7 @@ from . import (
     interests,
     investigate,
     logs,
+    plates,
     portfolio,
     scoring,
     scratch,
@@ -1985,6 +1986,10 @@ def _register(app: FastAPI) -> None:
                     else cfg.garmin.min_interval_minutes
                 ),
             )
+        # Plate numbers waiting in `batches/` -- from the Doc, or from the photo
+        # batch -- are taken in here, the read both clients poll. A glob when
+        # there is nothing, which is nearly always.
+        plates.absorb(cfg.path("batches"), repo, date)
         return state.health_panel(cfg, repo, date)
 
     @app.post("/api/health")
@@ -2167,7 +2172,23 @@ def _register(app: FastAPI) -> None:
             flags=body.flags,
             minute=body.minute,
             label=body.label,
+            mods=body.mods,
         )
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/plate/item")
+    def plate_item_write(cfg: Cfg, repo: Repo, body: api.PlateItemRequest) -> api.HealthPanel:
+        """One item on a plate, as he typed or corrected it. Every meal of
+        that plate changes with it -- his choice, see `dashboard/plates.py`."""
+        repo.write_plate_item(body)
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/plate/item/delete")
+    def plate_item_delete(
+        cfg: Cfg, repo: Repo, body: api.PlateItemDeleteRequest
+    ) -> api.HealthPanel:
+        if not repo.delete_plate_item(body.plate, body.name):
+            raise LookupError(f"no item {body.name!r} on {body.plate}")
         return state.health_panel(cfg, repo, body.date)
 
     @app.post("/api/meal/delete")

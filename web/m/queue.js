@@ -116,6 +116,25 @@ export function drop(id) {
   write(pending().filter((e) => e.id !== id));
 }
 
+/**
+ * Replace one entry's body where it stands — the receipt card's modifier chips,
+ * which change a meal that is logged and not sent yet.
+ *
+ * In place rather than drop-and-enqueue, so the entry keeps its id and its
+ * place, and there is never a moment with two copies or none. Refused (false)
+ * while a send is running: the send read the old body before this one existed,
+ * and dropping the entry by id when it lands would take the change with it in
+ * silence. Refused too for an entry that is gone — sent already.
+ */
+export function amend(id, body) {
+  if (draining) return false;
+  const list = pending();
+  const at = list.findIndex((e) => e.id === id);
+  if (at < 0) return false;
+  list[at] = { ...list[at], body };
+  return write(list);
+}
+
 let draining = false;
 
 /**

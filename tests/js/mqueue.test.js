@@ -27,7 +27,7 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
-const { enqueue, flush, pending, pendingOn } = await import("../../web/m/queue.js");
+const { amend, enqueue, flush, pending, pendingOn } = await import("../../web/m/queue.js");
 
 /** A reply from the dashboard. The body has to carry a panel key: `flush`
  *  treats a 2xx that is not the panel as somebody else answering. */
@@ -305,5 +305,34 @@ describe("what proves a day-screen write was delivered", () => {
     enqueue("/api/something/new", { date: "2026-09-07" }, "?");
     globalThis.fetch = mock.fn(async () => reply(200, CAL_WRITE));
     assert.equal((await flush()).stopped, "intercepted");
+  });
+});
+
+describe("changing a queued entry in place", () => {
+  it("keeps its id and its place, and there is only ever one", () => {
+    const meal = enqueue("/api/meal", { date: "2026-11-18", hour: 12, preset: "chicken_salad" }, "meal");
+    enqueue("/api/drink", { date: "2026-11-18", hour: 12 }, "drink");
+    const mods = [{ kind: "drop", target: "ranch" }];
+    assert.equal(amend(meal.id, { ...meal.body, mods }), true);
+    const after = pending();
+    assert.equal(after.length, 2);
+    assert.equal(after[0].id, meal.id);
+    assert.deepEqual(after[0].body.mods, mods);
+  });
+
+  it("refuses an entry that is gone", () => {
+    assert.equal(amend("nope", { date: "2026-11-18" }), false);
+  });
+
+  it("refuses while a send is running, so the send cannot drop the change", async () => {
+    const meal = enqueue("/api/meal", { date: "2026-11-18", hour: 12 }, "meal");
+    let release;
+    globalThis.fetch = mock.fn(() => new Promise((resolve) => { release = () => resolve(reply(200)); }));
+    const sending = flush();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(amend(meal.id, { ...meal.body, mods: [] }), false);
+    release();
+    await sending;
+    assert.equal(pending().length, 0);
   });
 });

@@ -19,7 +19,8 @@ import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
-from .. import scoring
+from .. import plates, scoring
+from ..models import api
 from ..models import domain as d
 from ..models.common import (
     BathroomKind,
@@ -31,11 +32,13 @@ from ..models.common import (
     EntrySource,
     Game,
     HealthMetric,
+    ItemSource,
     Low,
     MathOutcome,
     MathStatus,
     MealFlag,
     MealSize,
+    ModKind,
     PaperStatus,
     ProblemKind,
     Provenance,
@@ -2726,12 +2729,31 @@ class Repository:
             return []
         ids = [r["id"] for r in rows]
         flags: dict[int, list[str]] = {entry_id: [] for entry_id in ids}
+        mods: dict[int, list[d.MealMod]] = {entry_id: [] for entry_id in ids}
         holes = ",".join("?" * len(ids))
         for meal_id, flag in self.conn.execute(
             f"SELECT meal_id, flag FROM meal_flag WHERE meal_id IN ({holes})", ids
         ):
             flags[meal_id].append(flag)
-        return [d.MealLog(**dict(r), flags=canonical_flags(flags[r["id"]])) for r in rows]
+        for meal_id, kind, target in self.conn.execute(
+            f"SELECT meal_id, kind, target FROM meal_mod WHERE meal_id IN ({holes}) "
+            "ORDER BY kind, target",
+            ids,
+        ):
+            mods[meal_id].append(d.MealMod(kind=kind, target=target))
+        # The numbers are read through the plate as it is now -- his choice,
+        # see `dashboard/plates.py` -- so the whole item table comes along. It
+        # is a few hundred rows at most.
+        items = self.plate_items()
+        return [
+            d.MealLog(
+                **dict(r),
+                flags=canonical_flags(flags[r["id"]]),
+                mods=mods[r["id"]],
+                macros=plates.meal_macros(r["preset"], mods[r["id"]], items),
+            )
+            for r in rows
+        ]
 
     def add_meal(
         self,
@@ -2744,6 +2766,7 @@ class Repository:
         flags: Iterable[MealFlag] = (),
         minute: int | None = None,
         label: str | None = None,
+        mods: Iterable[api.MealModRequest] = (),
     ) -> d.MealLog:
         """Append one meal.
 
@@ -2774,7 +2797,17 @@ class Repository:
             "INSERT INTO meal_flag (meal_id, flag) VALUES (?, ?)",
             [(row["id"], flag.value) for flag in written],
         )
-        return d.MealLog(**dict(row), flags=written)
+        # An add-on is a plate, so a new one joins the menu here exactly as a
+        # new name does -- with the words it travelled with.
+        mods = list(mods)
+        for mod in mods:
+            if mod.kind is ModKind.add:
+                self._name_meal(mod.target, mod.label)
+        self.conn.executemany(
+            "INSERT OR IGNORE INTO meal_mod (meal_id, kind, target) VALUES (?, ?, ?)",
+            [(row["id"], ModKind(mod.kind).value, mod.target) for mod in mods],
+        )
+        return self._meals([row])[0]
 
     def _name_meal(self, slug: str, label: str | None) -> None:
         """Make sure `slug`, and its parent if it has one, is on `meal_name`.
@@ -2795,6 +2828,136 @@ class Repository:
         words = label or slug.rpartition(".")[2].replace("_", " ")
         self.conn.execute(
             "INSERT OR IGNORE INTO meal_name (slug, label) VALUES (?, ?)", (slug, words)
+        )
+
+    # --- plates ---------------------------------------------------------------
+    #
+    # What a meal name is made of. See migration 42 and `dashboard/plates.py`.
+
+    def plate_items(self) -> dict[str, list[d.PlateItem]]:
+        """Every plate's items, in their order on the plate."""
+        out: dict[str, list[d.PlateItem]] = {}
+        for r in self.conn.execute("SELECT * FROM plate_item ORDER BY plate, position, name"):
+            row = dict(r)
+            out.setdefault(row.pop("plate"), []).append(
+                d.PlateItem(**{k: v for k, v in row.items() if k != "position"})
+            )
+        return out
+
+    def set_plate(
+        self,
+        slug: str,
+        label: str | None,
+        items: Sequence[d.PlateItem],
+        *,
+        replace: bool = False,
+    ) -> bool:
+        """Give a plate its items, making the name if it is new.
+
+        Without `replace`, a plate that already has items keeps them: an
+        estimate arriving from the batch must never write over a number he
+        corrected. With it -- the Doc he edited himself -- the list he wrote
+        is the list. Returns whether anything was written."""
+        self._name_meal(slug, label)
+        has = self.conn.execute(
+            "SELECT count(*) FROM plate_item WHERE plate = ?", (slug,)
+        ).fetchone()[0]
+        if has and not replace:
+            return False
+        self.conn.execute("DELETE FROM plate_item WHERE plate = ?", (slug,))
+        self.conn.executemany(
+            "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, protein, "
+            "carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (slug, i, item.name, item.grams, item.kcal, item.protein, item.carbs,
+                 item.fat, ItemSource(item.source).value, item.confidence)
+                for i, item in enumerate(items[:40])
+            ],
+        )
+        return True
+
+    def write_plate_item(self, body: api.PlateItemRequest) -> None:
+        """One item, as he typed it -- so `typed`, whatever it was before.
+
+        A rename (`was`) keeps the item's place on the plate, and carries any
+        meal that dropped it under the old name across to the new one: "no
+        ranch" must still mean no ranch once ranch is called ranch dressing."""
+        self._own_items(body.plate)
+        old = body.was or body.name
+        at = self.conn.execute(
+            "SELECT position FROM plate_item WHERE plate = ? AND name = ?", (body.plate, old)
+        ).fetchone()
+        if at is None:
+            self._name_meal(body.plate, None)
+            last = self.conn.execute(
+                "SELECT max(position) FROM plate_item WHERE plate = ?", (body.plate,)
+            ).fetchone()[0]
+            position = 0 if last is None else min(last + 1, 39)
+        else:
+            position = at[0]
+            self.conn.execute(
+                "DELETE FROM plate_item WHERE plate = ? AND name = ?", (body.plate, old)
+            )
+        self.conn.execute(
+            "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, protein, "
+            "carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'typed', NULL)",
+            (body.plate, position, body.name, body.grams, body.kcal, body.protein,
+             body.carbs, body.fat),
+        )
+        if old != body.name:
+            self.conn.execute(
+                "UPDATE OR IGNORE meal_mod SET target = ? WHERE kind = 'drop' AND target = ? "
+                "AND meal_id IN (SELECT id FROM meal_log WHERE preset = ? OR preset LIKE ?)",
+                (body.name, old, body.plate, f"{body.plate}.%"),
+            )
+
+    def _own_items(self, plate: str) -> None:
+        """Before a variation's items are touched, give it its own copy of
+        the ones it was borrowing. Correcting the chicken breast on "chicken
+        salad · extra chicken" is saying how this plate differs -- it must not
+        reach back and change the plain chicken salad."""
+        parent, dot, _ = plate.partition(".")
+        if not dot:
+            return
+        if self.conn.execute(
+            "SELECT 1 FROM plate_item WHERE plate = ? LIMIT 1", (plate,)
+        ).fetchone():
+            return
+        self._name_meal(plate, None)
+        self.conn.execute(
+            "INSERT INTO plate_item (plate, position, name, grams, kcal, protein, carbs, fat, "
+            "source, confidence) SELECT ?, position, name, grams, kcal, protein, carbs, fat, "
+            "source, confidence FROM plate_item WHERE plate = ?",
+            (plate, parent),
+        )
+
+    def delete_plate_item(self, plate: str, name: str) -> bool:
+        self._own_items(plate)
+        cur = self.conn.execute(
+            "DELETE FROM plate_item WHERE plate = ? AND name = ?", (plate, name)
+        )
+        return cur.rowcount > 0
+
+    def plate_mods_given(self) -> list[tuple[str, ModKind, str, dt.date]]:
+        """The modifiers listed for a plate before they were used, as
+        `(plate, kind, target, given)`."""
+        return [
+            (r["plate"], ModKind(r["kind"]), r["target"], dt.date.fromisoformat(r["given"]))
+            for r in self.conn.execute("SELECT * FROM plate_mod ORDER BY plate, kind, target")
+        ]
+
+    def give_plate_mod(
+        self, plate: str, kind: ModKind, target: str, given: dt.date, label: str | None = None
+    ) -> None:
+        """Offer a modifier on a plate from `given`. An add-on's plate is made
+        if it is new. Giving it again moves the grace forward."""
+        self._name_meal(plate, None)
+        if kind is ModKind.add:
+            self._name_meal(target, label)
+        self.conn.execute(
+            "INSERT INTO plate_mod (plate, kind, target, given) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (plate, kind, target) DO UPDATE SET given = excluded.given",
+            (plate, ModKind(kind).value, target, _iso(given)),
         )
 
     def meal_names(self) -> list[tuple[str, str, dt.date | None]]:

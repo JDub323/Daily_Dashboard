@@ -40,12 +40,13 @@ from __future__ import annotations
 import bisect
 import datetime as dt
 from collections import Counter, defaultdict
-from collections.abc import Hashable, Iterable, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from typing import TypeVar
 
+from . import plates
 from .models import api
 from .models import domain as d
-from .models.common import MealFlag
+from .models.common import MealFlag, ModKind
 
 EARN_LOGS = 2
 EARN_DAYS = 21
@@ -200,6 +201,52 @@ def usual_drinks(meals: Sequence[d.MealLog], drinks: Sequence[d.DrinkLog]) -> li
     ]
 
 
+def offered_mods(
+    slug: str,
+    family: Sequence[d.MealLog],
+    items: plates.Items,
+    labels: Mapping[str, str],
+    given: Iterable[tuple[ModKind, str, dt.date]],
+    clock: Kept,
+    today: dt.date,
+) -> list[api.OfferedMod]:
+    """The modifier chips a plate offers, commonest first.
+
+    The same rules as a name's place on the menu, one level down: a modifier
+    is offered while it was used on this plate's family inside the last thirty
+    kept days, or was listed for it (`given`) inside them. Used or not, after
+    thirty days of nothing it stops being a chip -- it is still one search away
+    on the phone, and one use brings it back.
+
+    The family is the base plate's, variations included, because "no ranch"
+    on the chicken salad is just as likely on the chicken salad with extra
+    chicken. A `drop` is only offered while the plate still has the item; an
+    `add` never offers the plate itself."""
+    have = {item.name for item in plates.items_for(slug, items)[0]}
+    uses: Counter[tuple[ModKind, str]] = Counter()
+    for meal in family:
+        if clock.between(meal.date, today) < HIDE_DAYS:
+            uses.update((ModKind(mod.kind), mod.target) for mod in meal.mods)
+    listed = {
+        (ModKind(kind), target): when
+        for kind, target, when in given
+        if clock.between(when, today) < HIDE_DAYS
+    }
+    out = []
+    for kind, target in {*uses, *listed}:
+        if kind is ModKind.drop and target not in have:
+            continue
+        if kind is ModKind.add and target == slug:
+            continue
+        words = (
+            f"no {target}"
+            if kind is ModKind.drop
+            else f"+ {labels.get(target) or target.rpartition('.')[2].replace('_', ' ')}"
+        )
+        out.append(api.OfferedMod(kind=kind, target=target, label=words, uses=uses[(kind, target)]))
+    return sorted(out, key=lambda mod: (-mod.uses, mod.kind is ModKind.drop, mod.label))
+
+
 def meal_menu(
     names: Iterable[tuple[str, str, dt.date | None]],
     meals: Sequence[d.MealLog],
@@ -207,6 +254,8 @@ def meal_menu(
     *,
     kept: Iterable[dt.date] | None = None,
     drinks: Sequence[d.DrinkLog] = (),
+    items: plates.Items | None = None,
+    given_mods: Iterable[tuple[str, ModKind, str, dt.date]] = (),
 ) -> list[api.MealName]:
     """Every name, with its standing as of `today`.
 
@@ -218,8 +267,14 @@ def meal_menu(
 
     `kept` is every day any meal was logged (`Repository.meal_days`); None
     reads every calendar day as kept. `drinks` is every drink on a day a named
-    meal was eaten (`Repository.meal_drinks`).
+    meal was eaten (`Repository.meal_drinks`). `items` is every plate's items
+    (`Repository.plate_items`) and `given_mods` the modifiers listed for a
+    plate before use (`Repository.plate_mods_given`).
     """
+    items = items or {}
+    given_by: dict[str, list[tuple[ModKind, str, dt.date]]] = defaultdict(list)
+    for plate, kind, target, when in given_mods:
+        given_by[plate].append((kind, target, when))
     clock = Kept(kept, today)
     by_slug: dict[str, list[d.MealLog]] = defaultdict(list)
     for meal in meals:
@@ -285,6 +340,17 @@ def meal_menu(
         if fills is None and dot:
             fills = learned(by_slug.get(parent, []))
             usual = usual_drinks(by_slug.get(parent, []), drinks)
+        made_of, borrowed = plates.items_for(slug, items)
+        base = parent if dot else slug
+        offered = offered_mods(
+            slug,
+            family(base),
+            items,
+            {name: words for name, (words, _) in table.items()},
+            [*given_by.get(base, []), *(given_by.get(slug, []) if dot else [])],
+            clock,
+            today,
+        )
         out.append(
             api.MealName(
                 slug=slug,
@@ -297,6 +363,10 @@ def meal_menu(
                 hours=hours,
                 count=len(rows),
                 last=dates[-1] if dates else None,
+                items=made_of,
+                borrowed=borrowed,
+                macros=plates.total(made_of),
+                mods=offered,
             )
         )
     return sorted(out, key=lambda name: name.slug)

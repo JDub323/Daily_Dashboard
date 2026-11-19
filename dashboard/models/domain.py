@@ -22,11 +22,13 @@ from .common import (
     DrinkTag,
     EntrySource,
     HealthMetric,
+    ItemSource,
     Low,
     MathStatus,
     MealFlag,
     MealSize,
     MealSlug,
+    ModKind,
     PaperStatus,
     ProblemKind,
     Provenance,
@@ -855,6 +857,51 @@ class BathroomLog(Base):
         return f"{self.hour:02d}:{self.minute or 0:02d}"
 
 
+class PlateItem(Base):
+    """One thing on a plate, with its numbers and where they came from.
+
+    Every number may be None, which means *not known* -- never zero. A plate
+    item with grams and no macros is a real state: he weighed it and nobody
+    has estimated it yet."""
+
+    name: str = Field(min_length=1, max_length=48)
+    grams: float | None = Field(default=None, gt=0, le=5000)
+    kcal: float | None = Field(default=None, ge=0, le=5000)
+    protein: float | None = Field(default=None, ge=0, le=500)
+    carbs: float | None = Field(default=None, ge=0, le=1000)
+    fat: float | None = Field(default=None, ge=0, le=500)
+    source: ItemSource = ItemSource.estimate
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    """0-1, on estimates only: how sure the estimate was. A packaged product
+    read off its label needs none."""
+
+
+class MealMod(Base):
+    """One modifier on one meal: `add` another plate (`target` is its slug)
+    or `drop` one of this plate's items (`target` is the item's name)."""
+
+    kind: ModKind
+    target: str = Field(min_length=1, max_length=64)
+
+
+class Macros(Base):
+    """What a meal or a plate adds up to.
+
+    Each total is the sum over the items that have that number. `partial` says
+    some item -- or the whole plate, when it has no items yet -- had none, so
+    the total is a floor rather than an answer. `source` is the least-trusted
+    provenance among the items (an estimate anywhere makes the sum an
+    estimate), and `confidence` the lowest an estimate gave."""
+
+    kcal: float | None = None
+    protein: float | None = None
+    carbs: float | None = None
+    fat: float | None = None
+    partial: bool = False
+    source: ItemSource = ItemSource.estimate
+    confidence: float | None = None
+
+
 class MealLog(Base):
     """One meal: when, how big, and how processed.
 
@@ -889,6 +936,15 @@ class MealLog(Base):
     puts it there, on the way in."""
 
     note: str | None = Field(default=None, max_length=200)
+
+    mods: list[MealMod] = Field(default_factory=list)
+    """What was added to or taken off the plate -- see `MealMod`."""
+
+    macros: Macros | None = None
+    """What it adds up to, read through its plate when the row is read -- his
+    choice: correcting a plate corrects every meal logged as it. None when
+    nothing it names has any items yet, which is every meal before plates had
+    numbers. `dashboard/plates.py` does the arithmetic."""
 
     @computed_field  # type: ignore[prop-decorator]
     @property
