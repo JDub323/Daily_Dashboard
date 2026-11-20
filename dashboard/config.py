@@ -96,6 +96,11 @@ class PathSettings(Base):
     """What you want to read, in your own words. Optional -- absent means the
     arXiv candidate stays in arXiv's own order. See `dashboard/interests.py`."""
 
+    rounds: str = "rounds.toml"
+    """The round cards: drafted boxing workouts, one focus per round, and any
+    timings beyond the bouts'. Hand-edited, read-only, tracked -- the cards are
+    drafts to take to a coach. See `dashboard/rounds.py`."""
+
     training: str = "training.toml"
     """The training plan -- what a day asks of you, as opposed to what you did.
 

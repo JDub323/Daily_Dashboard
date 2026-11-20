@@ -2643,6 +2643,108 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX meal_photo_state ON meal_photo (state);
         """,
     ),
+    (
+        45,
+        """
+        -- Boxing: the rounds, and a card for each spar. Asked for 2026-11-18,
+        -- the week the pit opened. See `dashboard/rounds.py`.
+        --
+        -- 1. A round, as done: one row per round. A child of the session it
+        --    was part of -- a round is a block inside a session, as a lift is,
+        --    and the session carries the RPE and minutes the load model reads.
+        --    He does not wear the watch boxing, so the phone's round clock is
+        --    the only thing that can time this work; `source` says whether the
+        --    seconds were clocked or typed in afterwards.
+        --
+        --    `mode` is CHECKed: these seven are counted per week the way sets
+        --    are counted per muscle group, so they are composition in
+        --    migration 33's sense. A new mode is a rebuild, which is the price
+        --    of the count being trustworthy. `card` is the opposite case -- an
+        --    id from `rounds.toml`, a file that is edited while the rows are
+        --    not -- so it is checked for shape at the boundary and nothing
+        --    here.
+        --
+        --    `seconds` is what ran: a paused round counts the time it was
+        --    running, and a round ended early counts what it got to. `planned`
+        --    is the length the clock was set to, so "ended a 2:00 round at
+        --    1:10" stays readable afterwards.
+        CREATE TABLE round_log (
+            id          INTEGER PRIMARY KEY,
+            session_id  INTEGER NOT NULL REFERENCES training_session (id) ON DELETE CASCADE,
+            n           INTEGER NOT NULL CHECK (n BETWEEN 1 AND 99),
+            mode        TEXT NOT NULL CHECK (mode IN (
+                            'shadow', 'bag', 'mitts', 'speed_bag', 'slip_bag',
+                            'rope', 'spar')),
+            seconds     INTEGER NOT NULL CHECK (seconds BETWEEN 1 AND 900),
+            planned     INTEGER CHECK (planned IS NULL OR planned BETWEEN 10 AND 900),
+            started     TEXT CHECK (started IS NULL OR (started IS strftime('%H:%M', started)
+                                                       AND started < '24:00')),
+            card        TEXT CHECK (card IS NULL OR length(card) BETWEEN 2 AND 32),
+            source      TEXT NOT NULL CHECK (source IN ('clock', 'typed')),
+            UNIQUE (session_id, n)
+        ) STRICT;
+
+        CREATE INDEX round_log_session ON round_log (session_id);
+
+        -- 2. One spar, against one partner. He changed the card on the day:
+        --    who it was and how strong, and his own offense, defense and
+        --    cardio, 1-5 with 5 good. `strength` is the partner's, against
+        --    him: 1 much weaker, 3 even, 5 much stronger -- the one scale here
+        --    where the middle is the ordinary answer.
+        --
+        --    `head` is a rough count of hard shots taken to the head, in
+        --    buckets because a rough count is all anyone can give an hour
+        --    later, and a bucket says how rough it is. It is the number that
+        --    matters most after last year's concussion protocol.
+        --
+        --    `film` is a link, added at the time or later -- someone else
+        --    films and sends it on. Several spars per session are allowed: a
+        --    session is an evening, a spar is a partner.
+        CREATE TABLE spar_log (
+            id          INTEGER PRIMARY KEY,
+            session_id  INTEGER NOT NULL REFERENCES training_session (id) ON DELETE CASCADE,
+            opponent    TEXT CHECK (opponent IS NULL OR length(opponent) BETWEEN 1 AND 40),
+            strength    INTEGER NOT NULL CHECK (strength BETWEEN 1 AND 5),
+            rounds      INTEGER NOT NULL CHECK (rounds BETWEEN 1 AND 20),
+            round_s     INTEGER NOT NULL CHECK (round_s BETWEEN 30 AND 600),
+            rounds_source TEXT NOT NULL CHECK (rounds_source IN ('clock', 'typed')),
+            offense     INTEGER NOT NULL CHECK (offense BETWEEN 1 AND 5),
+            defense     INTEGER NOT NULL CHECK (defense BETWEEN 1 AND 5),
+            cardio      INTEGER NOT NULL CHECK (cardio BETWEEN 1 AND 5),
+            head        TEXT NOT NULL CHECK (head IN ('0', '1-2', '3-5', '6-10', '11+')),
+            film        TEXT CHECK (film IS NULL OR (length(film) BETWEEN 10 AND 500
+                                                     AND film LIKE 'http%')),
+            note        TEXT CHECK (note IS NULL OR length(note) BETWEEN 1 AND 200)
+        ) STRICT;
+
+        CREATE INDEX spar_log_session ON spar_log (session_id);
+
+        -- 3. `neck` joins the feel log's symptoms, so the morning after a spar
+        --    can ask about it beside `headache`. A CHECK cannot be widened in
+        --    place, so the table is rebuilt; nothing references it, and its
+        --    rows are copied across unchanged.
+        ALTER TABLE feel_tag RENAME TO feel_tag_old;
+
+        CREATE TABLE feel_tag (
+            feel_id   INTEGER NOT NULL REFERENCES feel_log (id) ON DELETE CASCADE,
+            tag       TEXT NOT NULL CHECK (tag IN (
+                          'sleepy', 'drained', 'malaise', 'flat',
+                          'down', 'on_edge', 'irritable',
+                          'sore_throat', 'stuffy', 'cough', 'feverish', 'achy',
+                          'headache', 'shaky', 'dizzy', 'hungry', 'thirsty',
+                          'nauseous', 'gut', 'sore', 'hurt', 'neck', 'foggy')),
+            severity  INTEGER CHECK (severity IS NULL OR severity BETWEEN 1 AND 3),
+            CHECK ((severity IS NULL) = (tag IN (
+                'sleepy', 'drained', 'malaise', 'flat', 'down', 'on_edge', 'irritable'))),
+            PRIMARY KEY (feel_id, tag)
+        ) STRICT;
+
+        INSERT INTO feel_tag (feel_id, tag, severity)
+            SELECT feel_id, tag, severity FROM feel_tag_old;
+
+        DROP TABLE feel_tag_old;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

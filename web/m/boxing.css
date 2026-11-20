@@ -1,0 +1,185 @@
+/* Boxing: the session tab's round clock, the week's rounds, the round cards
+   and the spar card. Its own sheet, imported by `style.css`, because several
+   pieces of work edit that one at once; same tokens, same controls. */
+
+/* --- the session tab's two sides ------------------------------------------
+   `log | round clock`, the eat tab's switch. Each cap in its own hue before it
+   is pressed: the log in the session's coral, the clock in a bell amber that
+   appears nowhere else on this tab. */
+:root { --hue-ring: #e39b4f; --lit-ring: #f0bf88; --off-ring: #b38a63; }
+.intake-cap[data-side="log"]   { color: var(--off-session); border-color: color-mix(in srgb, var(--hue-session) 30%, transparent); }
+.intake-cap[data-side="clock"] { color: var(--off-ring);    border-color: color-mix(in srgb, var(--hue-ring) 30%, transparent); }
+.intake-cap[data-side="clock"].on {
+  color: var(--lit-ring);
+  border-color: color-mix(in srgb, var(--hue-ring) 62%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hue-ring) 22%, transparent),
+                                      color-mix(in srgb, var(--hue-ring) 5%, transparent));
+  box-shadow: inset 0 -2px 0 var(--hue-ring), inset 0 1px 0 rgba(255,255,255,.10);
+}
+
+/* Six and four across: the spar card's rounds and lengths, and the round
+   lengths, each of which wrapped one cap onto a row of its own at five.
+   Two classes, because this sheet is imported ahead of `style.css` and its
+   `.opts` would otherwise win on order. */
+.opts.opts-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.opts.opts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.opts-6 .opt.num { font-size: 14px; letter-spacing: 0; }
+
+/* A text button in a question's head: "read the card", "remove". */
+.q-link {
+  margin-left: auto;
+  font: inherit; font-size: var(--t-meta);
+  color: var(--tab-text); background: none; border: 0; padding: var(--s1) 0;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+
+/* --- the week: rounds by mode, with the baseline from before the pit ------- */
+.wk-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s2); }
+.wk-cell {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: var(--s2) 2px; border: 1px solid var(--border-soft);
+}
+.wk-n { font-family: var(--font-display); font-weight: 700; font-size: var(--t-head); line-height: 1.1; color: var(--faint); }
+.wk-cell.has .wk-n { color: var(--tab-text); }
+.wk-k { font-family: var(--font-display); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+.wk-was { font-size: 9px; color: var(--faint); }
+.wk-spar { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s3); }
+.wk-spar-n { font-family: var(--font-display); font-weight: 700; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.wk-days { display: flex; gap: 3px; }
+.wk-days i {
+  font-style: normal; width: 22px; height: 22px; display: grid; place-items: center;
+  font-family: var(--font-display); font-size: 9px; color: var(--faint);
+  border: 1px solid var(--border-soft);
+}
+.wk-days i.today { border-color: var(--dim); color: var(--fg); }
+.wk-days i.on { background: color-mix(in srgb, var(--tab) 35%, transparent); color: var(--fg); border-color: var(--tab); }
+.wk-days i.bad { background: color-mix(in srgb, var(--bad) 40%, transparent); border-color: var(--bad); }
+.wk-verdict { font-size: var(--t-meta); color: var(--dim); }
+.wk-spar.bad .wk-spar-n, .wk-spar.bad .wk-verdict { color: var(--bad); }
+
+/* --- a card, readable in full: for a coach, or for whoever holds ---------- */
+.card-read {
+  margin-top: var(--s3); padding: var(--s3) var(--s4);
+  background: var(--panel); border-left: 3px solid var(--tab);
+  display: flex; flex-direction: column; gap: var(--s2);
+}
+.card-title { display: flex; flex-direction: column; gap: 2px; }
+.card-name { font-family: var(--font-display); font-weight: 700; font-size: var(--t-lede); letter-spacing: .06em; text-transform: uppercase; }
+.card-meta { font-size: var(--t-meta); color: var(--dim); }
+.card-draft { margin: 0; font-size: var(--t-meta); color: var(--faint); font-style: italic; }
+.card-aim, .card-line, .card-holder { margin: 0; font-size: var(--t-body); line-height: 1.45; }
+.card-aim.under { margin-top: var(--s2); color: var(--dim); font-size: var(--t-meta); }
+.card-holder, .card-hold { color: var(--accent); }
+.card-rounds { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: var(--s2); }
+.card-rounds li { font-size: var(--t-body); line-height: 1.4; }
+.card-do { display: block; }
+.card-hold { display: block; font-size: 13px; }
+.card-error { color: var(--bad); font-size: var(--t-meta); }
+
+.go.commit.ring-start { margin-top: 0; min-height: 64px; font-size: 13px; }
+
+.stepper { display: flex; align-items: center; gap: var(--s2); }
+.stepper .opt { width: 48px; }
+.stepper-n { min-width: 2.5ch; text-align: center; font-family: var(--font-display); font-weight: 700; font-size: var(--t-head); }
+.custom { margin-top: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+
+.waiting-line { margin: 0 0 var(--s3); }
+.waiting-line, .box-sum { font-size: var(--t-body); }
+.waiting .go.small { width: 100%; }
+.box-note { font-size: var(--t-meta); color: var(--faint); margin: 0 0 var(--s4); }
+
+/* Where a number came from, beside it: `clock` or `typed`. */
+.box-src {
+  font-family: var(--font-display); font-size: 8px; letter-spacing: .16em; text-transform: uppercase;
+  padding: 2px 5px; border: 1px solid var(--border-soft); color: var(--dim); white-space: nowrap;
+}
+.box-clocked { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.box-clocked .box-sum { flex: 1; min-width: 0; }
+.box-clocked.held .box-sum { color: var(--faint); text-decoration: line-through; }
+.box-typed { margin-bottom: var(--s3); display: flex; flex-direction: column; gap: var(--s2); }
+.box-typed-head { display: flex; align-items: center; gap: var(--s2); }
+.box-mode { flex: 1; font-size: var(--t-body); }
+.box-typed .opts.ask { outline: 1px dashed color-mix(in srgb, var(--tab) 40%, transparent); outline-offset: 2px; }
+.use-clock { width: 100%; margin-top: var(--s2); }
+
+/* --- the spar card ------------------------------------------------------------- */
+.spar-q { margin-bottom: var(--s3); }
+.spar-k { display: flex; align-items: baseline; gap: var(--s3); margin-bottom: var(--s2);
+          font-size: var(--t-meta); color: var(--dim); }
+.spar-q.bad { box-shadow: -3px 0 0 var(--bad); padding-left: var(--s2); }
+.spar-q .opts + .opts { margin-top: var(--s2); }
+.spar-names { margin-top: var(--s2); }
+.spar-clock, .spar-more { width: 100%; margin-top: var(--s2); }
+
+/* --- the round clock ------------------------------------------------------------
+   Laid over the whole app and built once per run by `ring.js`, never by
+   `draw()`. The whole of it is the pause button, so nothing inside it but the
+   two corner buttons takes a tap of its own. Appended to <body>, outside
+   #shell, so it sets the session's hue for itself. */
+body.ring-up { overflow: hidden; }
+.ring {
+  --tab: var(--hue-session); --tab-text: var(--lit-session);
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; flex-direction: column; align-items: center;
+  gap: var(--s3);
+  padding: calc(env(safe-area-inset-top) + var(--s3)) var(--s4) calc(env(safe-area-inset-bottom) + var(--s4));
+  background: var(--bg);
+  color: var(--fg);
+  text-align: center;
+  user-select: none; -webkit-user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+  overflow: hidden;
+}
+.ring-top { align-self: stretch; display: flex; align-items: center; gap: var(--s3); }
+.ring-what { flex: 1; min-width: 0; font-size: var(--t-meta); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring-btn {
+  font-family: var(--font-display); font-weight: 700; font-size: 10px; letter-spacing: .16em; text-transform: uppercase;
+  color: var(--dim); background: none; border: 1px solid var(--border-soft); min-height: 40px; padding: 0 var(--s3);
+  cursor: pointer;
+}
+.ring-btn[hidden] { display: none; }
+.ring-pips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-top: var(--s2); }
+.ring-pips i { width: 14px; height: 14px; border: 1px solid var(--dim); }
+.ring-pips i.done { background: var(--gold); border-color: var(--gold); }
+.ring-pips i.now { background: var(--tab); border-color: var(--tab); }
+.ring-phase {
+  font-family: var(--font-display); font-weight: 700; font-size: 15px; letter-spacing: .2em; text-transform: uppercase;
+  color: var(--tab-text); margin-top: var(--s3);
+}
+.ring-digits {
+  font-family: var(--font-display); font-weight: 700;
+  font-size: min(31vw, 30vh); line-height: 1; letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.ring-digits.long { font-size: min(23vw, 24vh); }
+.ring-seg { min-height: 1.4em; font-family: var(--font-display); font-weight: 700; font-size: 16px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.ring-seg[data-index="1"] { color: var(--bad); }
+.ring-focus { max-width: 32ch; font-size: 22px; line-height: 1.35; text-wrap: balance; }
+.ring-holder { max-width: 34ch; font-size: 19px; line-height: 1.35; color: var(--accent); text-wrap: balance; }
+.ring-every, .ring-between { max-width: 36ch; font-size: 15px; line-height: 1.4; color: var(--dim); }
+.ring-focus:empty, .ring-holder:empty, .ring-every:empty, .ring-between:empty, .ring-seg:empty { display: none; }
+.ring-foot { margin-top: auto; font-size: var(--t-meta); color: var(--faint); }
+.ring-done { display: flex; flex-direction: column; align-items: stretch; gap: var(--s2); align-self: stretch; }
+.ring-done:empty { display: none; }
+
+/* Phases. The round is white on black; the rest is cool; the count-in dim;
+   the last ten seconds of either go red; done is gold. */
+.ring[data-phase="rest"] .ring-digits { color: var(--accent); }
+.ring[data-phase="rest"] .ring-phase { color: var(--accent); }
+.ring[data-phase="ready"] .ring-digits { color: var(--dim); }
+.ring.warn .ring-digits { color: var(--bad); }
+.ring[data-phase="done"] .ring-digits, .ring[data-phase="done"] .ring-phase { color: var(--gold-text); }
+.ring.paused .ring-digits { opacity: .4; }
+.ring.paused .ring-foot { color: var(--gold-text); }
+
+/* Every bell flashes the whole screen: the bell you cannot hear over the pit
+   is the one you see from the far side of the bag. */
+@keyframes ring-flash { from { background: color-mix(in srgb, var(--fg) 55%, var(--bg)); } to { background: var(--bg); } }
+@keyframes ring-flash-warn { from { background: color-mix(in srgb, var(--bad) 45%, var(--bg)); } to { background: var(--bg); } }
+.ring.flash { animation: ring-flash .7s ease-out; }
+.ring.flash-warn { animation: ring-flash-warn .5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ring.flash, .ring.flash-warn { animation-duration: .25s; } }
+
+.ring-haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }

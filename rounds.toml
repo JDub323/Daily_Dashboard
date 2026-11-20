@@ -1,0 +1,242 @@
+# Round cards: drafted boxing workouts, one focus per round.
+#
+# Hand-edited. The server reads this and never writes it; the phone's round
+# clock shows the current round's focus during the round and the next one's
+# during the rest. Tracked in git, and that is deliberate: every card here is a
+# DRAFT, written to be taken to Jake or another club coach and changed. Once a
+# coach has gone over one, set `draft = false` on it.
+#
+# Written 2026-11-18 from athlete.toml: goals ranked coordination and technique
+# first, muscular endurance second; and the 2026 bout -- outranged, nerves,
+# breathing went first. Range, Counter and Engine are the three drafts from the
+# fighter-profile page's Dash tab.
+#
+# A card:
+#   id, name      id is lowercase_with_underscores and must stay put once rounds
+#                 have been logged against it (each round stores the id).
+#   mode          shadow | bag | mitts | speed_bag | slip_bag | rope | spar
+#   rounds, round_s, rest_s
+#   aim           why the card exists, in a line
+#   holder        for mitts: a note to whoever holds, who has not read the card
+#   before/after  what to do around it
+#   every         a line that holds for every round
+#   between       what to do in the rest
+#   split         seconds; cuts each round into segments, cycled, with a beep
+#                 at each change. split_names names them, one per segment.
+#   [[card.round]] one per round, in order: `do`, and for mitts `holder`.
+#                 Either give exactly `rounds` of these, or give `every` alone.
+#
+# The bout timings (3 x 1:15, 3 x 1:30, 3 x 2:00, 1:00 rest) and the club's mitts
+# circuit come from athlete.toml. Add other timings here as [[preset]].
+
+[[preset]]
+name = "long rounds"
+rounds = 6
+round_s = 180
+rest_s = 60
+
+
+# --- range: the first thing that went wrong last year -------------------------
+
+[[card]]
+id = "range"
+name = "Range"
+mode = "bag"
+rounds = 6
+round_s = 120
+rest_s = 60
+aim = "Coordination first, and the bout was lost on range: find the end of the jab, and leave after every exchange."
+before = "Double-end bag if there is one free; the heavy bag otherwise."
+between = "Walk. Breathe in through the nose, out long. Shoulders down."
+
+[[card.round]]
+do = "Jab only. Touch at full extension, step back out, reset."
+
+[[card.round]]
+do = "Jab-cross, then pivot or step out. Finish every combination moving."
+
+[[card.round]]
+do = "Double jab to close the distance, cross, roll out."
+
+[[card.round]]
+do = "Feint the jab, step in, real jab. Change the rhythm."
+
+[[card.round]]
+do = "Pull back from an imagined jab, return the cross."
+
+[[card.round]]
+do = "Free at 80%, out of range between exchanges. Last 15 s all out."
+
+
+# --- counter: his style, a counter / out-boxer --------------------------------
+
+[[card]]
+id = "counter"
+name = "Counter"
+mode = "slip_bag"
+rounds = 5
+round_s = 120
+rest_s = 60
+aim = "Counter-punching is his style: slip, then hit back, then move."
+after = "Finish with a round on the double-end bag if one is free."
+every = "Never stand still after a counter."
+between = "Breathe out long. Shoulders down. Name the next round's counter to yourself."
+
+[[card.round]]
+do = "Slip outside, return the jab."
+
+[[card.round]]
+do = "Slip inside, return the cross."
+
+[[card.round]]
+do = "Roll under, hook back."
+
+[[card.round]]
+do = "Parry, jab, cross."
+
+[[card.round]]
+do = "Mixed. Call your own."
+
+
+# --- engine: muscular endurance, at the final's timing ------------------------
+
+[[card]]
+id = "engine"
+name = "Engine"
+mode = "bag"
+rounds = 6
+round_s = 120
+rest_s = 60
+aim = "Muscular endurance at bout-3 timing, and the breathing that went first: pace in round three."
+before = "Three rounds of shadow first, to find your range."
+after = "Close with three on the speed bag: hands up, small circles."
+every = "Sharp exhale on every punch."
+between = "Walk, breathe through the nose, drop the shoulders. With a strap: heart rate at the bell and at the end of rest."
+split = [20, 10]
+split_names = ["steady combinations", "all-out straights"]
+
+
+# --- mitts: the club circuit, written for whoever is holding -------------------
+
+[[card]]
+id = "mitts_range"
+name = "Mitts: range and counter"
+mode = "mitts"
+rounds = 6
+round_s = 120
+rest_s = 60
+aim = "Range and counters with a live target. Fits the club's 6 x 2:00 circuit."
+holder = "Hold where his punch ends, not in front of your face. One call at a time; slow and correct beats fast."
+between = "Swap if it is your turn to hold. Breathe out long."
+
+[[card.round]]
+do = "Jab to the mitt at full extension. Step back out after every one."
+holder = "Hold at the end of his jab. Take half a step back now and then so he has to find the distance."
+
+[[card.round]]
+do = "Jab-cross, then pivot or step out left."
+holder = "Call 1 or 1-2. After the 2, tap his right shoulder lightly: he should already be moving."
+
+[[card.round]]
+do = "Slip outside his jab, return 1-2."
+holder = "Throw a slow jab at his head, then show the 1-2 straight after."
+
+[[card.round]]
+do = "Catch the right, return 2-3-2."
+holder = "Throw a slow right hand. Show cross, hook, cross."
+
+[[card.round]]
+do = "Double jab to close, cross, roll out."
+holder = "Back up while he jabs; stop when he is in range for the cross. Swing a slow hook for him to roll under."
+
+[[card.round]]
+do = "Free at 80%, out of range between exchanges. Last 15 s all out."
+holder = "Mix the calls from rounds 1-5. At 1:45 call OUT and hold straights to the bell."
+
+
+# --- shadow: bout 1, rehearsed ---------------------------------------------------
+
+[[card]]
+id = "bout_shadow"
+name = "Shadow: bout 1"
+mode = "shadow"
+rounds = 3
+round_s = 75
+rest_s = 60
+aim = "Rehearse bout 1 at its own timing. Last year nerves cost the range, and breathing went first."
+between = "Sit as in the corner. In through the nose for 4, out for 6. Shoulders down."
+
+[[card.round]]
+do = "Jab and move. Find your range on him; exhale on every punch."
+
+[[card.round]]
+do = "Same, plus one counter every time he jabs: slip, 1-2, move."
+
+[[card.round]]
+do = "Bout pace for the whole round. Breathe out through every combination; finish moving."
+
+
+# --- speed bag ---------------------------------------------------------------------
+
+[[card]]
+id = "speed_bag"
+name = "Speed bag"
+mode = "speed_bag"
+rounds = 3
+round_s = 120
+rest_s = 60
+aim = "Hand speed and rhythm: coordination, goal one."
+every = "Hands up by the chin. Small circles, steady rhythm."
+
+[[card.round]]
+do = "Single right, single left. Find the rhythm before any speed."
+
+[[card.round]]
+do = "Doubles: two with each hand."
+
+[[card.round]]
+do = "Alternate fists every three. Last 20 s as fast as stays clean."
+
+
+# --- rope ----------------------------------------------------------------------------
+
+[[card]]
+id = "rope"
+name = "Rope"
+mode = "rope"
+rounds = 3
+round_s = 180
+rest_s = 60
+aim = "Warm-up and footwork. Light on the feet for the ankle."
+every = "Balls of the feet, shoulders loose, breathe through the nose."
+
+[[card.round]]
+do = "Basic bounce. Find an even rhythm."
+
+[[card.round]]
+do = "Boxer skip, foot to foot."
+
+[[card.round]]
+do = "Mix it. Last 30 s fast."
+
+
+# --- spar prep: one thing a round ----------------------------------------------------
+
+[[card]]
+id = "spar_plan"
+name = "Spar: one thing a round"
+mode = "spar"
+rounds = 3
+round_s = 120
+rest_s = 60
+aim = "Go in with a plan. Each round has one job, from last year's loss."
+between = "Breathe out long. Say the next round's job out loud."
+
+[[card.round]]
+do = "Jab first. Win the range before anything else."
+
+[[card.round]]
+do = "Counter his jab: slip, return, move."
+
+[[card.round]]
+do = "Stay calm when hit: cover, move, reset. Breathe out on every punch."

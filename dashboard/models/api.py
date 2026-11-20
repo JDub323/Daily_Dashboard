@@ -57,6 +57,7 @@ from .common import (
     canonical_tags,
     span_hours,
 )
+from .boxing import BoxingPanel, RoundEntry, SparEntry, check_spars
 from .domain import (
     MAX_SENTENCES,
     SENTENCES,
@@ -534,6 +535,18 @@ class SessionRequest(DateBody):
 
     Defaulted for the reason every field above it is: a body queued by a build
     before this existed is still a legal body."""
+
+    rounds: list[RoundEntry] = Field(default_factory=list, max_length=60)
+    """The rounds this session held, off the round clock or typed in -- see
+    `models/boxing.py`. Ride on the session for the reason `lifts` do."""
+
+    spars: list[SparEntry] = Field(default_factory=list, max_length=6)
+    """One spar card per partner, on a sparring session only."""
+
+    @model_validator(mode="after")
+    def _spars_on_sparring(self) -> SessionRequest:
+        check_spars(self.kind, self.spars)
+        return self
 
     @model_validator(mode="after")
     def _one_line_per_lift(self) -> SessionRequest:
@@ -2184,6 +2197,10 @@ class HealthPanel(Base):
     plan: TrainingPlan | None = None
     """None when there is no `training.toml` at all -- no camp on, and the tab
     goes back to being the log it was before."""
+
+    boxing: BoxingPanel | None = None
+    """The round clock's presets and cards, and the rounds and spars it counts
+    the week from. See `dashboard/rounds.py`."""
 
 
 class DashboardState(Base):

@@ -651,7 +651,7 @@ export const SYMPTOM_GROUPS = [
     [null, "thirsty", "thirsty"], [null, "nauseous", "nauseous"], [null, "gut", "gut"],
   ]],
   ["body & head", [
-    [null, "sore", "sore"], [null, "hurt", "hurt"], [null, "foggy", "foggy"],
+    [null, "sore", "sore"], [null, "hurt", "hurt"], [null, "neck", "neck"], [null, "foggy", "foggy"],
   ]],
 ];
 

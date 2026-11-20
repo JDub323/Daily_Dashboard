@@ -964,6 +964,9 @@ class Symptom(StrEnum):
     gut = "gut"
     sore = "sore"
     hurt = "hurt"
+    neck = "neck"
+    """Neck pain or stiffness. Added 2026-11-18 for the morning after a spar,
+    which asks about this and `headache` -- see `rounds.spar_check`."""
     foggy = "foggy"
 
 
@@ -976,6 +979,44 @@ line, together with `Tired.malaise`, to decide whether to say so."""
 FEEL_NOTE_MAX = 40
 """How long the `other` box may be. The phone's box stops at the same number;
 `logs.js` carries it as `FEEL_NOTE_MAX` and the contract test holds them level."""
+
+
+class RoundMode(StrEnum):
+    """What a round of boxing was. His seven, confirmed 2026-11-18.
+
+    Counted per week the way sets are counted per muscle group, so the list is
+    CHECKed in `round_log` (migration 45). Uppercut and water bags count as
+    `bag`; the reflex ball counts as `slip_bag`. `rope` is counted beside the
+    punching rounds rather than among them -- it is the warm-up, not the work.
+    `web/m/rounds.js` carries the same seven as `MODES`, and
+    `tests/test_rounds.py` holds the two level."""
+
+    shadow = "shadow"
+    bag = "bag"
+    mitts = "mitts"
+    speed_bag = "speed_bag"
+    slip_bag = "slip_bag"
+    rope = "rope"
+    spar = "spar"
+
+
+class Measured(StrEnum):
+    """Where a number came from: off a clock, or typed in afterwards."""
+
+    clock = "clock"
+    typed = "typed"
+
+
+class HeadShots(StrEnum):
+    """A rough count of hard shots taken to the head in one spar. Buckets,
+    because an hour later a rough count is all anyone has -- and a bucket says
+    how rough it is."""
+
+    none = "0"
+    few = "1-2"
+    some = "3-5"
+    many = "6-10"
+    lots = "11+"
 
 
 def canonical_feel(words: Iterable[str], enum: type[StrEnum]) -> list:

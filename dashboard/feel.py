@@ -43,7 +43,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import health
+from . import health, rounds
 from .models import api
 from .models import domain as d
 from .models.common import SICK, Symptom, Tired, clock_minutes
@@ -143,9 +143,21 @@ def ping_states(
     return out
 
 
-def message(window: Any, date: dt.date, slot: int) -> dict[str, str]:
+def message(window: Any, date: dt.date, slot: int, *, sparred: bool = False) -> dict[str, str]:
     """What a ping says. `url` is where tapping it lands: the phone app, on the
-    feel tab, knowing which ping it is answering."""
+    feel tab, knowing which ping it is answering.
+
+    `sparred` is the first ping of the morning after a spar, which asks about
+    the two things a spar leaves behind. The feel tab puts `headache` and
+    `neck` at the top that day whether or not this ping arrives -- the laptop
+    may have slept through it, or not been told about the spar yet."""
+    if sparred:
+        return {
+            "title": "after yesterday's spar",
+            "body": "any headache? neck? — and energy and mood",
+            "tag": f"feel-{date.isoformat()}-{slot}",
+            "url": f"./?ping={date.isoformat()}.{slot}",
+        }
     return {
         "title": "how do you feel?",
         "body": f"the {window.name} check — energy and mood, two taps",
@@ -192,7 +204,10 @@ def _tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> 
         if sent is not None or any(answers(entry, start, end) for entry in feels):
             continue
         if clock_minutes(due) <= minute <= end:
-            reached = (send or send_all)(cfg, repo, message(window, today, slot))
+            sparred = slot == 0 and rounds.sparred_on(repo, today - dt.timedelta(days=1))
+            reached = (send or send_all)(
+                cfg, repo, message(window, today, slot, sparred=sparred)
+            )
             repo.mark_ping_sent(today, slot, f"{now:%H:%M}")
             log.info("feel ping %s sent to %d phone(s)", window.name, reached)
             fired += 1
@@ -795,6 +810,7 @@ SUSPECTS: dict[str, list[str]] = {
     "gut": ["quality", "meal", "alcohol"],
     "sore": ["load2", "week"],
     "hurt": ["load2", "week"],
+    "neck": ["load2", "week"],
     "foggy": ["sleep", "felt", "fluid", "caffeine", "alcohol", "quality"],
     # An energy or mood at 2 with no kind tapped: the kinds' suspects together.
     "tired": ["sleep", "load2", "week", "rhr", "battery", "meal", "fluid"],

@@ -3671,3 +3671,85 @@ class Repository:
 
     def is_empty(self) -> bool:
         return self.conn.execute("SELECT COUNT(*) FROM rating_event").fetchone()[0] == 0
+
+    # -- boxing: rounds and spars ---------------------------------------------
+    #
+    # Children of `training_session`, written in the same transaction as the
+    # session they came with -- see `models/boxing.py`. Kept in a block of
+    # their own at the foot of the class rather than threaded through
+    # `add_session`, so the session's own signature stays what it was.
+
+    def add_rounds(self, session_id: int, rounds: Sequence[Any]) -> None:
+        """One row per round, numbered in the order given."""
+        self.conn.executemany(
+            "INSERT INTO round_log (session_id, n, mode, seconds, planned, started, card, source) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (session_id, n, str(r.mode), r.seconds, r.planned, r.started, r.card, str(r.source))
+                for n, r in enumerate(rounds, start=1)
+            ],
+        )
+
+    def add_spars(self, session_id: int, spars: Sequence[Any]) -> None:
+        self.conn.executemany(
+            "INSERT INTO spar_log (session_id, opponent, strength, rounds, round_s, rounds_source,"
+            " offense, defense, cardio, head, film, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    session_id, s.opponent, s.strength, s.rounds, s.round_s, str(s.rounds_source),
+                    s.offense, s.defense, s.cardio, str(s.head), s.film, s.note,
+                )
+                for s in spars
+            ],
+        )
+
+    def rounds_between(self, start: dt.date, end: dt.date) -> list[Any]:
+        """Every round on a session dated `start` to `end`, inclusive."""
+        from ..models.boxing import RoundLog
+
+        rows = self.conn.execute(
+            "SELECT r.*, s.date FROM round_log r "
+            "JOIN training_session s ON s.id = r.session_id "
+            "WHERE s.date BETWEEN ? AND ? ORDER BY s.date, r.session_id, r.n",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        return [RoundLog(**dict(r)) for r in rows]
+
+    def spars_between(self, start: dt.date, end: dt.date) -> list[Any]:
+        from ..models.boxing import SparLog
+
+        rows = self.conn.execute(
+            "SELECT p.*, s.date FROM spar_log p "
+            "JOIN training_session s ON s.id = p.session_id "
+            "WHERE s.date BETWEEN ? AND ? ORDER BY s.date, p.id",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        return [SparLog(**dict(r)) for r in rows]
+
+    def spar_days(self, start: dt.date, end: dt.date) -> list[dt.date]:
+        """Days with a spar on them: a spar card, or a sparring session that was
+        not a touch spar. See `BoxingPanel.spar_days` for why touch is out."""
+        rows = self.conn.execute(
+            "SELECT s.date FROM training_session s "
+            "WHERE s.date BETWEEN ? AND ? AND ("
+            "  EXISTS (SELECT 1 FROM spar_log p WHERE p.session_id = s.id)"
+            "  OR (s.kind = 'sparring' AND (s.focus IS NULL OR s.focus <> 'sparring.touch'))"
+            ") GROUP BY s.date ORDER BY s.date",
+            (_iso(start), _iso(end)),
+        ).fetchall()
+        return [dt.date.fromisoformat(r["date"]) for r in rows]
+
+    def opponents(self, limit: int = 12) -> list[str]:
+        """Partners named on a spar card, most recently sparred first."""
+        rows = self.conn.execute(
+            "SELECT p.opponent, MAX(s.date || printf('%09d', p.id)) AS last FROM spar_log p "
+            "JOIN training_session s ON s.id = p.session_id "
+            "WHERE p.opponent IS NOT NULL GROUP BY lower(p.opponent) ORDER BY last DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [r["opponent"] for r in rows]
+
+    def set_spar_film(self, spar_id: int, film: str | None) -> bool:
+        cur = self.conn.execute("UPDATE spar_log SET film = ? WHERE id = ?", (film, spar_id))
+        return cur.rowcount > 0

@@ -19,6 +19,8 @@
 @import url("../tokens.css");
 @import url("../chrome.css");
 @import url("../splash.css");
+/* The round clock and the spar card -- see the head of that sheet. */
+@import url("./boxing.css");
 
 * { box-sizing: border-box; }
 

@@ -79,6 +79,7 @@ from .feeds import FeedError, Feeds
 from .llm import LlmError
 from .models import api
 from .models import domain as dom
+from .models.boxing import SparFilmRequest
 from .models.profile import AthleteProfile
 from .models.common import DayMode, Deck, PaperStatus, Track
 from .models.domain import PokedokuResult, WordleResult
@@ -2014,7 +2015,7 @@ def _register(app: FastAPI) -> None:
 
     @app.post("/api/session")
     def session_add(cfg: Cfg, repo: Repo, body: api.SessionRequest) -> api.HealthPanel:
-        repo.add_session(
+        logged = repo.add_session(
             body.date,
             body.kind,
             body.rpe,
@@ -2026,6 +2027,9 @@ def _register(app: FastAPI) -> None:
             started=body.started,
             lifts=[(e.lift, e.sets, e.reps, e.seconds, e.weight) for e in body.lifts],
         )
+        # The boxing children, in the same transaction -- see `models/boxing.py`.
+        repo.add_rounds(logged.id, body.rounds)
+        repo.add_spars(logged.id, body.spars)
         # The watch may already have this one; join them now rather than at
         # the next sync. See `activities.link`.
         activities.link(repo, body.date, body.date)
@@ -2048,6 +2052,13 @@ def _register(app: FastAPI) -> None:
             quality=body.quality,
             note=body.note,
         )
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/spar/film")
+    def spar_film(cfg: Cfg, repo: Repo, body: SparFilmRequest) -> api.HealthPanel:
+        """A spar's film link, added once whoever filmed it sends it on."""
+        if not repo.set_spar_film(body.spar_id, body.film):
+            raise LookupError(f"no spar {body.spar_id}")
         return state.health_panel(cfg, repo, body.date)
 
     @app.post("/api/session/card")

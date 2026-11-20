@@ -105,6 +105,14 @@ import { count, tallies } from "./tally.js";
 import {
   asWritten, canFill, clearLiftDraft, fieldsOf, lastLine, liftDraft, liftEntries, setLiftDraft,
 } from "./lifts.js";
+// Boxing: the round clock, the week's rounds and the spar card. The rows are
+// `boxing.js`, the overlay `ring.js`, the arithmetic `rounds.js`; none of them
+// imports anything from `web/app`.
+import {
+  clockFill, clockScreen, collect, dateOverride, filmRows, logExtras, logged as boxLogged,
+  resume as resumeClock, sessionExtra, sideOf, sideSwitch, sparFirst,
+} from "./boxing.js";
+import { recallBoxing, rememberBoxing, sparredYesterday } from "./rounds.js";
 import {
   setMinute,
   clock,
@@ -195,10 +203,26 @@ function adopt(fresh) {
     jug = fresh.jug ?? null;
     rememberJug(jug);
   }
+  // The round clock's cards and the week's rounds: kept like the menu, across
+  // days, because the laptop sleeps through practice. See `rounds.js`.
+  if (fresh?.boxing && rememberBoxing(fresh.boxing)) boxing = fresh.boxing;
 }
 
 /** The jug the laptop last described, `{oz, amount}`, or null for no cap. */
 let jug = recallJug();
+
+/** The laptop's last `BoxingPanel`, however old. */
+let boxing = recallBoxing()?.boxing ?? null;
+
+/** The session bodies still in the queue -- the rounds and spars the laptop
+ *  has not counted yet. */
+const queuedSessions = () =>
+  pending().filter((entry) => entry.path === "/api/session").map((entry) => entry.body ?? {});
+
+/** What `boxing.js` draws with: this file's own controls and clock. */
+const boxCtx = () => ({
+  el, optsClass, draw, drawWhenFree, toast, boxing, queued: queuedSessions, today, send,
+});
 
 /**
  * The meal menu the laptop last sent — `logs.js` says what one is — kept
@@ -2077,7 +2101,10 @@ function gradedRow(step, answers, answer) {
       el("span.q-name", { text: step.title ?? step.name }),
       step.hint ? el("span.q-hint", { text: step.hint }) : null,
     ),
-    ...(step.groups ?? [["", stepOptions(step, answers)]]).flatMap(([group, rows]) => [
+    // The morning after a spar, headache and neck come first. See `boxing.js`.
+    ...sparFirst(step.groups ?? [["", stepOptions(step, answers)]],
+      step.name === "symptoms" && sparredYesterday(boxing, queuedSessions(), today()),
+    ).flatMap(([group, rows]) => [
       group ? el("div.q-group", { text: group }) : null,
       el("div.opts", null,
         ...rows.map(([, value, label]) => {
@@ -3283,6 +3310,10 @@ function sessionLog() {
     id: "session",
     label: "session",
     render() {
+      // Boxing: `log | round clock` across the top, the eat tab's switch. The
+      // clock side is all `boxing.js`.
+      const box = boxCtx();
+      if (sideOf(box) === "clock") return [sideSwitch(box), ...clockScreen(box)];
       const open = openBlocks(panel?.plan, sessionRows());
       // A block answered while this form sat half-filled — by a flush landing
       // rows logged earlier, or by this app open on a second device — loses its
@@ -3400,10 +3431,15 @@ function sessionLog() {
           draw();
           return void toast(`finish or clear ${first?.name ?? bad[0]}`);
         }
+        // The rounds the clock timed and the spar card, refused like a
+        // half-filled lift if the card is half-filled. See `boxing.js`.
+        const boxed = collect(box, kind);
+        if (boxed.error) return void toast(boxed.error);
         // Dated by the start, not the clock: a session begun at 11:15pm and
-        // logged after midnight is yesterday's. See `dateForTime`.
+        // logged after midnight is yesterday's. See `dateForTime`. The one
+        // exception is yesterday's rounds logged this morning, which say so.
         const body = {
-          date: dateForTime(session.started),
+          date: dateOverride(box) ?? dateForTime(session.started),
           kind,
           rpe: session.rpe,
           started: session.started,
@@ -3426,12 +3462,16 @@ function sessionLog() {
         // Omitted when empty, like `note`: a block with no table posts the
         // body it always did.
         if (lifts.length) body.lifts = lifts;
+        if (boxed.rounds.length) body.rounds = boxed.rounds;
+        if (boxed.spars.length) body.spars = boxed.spars;
         session = { pick: null, path: [], rpe: null, started: "", minutes: "", quality: null, note: "" };
         badLifts = new Set();
         // Cleared only once the entry is in the queue. The queue is the record
         // from here; a draft left behind would be offered again as the start
         // of a second session.
-        if (send("/api/session", body, "session") && block) clearLiftDraft(block.key, today());
+        const queued = send("/api/session", body, "session");
+        if (queued && block) clearLiftDraft(block.key, today());
+        if (queued) boxLogged(box, boxed);
       };
 
       /** Answer "what did you do" with one of today's prescribed blocks.
@@ -3459,6 +3499,7 @@ function sessionLog() {
       };
 
       return [
+        sideSwitch(box),
         // Above the plan row, because on a testing day it is the thing you
         // have just done and are holding a number for. It is also the only
         // control on this card that does not post a session: it writes a
@@ -3559,6 +3600,8 @@ function sessionLog() {
             ),
           ),
         ),
+        // The rounds this session carries, and the spar card under sparring.
+        ...logExtras(box, kind),
         el("div.q", null,
           el("div.q-head", null,
             el("span.q-name", { text: "rpe" }),
@@ -3625,6 +3668,18 @@ function sessionLog() {
             el("span.q-hint", { text: "after the warm-up" }),
           ),
           el("div.row", null, started, minutes, el("button.go", { text: "log", onclick: commit })),
+          // Measured by the round clock, so offered -- on a button that says
+          // where the numbers came from -- and never put in the boxes unasked.
+          clockFill(box)
+            ? el("button.go.small.use-clock", {
+                text: clockFill(box).label,
+                onclick: () => {
+                  const fill = clockFill(box);
+                  session = { ...session, started: fill.started, minutes: String(fill.minutes) };
+                  draw();
+                },
+              })
+            : null,
         ),
         entryList(
           sessionRows(),
@@ -3644,6 +3699,7 @@ function sessionLog() {
             heartWords(claimedBy(e), e.kind),
             e.quality ? QUALITY_ANCHOR[e.quality] : null,
             planToken(e),
+            sessionExtra(box, e),
             e.note ? (e.note.length > 60 ? `“${e.note.slice(0, 59)}…”` : `“${e.note}”`) : null,
           ]
             .filter(Boolean)
@@ -3658,6 +3714,8 @@ function sessionLog() {
             remove: { path: "/api/session/delete", field: "session_id" },
           },
         ),
+        // A spar's film link, when it comes in after the spar.
+        ...filmRows(box),
       ];
     },
   };
@@ -4365,7 +4423,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v31";
+const BUILD = "log-v33";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -4845,6 +4903,13 @@ count(tab);
 // time it was reachable is on screen first, with everything logged since
 // sitting in the same list.
 draw();
+
+// A round clock the phone killed mid-run reopens where it should be by now,
+// every round it passed already in the draft. See `ring.js`.
+if (resumeClock(boxCtx())) {
+  tab = "session";
+  draw();
+}
 
 // Whether this phone takes pings. Local — it asks the browser, not the laptop.
 readPush();

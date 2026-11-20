@@ -28,6 +28,7 @@ from . import (
     investigate,
     menu,
     plates,
+    rounds,
     scoring,
     spelling,
     trainplan,
@@ -967,6 +968,7 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             vert_jump_points=len(jump),
         ),
         plan=plan,
+        boxing=rounds.panel(cfg, repo, today),
         garmin=garmin.status(cfg),
         synced_today=[
             metric
