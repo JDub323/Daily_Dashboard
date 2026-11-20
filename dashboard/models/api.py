@@ -23,6 +23,7 @@ from typing import Annotated
 
 from pydantic import Field, TypeAdapter, computed_field, model_validator
 
+from .boxing import BoxingPanel, RoundEntry, SparEntry, check_spars
 from .common import (
     FEEL_NOTE_MAX,
     MEAL_LABEL_MAX,
@@ -57,7 +58,6 @@ from .common import (
     canonical_tags,
     span_hours,
 )
-from .boxing import BoxingPanel, RoundEntry, SparEntry, check_spars
 from .domain import (
     MAX_SENTENCES,
     SENTENCES,
@@ -71,7 +71,6 @@ from .domain import (
     Macros,
     MathProblem,
     MealLog,
-    MealMod,
     Paper,
     PlanGroup,
     PlateItem,

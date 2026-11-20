@@ -80,9 +80,9 @@ from .llm import LlmError
 from .models import api
 from .models import domain as dom
 from .models.boxing import SparFilmRequest
-from .models.profile import AthleteProfile
 from .models.common import DayMode, Deck, PaperStatus, Track
 from .models.domain import PokedokuResult, WordleResult
+from .models.profile import AthleteProfile
 
 log = logs.get(__name__)
 
