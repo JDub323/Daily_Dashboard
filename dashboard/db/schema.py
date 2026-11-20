@@ -2618,7 +2618,7 @@ MIGRATIONS: list[tuple[int, str]] = [
         """,
     ),
     (
-        43,
+        44,
         """
         -- A photo of an off-routine meal, waiting for its numbers. Asked for
         -- 2026-11-18: the meal is logged the moment the photo is taken (time +

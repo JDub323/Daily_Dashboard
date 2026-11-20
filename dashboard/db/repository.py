@@ -2764,7 +2764,7 @@ class Repository:
 
     # --- photo meals ----------------------------------------------------------
     #
-    # See migration 43 and `dashboard/photos.py`.
+    # See migration 44 and `dashboard/photos.py`.
 
     def add_photo_meal(
         self,
@@ -2929,7 +2929,7 @@ class Repository:
 
     # --- plates ---------------------------------------------------------------
     #
-    # What a meal name is made of. See migration 42 and `dashboard/plates.py`.
+    # What a meal name is made of. See migration 43 and `dashboard/plates.py`.
 
     def plate_items(self) -> dict[str, list[d.PlateItem]]:
         """Every plate's items, in their order on the plate."""
