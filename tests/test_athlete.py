@@ -297,8 +297,8 @@ def test_the_profile_names_a_missing_file(settings, tmp_path) -> None:
         assert body["file"] == "none.toml"
         # And the countdown falls back to training.toml's own date.
         plan = c.get("/api/state", params={"date": "2026-08-31"}).json()["health"]["plan"]
-        assert plan["fight"] == "2027-02-14"
-        assert plan["days_out"] == 167
+        assert plan["fight"] == "2027-02-17"
+        assert plan["days_out"] == 170
 
 
 def test_the_profile_names_a_bad_file_and_the_rest_still_loads(settings, tmp_path) -> None:
@@ -315,4 +315,4 @@ def test_the_profile_names_a_bad_file_and_the_rest_still_loads(settings, tmp_pat
         assert body["state"] == "invalid"
         assert "helth" in body["error"]
         plan = c.get("/api/state", params={"date": "2026-08-31"}).json()["health"]["plan"]
-        assert plan["fight"] == "2027-02-14"
+        assert plan["fight"] == "2027-02-17"

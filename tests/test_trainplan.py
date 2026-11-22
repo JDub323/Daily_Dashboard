@@ -486,7 +486,7 @@ def test_the_shipped_plan_loads() -> None:
     """
     plan = real()
     assert plan.start.weekday() == trainplan.SUNDAY
-    assert plan.fight == dt.date(2027, 2, 14)
+    assert plan.fight == dt.date(2027, 2, 17)
 
 
 def test_the_fight_falls_in_the_last_week_of_the_program() -> None:

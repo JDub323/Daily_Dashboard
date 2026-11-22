@@ -54,15 +54,14 @@ start = 2026-08-09
 # Weeks 0-27 inclusive.
 weeks = 28
 
-# Bout 1 of Bengal Bouts 2027 -- a guess, because the dates are not announced.
-# 2026's opening night was Feb 17; his own estimate is Feb 14, and he chose it.
-# It is the Sunday that opens week 27, the last week of the program.
+# Bout 1 of Bengal Bouts 2027 (quarterfinals), confirmed 2026-11-22. It is the
+# Wednesday of week 27, the last week of the program.
 #
 # The fallback only. The server takes the fight from bout 1 of athlete.toml
 # when that file exists (dashboard/athlete.py, `bout_one`); this line is used
 # by a checkout without it -- the file is gitignored -- so keep the two on the
 # same date.
-fight = 2027-02-14
+fight = 2027-02-17
 
 
 # --- the library -----------------------------------------------------------
