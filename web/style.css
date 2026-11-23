@@ -595,6 +595,16 @@ kbd { font: inherit; font-size: var(--t-meta); border: 1px solid var(--border); 
 .st-spacer { flex: 1; }
 .st-hint { border-right: none; border-left: 1px solid var(--border); color: var(--faint); }
 .st-hint kbd { font-size: var(--t-meta); padding: 0 var(--s1); }
+/* A segment that happens to be a button: same box, same faint ink, until it
+   is armed (gold — "press again") or working (cyan, like every "now"). */
+#st-restart {
+  background: none; border-top: none; border-bottom: none; border-right: none;
+  font: inherit; letter-spacing: inherit; text-transform: inherit;
+  cursor: pointer;
+}
+#st-restart:hover { color: var(--dim); }
+#st-restart[data-state="armed"] { color: var(--gold-text); }
+#st-restart[data-state="busy"] { color: var(--accent); cursor: progress; }
 
 /* ---- history: the completion heatmap ----
    Column-major: `grid-auto-flow: column` over seven fixed rows means cells

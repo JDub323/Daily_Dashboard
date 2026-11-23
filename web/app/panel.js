@@ -214,7 +214,7 @@ export function panelEnter() {
  * `m` came out of this set when the meal log claimed it as *minus an hour*,
  * and stays out now that both are gone. Nothing claims it, so nothing changes.
  */
-const RESERVED = new Set(["h", "j", "k", "l", "i", "f", "g", "G", "n", "?", "/"]);
+const RESERVED = new Set(["h", "j", "k", "l", "i", "f", "g", "G", "n", "R", "?", "/"]);
 
 /**
  * Offer a key to the focused panel, ahead of the global table.

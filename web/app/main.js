@@ -41,7 +41,8 @@ import todo from "./panels/todo.js";
 import tricks from "./panels/tricks.js";
 import word from "./panels/word.js";
 import { initPulse } from "./pulse.js";
-import { initSplash, onSplashDismiss, paintSplash, showSplash } from "./splash.js";
+import { initRestart, justRestarted } from "./restart.js";
+import { initSplash, liftSplash, onSplashDismiss, paintSplash, showSplash } from "./splash.js";
 import { dayHasTurned, loadState, paused, store, subscribe } from "./store.js";
 import { initTabs, onTabChange } from "./tabs.js";
 import { initModal, onModalClose, toast } from "./ui.js";
@@ -272,6 +273,7 @@ async function boot() {
   // First, and before anything can paint: the title screen is the cover for
   // everything below it. index.html ships with it already up, so this is only
   // wiring up the way out and the things that bring it back.
+  const restarted = justRestarted();
   initSplash();
   // The way back by hand: click the wordmark. Unadvertised on purpose — no
   // cursor, no hover.
@@ -366,6 +368,10 @@ async function boot() {
   // Last of the background loops, and the only one that exists because the app
   // has a second client. See the head of `pulse.js`.
   initPulse();
+  initRestart();
+  // Last, once the panels are mounted: lifting the curtain is what parks the
+  // focus ring, and it needs something to park on.
+  if (restarted) liftSplash();
 
   loadTopic();
 }

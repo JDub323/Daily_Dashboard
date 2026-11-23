@@ -69,6 +69,8 @@ Fetches race a 2s timer against the cache rather than waiting on the network: an
 
 **`boot.cmd` is the same launch minus the browser tab, run by a logon task.** Register it with `powershell -ExecutionPolicy Bypass -File install-boot-task.ps1` (`-Remove` to undo). It exists because the phone holds its writes until you press *send*, and send needs the server up at the moment you press it — Tailscale's service comes back after a reboot on its own and this does not, so the cost of forgetting is a failed send from a gym, which is the exact situation the queue was built for. It runs as you, interactively, 30s after sign-in: not SYSTEM, no stored password, because the server reaches into WSL, your venv, `dashboard.db` and a Tailscale identity that belongs to your account. The tab is suppressed with `DASHBOARD_NO_BROWSER` rather than `open_browser = false`, so launching by hand is unaffected.
 
+**The statusline's `restart` (or `R`, twice within 3s) re-execs the server in place.** Static files reload from disk but Python and migrations do not; this picks them up without finding the WSL window. The process `exec`s itself, so it keeps its pid and whatever launched it (run.cmd, the logon task, the preview tool) still holds it; the page polls `/api/boot` until a *different* process answers, then reloads past the title screen. It is laptop-only: loopback client, no proxy headers (the phone via `tailscale serve` connects from 127.0.0.1 too), a loopback Host and a same-origin Origin — each closes a different door on a server with no auth.
+
 ## Tests
 
 ```bash

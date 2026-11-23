@@ -36,6 +36,7 @@ import * as nav from "./nav.js";
 import { nudgeCount, openNudge } from "./nudges.js";
 import { focusPanel, panelEnter, panelKey } from "./panel.js";
 import { ZOOMS, zoom } from "./panels/health.js";
+import { pressRestart } from "./restart.js";
 import { splashOpen } from "./splash.js";
 import { paused } from "./store.js";
 import { TABS, activateNth, cycle } from "./tabs.js";
@@ -174,6 +175,13 @@ const BINDINGS = [
       if (paused()) toast("the dashboard is paused — nothing is owed", "info");
       else if (!openNextUnfinished()) toast("everything is done — nice day ✦", "info");
     },
+  },
+  {
+    keys: ["R", "R"],
+    hint: "restart the server — twice within 3s · picks up python edits and "
+      + "migrations, then reloads this page",
+    match: (e) => e.key === "R",
+    run: () => pressRestart(),
   },
   {
     keys: ["?"],

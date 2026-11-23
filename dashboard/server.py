@@ -28,10 +28,12 @@ import contextlib
 import datetime as dt
 import hashlib
 import json
+import logging
 import os
 import random
 import socket
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -40,6 +42,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 import pydantic
 from fastapi import Depends, FastAPI, Query, Request, WebSocket, WebSocketDisconnect
@@ -511,6 +514,39 @@ def _register_errors(app: FastAPI) -> None:
 
 def _register(app: FastAPI) -> None:
     _register_errors(app)
+
+    # -- restart -------------------------------------------------------------
+
+    @app.get("/api/boot")
+    def boot_id() -> dict[str, str]:
+        """Which process is answering. The restart control polls this until the
+        id changes: "the server answered" is not enough, because the old one
+        answers too for the moment before it lets go of the port."""
+        return {"boot": BOOT_ID}
+
+    @app.post("/api/restart", status_code=202)
+    async def restart_server(request: Request) -> JSONResponse:
+        """Stop and re-exec this process, so Python edits and migrations land.
+
+        Laptop-only -- see `restart_refusal`. Replies before it stops: the flag
+        is set on a short timer, and uvicorn's graceful shutdown lets this
+        response finish on its way out.
+        """
+        refusal = restart_refusal(request)
+        if refusal:
+            log.warning("restart refused: %s", refusal)
+            return JSONResponse({"error": refusal}, status_code=403)
+        server = getattr(request.app.state, "server", None)
+        if server is None:
+            return JSONResponse(
+                {"error": "this server was not started by `python -m dashboard`, "
+                          "so it has no way to start itself again"},
+                status_code=409,
+            )
+        request.app.state.restart = True
+        log.info("restart requested from the dashboard")
+        asyncio.get_running_loop().call_later(0.1, setattr, server, "should_exit", True)
+        return JSONResponse({"boot": BOOT_ID}, status_code=202)
 
     # -- config / boot state -----------------------------------------------
 
@@ -2526,6 +2562,63 @@ def _draw_card(
 # --- entry point -----------------------------------------------------------
 
 
+#: New in every process, so it changes across a re-exec. See `/api/boot`.
+BOOT_ID = uuid.uuid4().hex
+
+#: Headers a reverse proxy adds. `tailscale serve` connects to this server
+#: *from 127.0.0.1*, so the phone's requests pass a client-address check on
+#: their own -- these are what tell them apart from the laptop's browser.
+PROXY_HEADERS = (
+    "forwarded",
+    "x-forwarded-for",
+    "x-forwarded-host",
+    "x-forwarded-proto",
+    "tailscale-user-login",
+)
+
+
+def restart_refusal(request: Request) -> str | None:
+    """Why this request may not restart the server, or None if it may.
+
+    Four checks, each closing a different door, because the server has no auth
+    and binds every interface:
+
+      - the client address is loopback (a tailnet or LAN device is not);
+      - no proxy headers (the phone through `tailscale serve` is loopback too);
+      - the Host is a loopback name (a DNS-rebound page names its own host);
+      - the Origin is this same host (any other site open in the laptop's
+        browser can send a bodyless POST to localhost, and the browser sends
+        it without asking).
+    """
+    client = request.client.host if request.client else None
+    if client not in webauthn.LOOPBACK and client != "testclient":
+        return "restart is laptop-only"
+    if any(name in request.headers for name in PROXY_HEADERS):
+        return "restart is laptop-only (this request came through a proxy)"
+    host = request.headers.get("host", "")
+    if urlsplit(f"//{host}").hostname not in webauthn.LOOPBACK:
+        return "restart is laptop-only (open the dashboard at localhost)"
+    origin = request.headers.get("origin")
+    if origin is None or urlsplit(origin).netloc != host:
+        return "restart must come from the dashboard page itself"
+    return None
+
+
+def _reexec() -> None:
+    """Replace this process with a fresh copy of itself.
+
+    `exec` rather than exit-and-relaunch because nothing supervises this
+    server: run.cmd, boot.cmd and the preview tool each hold the process they
+    started, and exec keeps the pid they are holding. No tab this time -- the
+    page that asked is still open and reloads itself.
+    """
+    argv = [sys.executable, *sys.orig_argv[1:]]
+    log.info("restarting: %s", " ".join(argv))
+    logging.shutdown()
+    os.environ["DASHBOARD_NO_BROWSER"] = "1"
+    os.execv(sys.executable, argv)
+
+
 class PortInUse(RuntimeError):
     """The configured port already has something listening on it."""
 
@@ -2587,14 +2680,20 @@ def main() -> None:
         )
         raise SystemExit(1)
 
+    app = create_app(cfg)
     server = uvicorn.Server(
         uvicorn.Config(
-            create_app(cfg),
+            app,
             host=host,
             port=port,
             log_config=None,  # logs.setup owns the handlers
+            # A connection that never closes (an open editor socket) would
+            # otherwise hold a shutdown -- and so a restart -- open forever.
+            timeout_graceful_shutdown=5,
         )
     )
+    # How `/api/restart` reaches the loop it is asking to stop.
+    app.state.server = server
     # `DASHBOARD_NO_BROWSER` is for the one caller that wants everything in
     # config.toml except the tab: the logon task, which starts this at every
     # sign-in so the phone has something to send to. `open_browser = false` in
@@ -2605,6 +2704,8 @@ def main() -> None:
     if cfg.server.open_browser and not os.environ.get("DASHBOARD_NO_BROWSER"):
         threading.Thread(target=_open_when_ready, args=(server, url), daemon=True).start()
     server.run()
+    if getattr(app.state, "restart", False):
+        _reexec()
 
 
 def _open_when_ready(server: Any, url: str, timeout: float = 90.0) -> None:

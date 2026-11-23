@@ -73,6 +73,14 @@ let lastDismissed = 0;
 /** True while the title screen covers the dashboard. `keys.js` gates on this. */
 export const splashOpen = () => open;
 
+/** Raise the curtain without a keypress — for the reload after a restart,
+ *  where the title screen would only stand between you and what you were
+ *  already looking at. */
+export function liftSplash() {
+  armed = true;
+  dismiss();
+}
+
 /** Called with the reason string after each dismissal. */
 export function onSplashDismiss(fn) {
   dismissListeners.add(fn);
