@@ -1837,7 +1837,11 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
         // Before the send, because the send is what draws: whatever this
         // changes about the screen lands in the same frame as the entry.
         logged?.();
-        sent?.(await send(path, body, label));
+        // Two lines, not `sent?.(await send(...))`: an optional call skips
+        // its arguments too, so every log without a `sent` hook — drinks,
+        // visits, feels — never reached the queue from 2026-11-18 on.
+        const entry = await send(path, body, label);
+        sent?.(entry);
       };
 
       // Answering only ever changes the selection. It used to *post* the moment
