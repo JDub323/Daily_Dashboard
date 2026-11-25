@@ -2449,6 +2449,67 @@ def test_a_minute_off_the_clock_is_a_422(client):
     assert response.status_code == 422
 
 
+# --- naps ---------------------------------------------------------------------
+
+NAP = {
+    "date": DATE, "hour": 14, "minute": 10, "minutes": 45, "planned": 30, "sleep": "asleep",
+}
+
+
+def test_a_nap_from_the_watch_answers_with_its_row(client):
+    """The row, not the panel -- the watch reads it back to prove delivery."""
+    got = client.post("/api/watch/nap", json=NAP | {"after": "fresher"}).json()
+    assert {k: got[k] for k in ("at", "minutes", "planned", "sleep", "after")} == {
+        "at": "14:10", "minutes": 45, "planned": 30, "sleep": "asleep", "after": "fresher",
+    }
+    assert isinstance(got["id"], int)
+
+
+def test_how_it_felt_after_and_the_planned_length_can_be_left_out(client):
+    """`after` is skippable on the wrist: on waking everyone is groggy."""
+    body = {k: v for k, v in NAP.items() if k != "planned"}
+    got = client.post("/api/watch/nap", json=body).json()
+    assert (got["after"], got["planned"]) == (None, None)
+
+
+def test_a_resent_nap_is_the_same_nap(client):
+    """The relay can drop the answer after the write landed, so the watch
+    resends. Same start minute, same row -- the first one, untouched."""
+    first = client.post("/api/watch/nap", json=NAP).json()
+    again = client.post("/api/watch/nap", json=NAP | {"sleep": "awake"}).json()
+    assert again == first
+    other = client.post("/api/watch/nap", json=NAP | {"minute": 11}).json()
+    assert other["id"] != first["id"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"minutes": 4}, {"minutes": 241}, {"planned": 4}, {"sleep": "unconscious"},
+        {"after": "great"}, {"minute": None},
+    ],
+)
+def test_a_nap_the_table_would_refuse_is_a_422_first(client, bad):
+    assert client.post("/api/watch/nap", json=NAP | bad).status_code == 422
+
+
+def test_yesterdays_nap_is_a_line_in_this_mornings_recovery_zoom(client):
+    """Printed, and not scored: a nap is never one of the inputs."""
+    yesterday = (TODAY - dt.timedelta(days=1)).isoformat()
+    client.post("/api/watch/nap", json=NAP | {"date": yesterday, "sleep": "dozed"})
+    recovery = client.get(f"/api/health?date={DATE}").json()["derived"]["recovery"]
+    assert recovery["aside"] == "nap yesterday: 45m, dozed"
+    assert "nap" not in {i["key"] for i in recovery["inputs"]}
+
+
+def test_todays_nap_is_not_this_mornings_business(client):
+    """The zoom is about the night just gone. An afternoon nap is tomorrow's
+    line."""
+    client.post("/api/watch/nap", json=NAP)
+    recovery = client.get(f"/api/health?date={DATE}").json()["derived"]["recovery"]
+    assert recovery["aside"] is None
+
+
 def test_the_check_in_keeps_the_night_and_derives_the_hours(client):
     panel = client.post("/api/readiness", json=MORNING | {"bed": "23:40", "woke": "07:10"}).json()
     got = panel["readiness_today"]

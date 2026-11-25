@@ -1130,6 +1130,39 @@ def _feel_words(feels: Sequence[d.FeelLog], today: dt.date) -> str | None:
     return f"energy {energy:.1f} · mood {mood:.1f}, {len(todays)} today"
 
 
+def _duration_words(minutes: int) -> str:
+    """`45m`, `1h`, `1h 30m` -- as the phone's nap caps say them."""
+    hours, rest = divmod(minutes, 60)
+    if not hours:
+        return f"{rest}m"
+    return f"{hours}h" if not rest else f"{hours}h {rest}m"
+
+
+def nap_words(naps: Sequence[d.NapLog], today: dt.date) -> str | None:
+    """Yesterday's naps, as the one line the recovery zoom prints about them.
+
+    Yesterday's, because the zoom is this morning's and a nap taken this
+    afternoon cannot have had anything to do with it. And words, never an
+    input, for the two reasons the migration creating `nap_log` gives: a nap
+    is usually a bad night
+    being paid back, so scoring it would make that night look fine; and a day
+    with none is the ordinary day, which an input with no reading cannot say --
+    it would be reported as missing.
+
+    `naps` may hold other days; only yesterday's are read.
+    """
+    yesterday = today - dt.timedelta(days=1)
+    had = [nap for nap in naps if nap.date == yesterday]
+    if not had:
+        return None
+    total = _duration_words(sum(nap.minutes for nap in had))
+    if len(had) == 1:
+        (nap,) = had
+        after = f", {nap.after.value} after" if nap.after else ""
+        return f"nap yesterday: {total}, {nap.sleep.value}{after}"
+    return f"{len(had)} naps yesterday: {total} in all"
+
+
 def recovery_score(
     hrv: Sequence[tuple[dt.date, float]],
     rhr: Sequence[tuple[dt.date, float]],
@@ -1139,6 +1172,8 @@ def recovery_score(
     readiness: Sequence[d.Readiness],
     today: dt.date,
     feels: Sequence[d.FeelLog] = (),
+    *,
+    naps: Sequence[d.NapLog] = (),
 ) -> api.ZoneScore:
     """Am I recovering -- the first of the tab's three questions.
 
@@ -1166,11 +1201,14 @@ def recovery_score(
     through the day: self-report tracks the training response more closely
     than heart rate or HRV do (Saw, Main & Gastin 2016), and unlike the
     check-in it is asked after the day has happened rather than before.
+
+    Naps are not an eighth. They ride along as the zoom's `aside` -- see
+    `nap_words` for why a nap is printed and never scored.
     """
     row = _readiness_on(readiness, today)
     stress_today = _today(stress, today)
 
-    return _zone([
+    zone = _zone([
         _input(
             "hrv",
             "hrv vs baseline",
@@ -1226,6 +1264,8 @@ def recovery_score(
             reading=_feel_words(feels, today),
         ),
     ])
+    zone.aside = nap_words(naps, today)
+    return zone
 
 
 def _strain_series(

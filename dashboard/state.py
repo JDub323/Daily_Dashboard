@@ -917,7 +917,8 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             # so the zoom can draw them -- see the section head in `health.py`
             # for why a panel that refused composites now ships four.
             recovery=health.recovery_score(
-                hrv, rhr, sleep_score, battery, stress, entries, today, feels
+                hrv, rhr, sleep_score, battery, stress, entries, today, feels,
+                naps=repo.naps_on(today - dt.timedelta(days=1)),
             ),
             load=health.load_score(sessions, plan_open, len(owed), jump, today),
             fuel=health.fuel_score(meals, balance, today),

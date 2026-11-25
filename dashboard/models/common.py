@@ -619,6 +619,46 @@ class Volume(StrEnum):
     large = "large"
 
 
+# --- naps --------------------------------------------------------------------
+#
+# The watch's nap detection is the thing that cannot be relied on, so these are
+# what a nap is when it is said rather than sensed: how long you were lying
+# down, whether you went under, and whether it did anything. Three answers per
+# question for the reason the bathroom scales above give.
+
+NAP_MINUTES_MIN = 5
+NAP_MINUTES_MAX = 240
+"""Four hours. Longer than that in the day is not a nap, and the likelier
+reading of a 300 is a thumb that meant 30."""
+
+
+class NapSleep(StrEnum):
+    """Whether you actually slept -- the half no watch on this wrist answers.
+
+    `dozed` is the honest middle: drifting in and out, not sure. Lying down
+    for forty minutes and sleeping for none of them is still a row worth
+    having, because it is the afternoon a bad night shows up in.
+    """
+
+    asleep = "asleep"
+    dozed = "dozed"
+    awake = "awake"
+
+
+class NapAfter(StrEnum):
+    """How you came out of it, against how you went in.
+
+    Asked because length is the one thing about a nap you choose, and the
+    answer to "how long should I nap" is personal: twenty minutes leaves some
+    people sharper and ninety leaves others groggy for an hour. A few weeks of
+    this against `minutes` is that answer for you.
+    """
+
+    groggy = "groggy"
+    same = "same"
+    fresher = "fresher"
+
+
 class DrinkTag(StrEnum):
     """What was in it -- and a drink can be several of these at once.
 

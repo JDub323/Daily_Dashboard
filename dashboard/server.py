@@ -2208,6 +2208,25 @@ def _register(app: FastAPI) -> None:
             raise LookupError(f"no bathroom entry {body.entry_id}")
         return state.health_panel(cfg, repo, body.date)
 
+    @app.post("/api/watch/nap")
+    def watch_nap_add(repo: Repo, body: api.NapRequest) -> dom.NapLog:
+        """One nap from the watch's nap app, answered with the row it became.
+
+        The row and not the health panel, for the reason
+        `/api/watch/bathroom` gives: the panel is too large for Garmin
+        Connect's relay and a background retry. Safe to resend -- the same
+        start minute answers the same row.
+        """
+        return repo.add_nap(
+            body.date,
+            body.hour,
+            body.minute,
+            body.minutes,
+            body.sleep,
+            body.after,
+            planned=body.planned,
+        )
+
     @app.post("/api/meal")
     def meal_add(cfg: Cfg, repo: Repo, body: api.MealRequest) -> api.HealthPanel:
         repo.add_meal(

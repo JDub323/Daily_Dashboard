@@ -39,6 +39,8 @@ from ..models.common import (
     MealFlag,
     MealSize,
     ModKind,
+    NapAfter,
+    NapSleep,
     PaperStatus,
     PhotoState,
     ProblemKind,
@@ -2719,6 +2721,52 @@ class Repository:
             (_iso(start), _iso(before)),
         ).fetchall()
         return [d.BathroomLog(**dict(r)) for r in rows]
+
+    def add_nap(
+        self,
+        date: dt.date,
+        hour: int,
+        minute: int,
+        minutes: int,
+        sleep: NapSleep,
+        after: NapAfter | None = None,
+        planned: int | None = None,
+    ) -> d.NapLog:
+        """File one nap, or answer the one already filed at that start minute.
+
+        The watch resends until it reads the row back, and the Bluetooth relay
+        can lose the answer after the write landed -- so a second POST for the
+        same start is the same nap, and gets the first row back untouched
+        rather than a duplicate or a 409 the watch would retry forever.
+        """
+        row = self.conn.execute(
+            "INSERT INTO nap_log (date, hour, minute, minutes, planned, sleep, after) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (date, hour, minute) DO NOTHING "
+            "RETURNING *",
+            (
+                _iso(date),
+                hour,
+                minute,
+                minutes,
+                planned,
+                NapSleep(sleep).value,
+                NapAfter(after).value if after else None,
+            ),
+        ).fetchone()
+        if row is None:
+            row = self.conn.execute(
+                "SELECT * FROM nap_log WHERE date = ? AND hour = ? AND minute = ?",
+                (_iso(date), hour, minute),
+            ).fetchone()
+        return d.NapLog(**dict(row))
+
+    def naps_on(self, date: dt.date) -> list[d.NapLog]:
+        """One day's naps, earliest first. No history reader: nothing asks
+        about more than one day of them yet."""
+        rows = self.conn.execute(
+            "SELECT * FROM nap_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
+        ).fetchall()
+        return [d.NapLog(**dict(r)) for r in rows]
 
     def _meals(self, rows: Sequence[sqlite3.Row]) -> list[d.MealLog]:
         """Attach each meal's flags to it, in one more query rather than one

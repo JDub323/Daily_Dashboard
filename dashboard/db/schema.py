@@ -2745,6 +2745,50 @@ MIGRATIONS: list[tuple[int, str]] = [
         DROP TABLE feel_tag_old;
         """,
     ),
+    (
+        46,
+        """
+        -- Naps, timed on the watch. Asked for 2026-11-24.
+        --
+        -- The watch's own nap detection misses naps, and a home-screen web app
+        -- on an iPhone cannot ring once the screen locks, so the nap is a
+        -- Connect IQ app on his Forerunner: he picks a length, it buzzes him
+        -- awake, and it asks two questions on the wrist. This table is only
+        -- where that lands (POST /api/watch/nap).
+        --
+        -- `date`, `hour` and `minute` are when he lay down, like every other
+        -- quick log's are when the thing happened. `minutes` is down to up --
+        -- start to the button that stopped the alarm, or to "up early" -- and
+        -- `planned` is the length he picked, so a 30 that ran 41 (he lay there)
+        -- or 12 (he gave up) stays readable. Neither is time asleep. Nobody
+        -- knows that, and `sleep` is the honest version of it.
+        --
+        -- `sleep` and `after` are composition in migration 33's sense -- a
+        -- closed set that gets counted -- so CHECKed. `after` is nullable: on
+        -- waking the answer is groggy for everyone, so it is skippable rather
+        -- than a row that teaches you to press it.
+        --
+        -- The start minute is UNIQUE because the watch retries until it reads
+        -- the row back, over a Bluetooth relay that can drop the answer after
+        -- the write landed. A resend is the same nap, never a second one.
+        --
+        -- Read by the next morning's recovery zoom, as a line and never a
+        -- score: a nap is usually a bad night being paid back, so adding it
+        -- would make that night look fine, and most days have none, which must
+        -- not read as a missing input.
+        CREATE TABLE nap_log (
+            id       INTEGER PRIMARY KEY,
+            date     TEXT NOT NULL CHECK (date IS strftime('%Y-%m-%d', date)),
+            hour     INTEGER NOT NULL CHECK (hour BETWEEN 0 AND 23),
+            minute   INTEGER NOT NULL CHECK (minute BETWEEN 0 AND 59),
+            minutes  INTEGER NOT NULL CHECK (minutes BETWEEN 5 AND 240),
+            planned  INTEGER CHECK (planned IS NULL OR planned BETWEEN 5 AND 240),
+            sleep    TEXT NOT NULL CHECK (sleep IN ('asleep', 'dozed', 'awake')),
+            after    TEXT CHECK (after IS NULL OR after IN ('groggy', 'same', 'fresher')),
+            UNIQUE (date, hour, minute)
+        ) STRICT;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

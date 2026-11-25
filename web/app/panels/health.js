@@ -676,6 +676,9 @@ function zoomNode(score) {
           : el("div.bar.bar-absent"),
       );
     }),
+    // Context that is not an input — yesterday's nap, on recovery. Under the
+    // rows and with no bar, because it did not go into the number above.
+    score.aside ? el("div.small.faint", { text: score.aside }) : null,
   );
 }
 

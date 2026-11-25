@@ -13,6 +13,8 @@ from typing import Literal
 from pydantic import Field, computed_field
 
 from .common import (
+    NAP_MINUTES_MAX,
+    NAP_MINUTES_MIN,
     Base,
     BathroomKind,
     ChessStatus,
@@ -29,6 +31,8 @@ from .common import (
     MealSize,
     MealSlug,
     ModKind,
+    NapAfter,
+    NapSleep,
     PaperStatus,
     PhotoState,
     ProblemKind,
@@ -901,6 +905,29 @@ class Macros(Base):
     partial: bool = False
     source: ItemSource = ItemSource.estimate
     confidence: float | None = None
+
+
+class NapLog(Base):
+    """One nap from the watch: when he lay down, for how long, and whether he
+    went under. See migration 46. `hour` and `minute` are the start, like every
+    quick log's are the moment it happened; `minutes` is down to up and
+    `planned` the length he picked; `sleep` is the only claim about sleep.
+    """
+
+    id: int
+    date: dt.date
+    hour: int = Field(ge=0, le=23)
+    minute: int = Field(ge=0, le=59)
+    minutes: int = Field(ge=NAP_MINUTES_MIN, le=NAP_MINUTES_MAX)
+    planned: int | None = Field(default=None, ge=NAP_MINUTES_MIN, le=NAP_MINUTES_MAX)
+    sleep: NapSleep
+    after: NapAfter | None = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def at(self) -> str:
+        """`14:07`. As `BathroomLog.at`, though a nap's minute is always known."""
+        return f"{self.hour:02d}:{self.minute:02d}"
 
 
 class MealLog(Base):

@@ -16,7 +16,7 @@ import pytest
 
 from dashboard import health
 from dashboard.models import domain as d
-from dashboard.models.common import InputState, SessionKind
+from dashboard.models.common import InputState, NapAfter, NapSleep, SessionKind
 
 from .conftest import TODAY
 
@@ -989,3 +989,53 @@ def test_a_vo2max_change_needs_two_readings_far_enough_apart():
 
 def test_no_readings_at_all_is_none_rather_than_a_zero_trend():
     assert health.vo2max_trend([], TODAY) is None
+
+
+# -- naps -------------------------------------------------------------------
+
+
+def nap(days_ago: int, minutes: int, sleep: NapSleep, after: NapAfter | None = None) -> d.NapLog:
+    return d.NapLog(
+        id=days_ago * 10 + minutes,
+        date=TODAY - dt.timedelta(days=days_ago),
+        hour=14,
+        minute=0,
+        minutes=minutes,
+        sleep=sleep,
+        after=after,
+    )
+
+
+def test_no_nap_yesterday_says_nothing_at_all():
+    """Most days have none. A line saying so would be a line every morning
+    about nothing."""
+    assert health.nap_words([], TODAY) is None
+    other_days = [nap(0, 30, NapSleep.asleep), nap(2, 30, NapSleep.asleep)]
+    assert health.nap_words(other_days, TODAY) is None
+
+
+def test_one_nap_is_its_length_and_whether_you_slept():
+    assert health.nap_words([nap(1, 20, NapSleep.awake)], TODAY) == "nap yesterday: 20m, awake"
+    assert (
+        health.nap_words([nap(1, 90, NapSleep.asleep, NapAfter.groggy)], TODAY)
+        == "nap yesterday: 1h 30m, asleep, groggy after"
+    )
+
+
+def test_two_naps_are_counted_and_added_up():
+    two = [nap(1, 30, NapSleep.dozed), nap(1, 30, NapSleep.asleep)]
+    assert health.nap_words(two, TODAY) == "2 naps yesterday: 1h in all"
+
+
+def test_a_nap_rides_on_recovery_without_moving_it():
+    """The score is the mean of the same inputs with or without one -- a nap is
+    printed and never scored."""
+    rows = [readiness(0, 4)]
+    bare = health.recovery_score([], [], [], [], [], rows, TODAY)
+    with_nap = health.recovery_score(
+        [], [], [], [], [], rows, TODAY, naps=[nap(1, 45, NapSleep.asleep)]
+    )
+    assert with_nap.value == bare.value
+    assert [i.key for i in with_nap.inputs] == [i.key for i in bare.inputs]
+    assert with_nap.aside == "nap yesterday: 45m, asleep"
+    assert bare.aside is None

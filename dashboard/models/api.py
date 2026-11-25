@@ -27,6 +27,8 @@ from .boxing import BoxingPanel, RoundEntry, SparEntry, check_spars
 from .common import (
     FEEL_NOTE_MAX,
     MEAL_LABEL_MAX,
+    NAP_MINUTES_MAX,
+    NAP_MINUTES_MIN,
     PLATE_ITEM_MAX,
     SESSION_FOCUS,
     Base,
@@ -44,6 +46,8 @@ from .common import (
     MealSize,
     MealSlug,
     ModKind,
+    NapAfter,
+    NapSleep,
     Rating,
     Score,
     SessionKind,
@@ -817,6 +821,20 @@ class DrinkRequest(DateBody):
         """
         self.tags = canonical_tags(self.tags)
         return self
+
+
+class NapRequest(DateBody):
+    """One nap, from the watch. `date`, `hour` and `minute` are when he lay
+    down -- see `NapLog`. A date before today is a nap that started before
+    midnight, not a mistake. Sent again with the same start, it is the same nap
+    (`Repository.add_nap`)."""
+
+    hour: int = Field(ge=0, le=23)
+    minute: int = Field(ge=0, le=59)
+    minutes: int = Field(ge=NAP_MINUTES_MIN, le=NAP_MINUTES_MAX)
+    planned: int | None = Field(default=None, ge=NAP_MINUTES_MIN, le=NAP_MINUTES_MAX)
+    sleep: NapSleep
+    after: NapAfter | None = None
 
 
 class LogDeleteRequest(DateBody):
@@ -1625,6 +1643,12 @@ class ZoneScore(Base):
     """Said under the bar whenever it is standing on less than all of itself:
     which inputs are missing and why. Absent when everything scored, because a
     bar with nothing wrong with it should say nothing at all."""
+
+    aside: str | None = None
+    """Context for the zoom that is deliberately not an input -- yesterday's
+    nap, on recovery. Not a row in `inputs`, because an input with no reading
+    is an absence the note reports, and a day without a nap is not missing
+    anything."""
 
 
 class HealthDerived(Base):
