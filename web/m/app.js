@@ -2010,7 +2010,11 @@ function amountRow(step, answers, answer) {
   const box = el("input.amount", {
     type: "text",
     inputmode: "decimal",
-    value: chosen ?? preset,
+    // A placeholder, not a value: a "1" sitting in the box read as answered
+    // while the log button still said "pick 1 more".
+    value: chosen ?? "",
+    placeholder: preset,
+    enterkeyhint: "done",
     "aria-label": unit,
   });
   const typed = () => {
@@ -2019,6 +2023,10 @@ function amountRow(step, answers, answer) {
     answer(step.name, value);
   };
   box.addEventListener("input", () => box.classList.remove("bad"));
+  // Enter sets it, the same as the button beside it.
+  box.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); typed(); }
+  });
 
   return el("div.q", null,
     el("div.q-head", null,
