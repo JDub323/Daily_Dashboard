@@ -913,6 +913,15 @@ PLATE_ITEM_MAX = 48
 """How long an item's name may be: `queso fresco`, `balsamic vinaigrette`."""
 
 
+class GapAnswer(StrEnum):
+    """What a meal slot left empty yesterday turned out to be, answered on the
+    next morning's check-in -- see migration 47 and `dashboard/recall.py`."""
+
+    ate = "ate"
+    skipped = "skipped"
+    unknown = "unknown"
+
+
 class PhotoState(StrEnum):
     """Where a photo meal is: logged and `waiting` for the batch to estimate
     it, `estimated` (it names a plate now), or `failed` -- the picture never

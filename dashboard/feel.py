@@ -275,7 +275,8 @@ def usual_minutes(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
     first: dict[dt.date, int] = {}
     for meal in meals:
         at = _mod(meal.hour, meal.minute)
-        if meal.is_snack or not since <= at < until:
+        # A recalled meal's hour is this function's own answer, read back.
+        if meal.is_snack or meal.recalled or not since <= at < until:
             continue
         if weekday is not None and meal.date.weekday() != weekday:
             continue

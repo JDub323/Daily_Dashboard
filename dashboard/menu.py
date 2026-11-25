@@ -331,15 +331,21 @@ def meal_menu(
             and latest is not None
             and clock.between(latest, today) < HIDE_DAYS
         )
+        # A recalled meal (the check-in's "yesterday" row) was eaten, so it
+        # counts toward the standing above, but its hour, fills and missing
+        # drinks are this menu's own guesses: learning from them would teach
+        # the guess back to itself.
+        lived = [meal for meal in rows if not meal.recalled]
         hours = [0] * 24
-        for meal in rows:
+        for meal in lived:
             if clock.between(meal.date, today) < HOUR_DAYS:
                 hours[meal.hour] += 1
-        fills = learned(rows)
-        usual = usual_drinks(rows, drinks)
+        fills = learned(lived)
+        usual = usual_drinks(lived, drinks)
         if fills is None and dot:
-            fills = learned(by_slug.get(parent, []))
-            usual = usual_drinks(by_slug.get(parent, []), drinks)
+            elders = [meal for meal in by_slug.get(parent, []) if not meal.recalled]
+            fills = learned(elders)
+            usual = usual_drinks(elders, drinks)
         made_of, borrowed = plates.items_for(slug, items)
         base = parent if dot else slug
         offered = offered_mods(

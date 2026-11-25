@@ -56,12 +56,14 @@ from . import (
     feeds,
     feel,
     garmin,
+    health,
     interests,
     investigate,
     logs,
     photos,
     plates,
     portfolio,
+    recall,
     scoring,
     scratch,
     spelling,
@@ -2242,6 +2244,34 @@ def _register(app: FastAPI) -> None:
             mods=body.mods,
         )
         return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/meal/recall")
+    def meal_recall(cfg: Cfg, repo: Repo, body: api.MealRecallRequest) -> api.HealthPanel:
+        """One of yesterday's empty slots, answered on the check-in. An `ate`
+        is logged at the slot's usual hour with the plate's learned fills --
+        see `recall.meal_for`. Answers the panel for today, which is what the
+        phone is showing: the slot's row goes from it."""
+        names = [nudge.name for nudge in cfg.feel.meals]
+        if body.slot not in names:
+            raise LookupError(f"no meal slot {body.slot!r}")
+        meal = None
+        today = body.date + dt.timedelta(days=1)
+        if body.preset is not None:
+            # The window the panel's row was drawn from (`state.health_panel`),
+            # so the meal lands at the hour the row said it usually is.
+            history = [
+                entry
+                for entry in repo.meal_history(health.CHRONIC_DAYS, before=today)
+                if entry.date <= body.date
+            ]
+            meal = {
+                **recall.meal_for(body.preset, repo.named_meals(body.date)),
+                "hour": recall.usual_hour(
+                    history, cfg.feel.meals, names.index(body.slot), body.date
+                ),
+            }
+        repo.answer_gap(body.date, body.slot, body.answer, meal)
+        return state.health_panel(cfg, repo, today)
 
     @app.post("/api/meal/photo")
     def meal_photo(cfg: Cfg, repo: Repo, body: api.PhotoMealRequest) -> api.HealthPanel:

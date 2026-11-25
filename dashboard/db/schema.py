@@ -2789,6 +2789,38 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT;
         """,
     ),
+    (
+        47,
+        """
+        -- Yesterday's meals, answered the next morning. Asked for 2026-11-25
+        -- ("C, then B" on the diet logging page): a usual meal was already two
+        -- taps, and what blanked the energy balance was whole days with nothing
+        -- logged. The check-in now asks about each meal slot yesterday left
+        -- empty -- the slots are `[[feel.meals]]`, by name -- and this is where
+        -- the answer lands.
+        --
+        -- `ate` names the meal it became (the guessed plate, at the usual hour,
+        -- with its learned fills), `skipped` says he did not eat, `unknown`
+        -- says he cannot remember. The last two are the point of the table:
+        -- before it, a skipped dinner and a forgotten one were the same hole.
+        -- A day with an `unknown` slot is known to be incomplete, so its intake
+        -- is left out of the energy balance; a `skipped` slot counts as
+        -- answered.
+        --
+        -- One row per slot: answering again replaces the answer (a resend out
+        -- of the phone's queue is the same answer, never a second meal).
+        -- Deleting the meal from the list deletes the answer with it, so the
+        -- slot is asked again rather than left saying `ate` with no meal.
+        CREATE TABLE meal_gap (
+            date     TEXT NOT NULL CHECK (date IS strftime('%Y-%m-%d', date)),
+            slot     TEXT NOT NULL CHECK (length(slot) BETWEEN 1 AND 16),
+            answer   TEXT NOT NULL CHECK (answer IN ('ate', 'skipped', 'unknown')),
+            meal_id  INTEGER UNIQUE REFERENCES meal_log (id) ON DELETE CASCADE,
+            CHECK ((answer = 'ate') = (meal_id IS NOT NULL)),
+            PRIMARY KEY (date, slot)
+        ) STRICT;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

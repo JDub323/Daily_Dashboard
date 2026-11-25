@@ -38,6 +38,7 @@ from .common import (
     DrinkName,
     DrinkTag,
     EntrySource,
+    GapAnswer,
     HealthMetric,
     InputState,
     Low,
@@ -726,6 +727,28 @@ class MealRequest(DateBody):
         for mod in self.mods:
             seen.setdefault((mod.kind, mod.target), mod)
         self.mods = list(seen.values())
+        return self
+
+
+class MealRecallRequest(DateBody):
+    """One of yesterday's empty meal slots, answered on the check-in.
+
+    `date` is the day the slot belongs to -- yesterday, from the phone -- and
+    `slot` a `[[feel.meals]]` name. `ate` needs `preset`, the plate he picked
+    from the guesses; the server fills in the hour and the plate's learned
+    size, quality and flags (see `recall.meal_for`), because that is all the
+    phone would have sent anyway and the server has the history to do it.
+
+    Answering a slot again replaces the answer -- see migration 47."""
+
+    slot: str = Field(min_length=1, max_length=16, pattern=r"^[a-z]+$")
+    answer: GapAnswer
+    preset: MealSlug | None = None
+
+    @model_validator(mode="after")
+    def _ate_names_a_plate(self) -> MealRecallRequest:
+        if (self.answer is GapAnswer.ate) != (self.preset is not None):
+            raise ValueError("`ate` names the plate, and only `ate` does")
         return self
 
 
@@ -1976,6 +1999,29 @@ class OfferedMod(Base):
     uses: int = 0
 
 
+class GapChoice(Base):
+    """A plate offered for an empty slot: its slug and the words to draw."""
+
+    slug: str
+    label: str
+
+
+class MealGap(Base):
+    """One meal slot yesterday left empty and nobody has answered yet -- a row
+    on the check-in. See `dashboard/recall.py`."""
+
+    date: dt.date
+    slot: str
+    """The `[[feel.meals]]` name: breakfast, lunch, dinner."""
+
+    hour: int = Field(ge=0, le=23)
+    """When he usually eats it on that weekday: what an `ate` is logged at."""
+
+    choices: list[GapChoice] = Field(default_factory=list, max_length=3)
+    """The likeliest plates for that slot, likeliest first. Empty when nothing
+    named was ever eaten in it, and then only skipped / not sure is offered."""
+
+
 class MealName(Base):
     """One entry on the meal menu, as `dashboard/menu.py` reads it today.
 
@@ -2182,6 +2228,10 @@ class HealthPanel(Base):
     """The meal log's names -- the menu the phone draws and the vocabulary its
     name box searches. On this panel because every meal write answers with
     this panel, so a name the phone just sent comes back already on it."""
+
+    yesterday: list[MealGap] = Field(default_factory=list)
+    """Yesterday's meal slots with no meal and no answer, in the order they
+    fall -- the check-in's "yesterday" rows. Empty without `[[feel.meals]]`."""
 
     jug: Jug | None = None
     """The jug from `[drinks].jug_oz`, or None when none is set -- which is

@@ -28,6 +28,7 @@ from . import (
     investigate,
     menu,
     plates,
+    recall,
     rounds,
     scoring,
     spelling,
@@ -812,7 +813,11 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
     meals = repo.meal_history(health.CHRONIC_DAYS, before=today)
     drinks = repo.drink_history(health.CHRONIC_DAYS, before=today)
 
-    intake = health.intake_mean(meals, today)
+    # The next morning's answers about empty slots: they move the energy
+    # balance and the meal count, and the open ones are the check-in's rows.
+    yesterday = today - dt.timedelta(days=1)
+    gaps = repo.meal_gaps(today - dt.timedelta(days=health.CHRONIC_DAYS), today)
+    intake = health.intake_mean(meals, today, gaps)
     spend = health.expenditure_mean(calories, today)
     balance = intake - spend if intake is not None and spend is not None else None
 
@@ -903,6 +908,13 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             items=repo.plate_items(),
             given_mods=repo.plate_mods_given(),
         ),
+        yesterday=recall.open_gaps(
+            yesterday,
+            [meal for meal in meals if meal.date <= yesterday],
+            cfg.feel.meals,
+            gaps.get(yesterday, {}),
+            {slug: label for slug, label, _ in repo.meal_names()},
+        ),
         jug=api.Jug.of(cfg.drinks.jug_oz),
         intake_week=plates.intake_days(meals, today),
         loads=sorted(loads.items()),
@@ -921,7 +933,7 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
                 naps=repo.naps_on(today - dt.timedelta(days=1)),
             ),
             load=health.load_score(sessions, plan_open, len(owed), jump, today),
-            fuel=health.fuel_score(meals, balance, today),
+            fuel=health.fuel_score(meals, balance, today, gaps),
             hydration=health.hydration_score(
                 fluid, sweat_week, visits, caffeine, alcohol, today
             ),

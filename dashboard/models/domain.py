@@ -978,6 +978,13 @@ class MealLog(Base):
     """Set on a meal logged from the camera button: `waiting` until the photo
     batch names its plate. None on every other meal."""
 
+    recalled: bool = False
+    """Logged the next morning from the check-in's "yesterday" row (migration
+    47), so its hour is the usual one and not a remembered one, and its fills
+    are the plate's learned ones. Still a meal everywhere intake is summed;
+    left out of the two things that learn *when* he eats and what a plate
+    usually is, which it would otherwise teach its own guess back to."""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_snack(self) -> bool:

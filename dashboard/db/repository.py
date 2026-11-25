@@ -31,6 +31,7 @@ from ..models.common import (
     DrinkTag,
     EntrySource,
     Game,
+    GapAnswer,
     HealthMetric,
     ItemSource,
     Low,
@@ -2795,6 +2796,12 @@ class Repository:
                 f"SELECT meal_id, state FROM meal_photo WHERE meal_id IN ({holes})", ids
             ).fetchall()
         )
+        recalled = {
+            r[0]
+            for r in self.conn.execute(
+                f"SELECT meal_id FROM meal_gap WHERE meal_id IN ({holes})", ids
+            )
+        }
         # The numbers are read through the plate as it is now -- his choice,
         # see `dashboard/plates.py` -- so the whole item table comes along. It
         # is a few hundred rows at most.
@@ -2806,9 +2813,57 @@ class Repository:
                 mods=mods[r["id"]],
                 macros=plates.meal_macros(r["preset"], mods[r["id"]], items),
                 photo=photos.get(r["id"]),
+                recalled=r["id"] in recalled,
             )
             for r in rows
         ]
+
+    # --- yesterday's empty slots ------------------------------------------------
+    #
+    # See migration 47 and `dashboard/recall.py`.
+
+    def meal_gaps(self, start: dt.date, end: dt.date) -> dict[dt.date, dict[str, GapAnswer]]:
+        """Every answered slot between the two dates, inclusive, by day."""
+        out: dict[dt.date, dict[str, GapAnswer]] = {}
+        for r in self.conn.execute(
+            "SELECT date, slot, answer FROM meal_gap WHERE date BETWEEN ? AND ?",
+            (_iso(start), _iso(end)),
+        ):
+            out.setdefault(dt.date.fromisoformat(r[0]), {})[r[1]] = GapAnswer(r[2])
+        return out
+
+    def answer_gap(
+        self, date: dt.date, slot: str, answer: GapAnswer, meal: dict[str, Any] | None = None
+    ) -> None:
+        """Answer one slot, replacing any answer it had.
+
+        `meal` is `add_meal`'s keywords for an `ate`. The same answer again
+        -- a resend out of the phone's queue -- changes nothing; a different
+        one deletes the meal the old answer made, if it made one, before
+        writing the new."""
+        if answer is GapAnswer.ate and meal is None:
+            raise ValueError("an `ate` answer needs its meal")
+        with transaction(self.conn):
+            was = self.conn.execute(
+                "SELECT answer, meal_id, (SELECT preset FROM meal_log WHERE id = meal_id) "
+                "FROM meal_gap WHERE date = ? AND slot = ?",
+                (_iso(date), slot),
+            ).fetchone()
+            if was is not None:
+                if was[0] == answer.value and (
+                    answer is not GapAnswer.ate or meal["preset"] == was[2]
+                ):
+                    return
+                if was[1] is not None:
+                    self.conn.execute("DELETE FROM meal_log WHERE id = ?", (was[1],))
+                self.conn.execute(
+                    "DELETE FROM meal_gap WHERE date = ? AND slot = ?", (_iso(date), slot)
+                )
+            meal_id = self.add_meal(date, **meal).id if answer is GapAnswer.ate else None
+            self.conn.execute(
+                "INSERT INTO meal_gap (date, slot, answer, meal_id) VALUES (?, ?, ?, ?)",
+                (_iso(date), slot, answer.value, meal_id),
+            )
 
     # --- photo meals ----------------------------------------------------------
     #

@@ -2683,6 +2683,9 @@ function checkinLog() {
       const weight = measured("weight").value;
 
       const ladder = [
+        // Yesterday's empty meal slots, first, because they are the one thing
+        // on this screen that is gone tomorrow. See `yesterdayRows`.
+        ...yesterdayRows(),
         // Weight and nothing else. The hours-slept box was here beside it and
         // is gone: the watch measures that better at 6am than anyone types it,
         // and a box you fill in from a guess produces a series indistinguishable
@@ -2775,6 +2778,81 @@ function checkinLog() {
       ];
     },
   };
+}
+
+/**
+ * Yesterday's meals, asked the morning after (2026-11-25, "C, then B").
+ *
+ * A row for each slot yesterday left with no meal and no answer — the server
+ * works them out (`dashboard/recall.py`) and sends them on the panel as
+ * `yesterday`. The row offers the likeliest plates for that slot, then
+ * `skipped` and `not sure`. One tap is the answer: it goes in the queue like
+ * any write, and the server logs a plate at the usual hour with its usual
+ * size and quality, marked as remembered.
+ *
+ * Every answer is worth giving. `skipped` counts the slot as answered, and
+ * `not sure` keeps the day out of the energy balance instead of letting it
+ * read as a light day. Neither row blocks the check-in: they are not among
+ * its five, and leaving them is leaving yesterday as it was.
+ *
+ * A queued answer closes its row before the send, and answering again drops
+ * the queued one first, so a change of mind is one entry and not two.
+ */
+const RECALL_PATH = "/api/meal/recall";
+
+const recallWords = { skipped: "skipped", unknown: "not sure" };
+
+function yesterdayRows() {
+  const gaps = panel?.yesterday ?? [];
+  const queued = (gap) => pending().find((one) =>
+    one.path === RECALL_PATH && one.body?.date === gap.date && one.body?.slot === gap.slot);
+
+  return gaps.map((gap) => {
+    const name = `yday-${gap.slot}`;
+    const held = queued(gap);
+    const answer = (body) => {
+      if (held) drop(held.id);
+      send(RECALL_PATH, { date: gap.date, slot: gap.slot, ...body }, `yesterday’s ${gap.slot}`);
+      settle("checkin", name);
+      draw();
+    };
+    const said = () => {
+      const body = held?.body;
+      if (!body) return "not answered";
+      if (body.answer === "ate") {
+        return gap.choices.find((one) => one.slug === body.preset)?.label ?? body.preset;
+      }
+      return recallWords[body.answer];
+    };
+    const picked = (test) => (held && test(held.body) ? "on" : "");
+    return {
+      name,
+      label: `yest. ${gap.slot}`,
+      complete: Boolean(held),
+      full: () => el("div.q", null,
+        el("div.q-head", null,
+          el("span.q-name", { text: `yesterday’s ${gap.slot}?` }),
+          el("span.q-hint", { text: `nothing logged · usually ${clock(gap.hour)}` }),
+        ),
+        gap.choices.length
+          ? el(optsClass(gap.choices.map((one) => one.label)), null,
+              ...gap.choices.map((one) => el("button.opt", {
+                class: picked((b) => b.answer === "ate" && b.preset === one.slug),
+                text: one.label,
+                onclick: () => answer({ answer: "ate", preset: one.slug }),
+              })))
+          : null,
+        el(optsClass(Object.values(recallWords)), null,
+          ...Object.entries(recallWords).map(([key, words]) => el("button.opt", {
+            class: picked((b) => b.answer === key),
+            text: words,
+            onclick: () => answer({ answer: key }),
+          }))),
+      ),
+      mini: said,
+      skip: "leave ›",
+    };
+  });
 }
 
 /**
@@ -4435,7 +4513,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v34";
+const BUILD = "log-v37";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

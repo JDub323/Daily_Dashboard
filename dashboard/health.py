@@ -31,7 +31,7 @@ from typing import Any
 
 from .models import api
 from .models import domain as d
-from .models.common import InputState
+from .models.common import GapAnswer, InputState
 
 ACUTE_DAYS = 7
 """The "recent" window: what you did this week."""
@@ -548,8 +548,16 @@ def meal_kcal(size: str) -> float:
     return MEAL_KCAL[str(size)]
 
 
+Gaps = Mapping[dt.date, Mapping[str, GapAnswer]]
+"""Answered meal slots by day -- `Repository.meal_gaps`, see `recall.py`."""
+
+
+def _skipped(gaps: Gaps | None, date: dt.date) -> int:
+    return sum(answer is GapAnswer.skipped for answer in (gaps or {}).get(date, {}).values())
+
+
 def daily_intake(
-    meals: Sequence[d.MealLog], today: dt.date, days: int = ACUTE_DAYS
+    meals: Sequence[d.MealLog], today: dt.date, days: int = ACUTE_DAYS, gaps: Gaps | None = None
 ) -> dict[dt.date, float]:
     """Estimated kcal per day, over the days that were actually logged.
 
@@ -562,11 +570,17 @@ def daily_intake(
     A meal whose plate has whole numbers counts its own kcal; any other is
     its size bucket (`MEAL_KCAL`), as every meal was before plates. Read off
     `macros`, which is composition -- never off the plate's name.
+
+    `gaps` are the next morning's answers about empty slots. A slot he
+    *skipped* counts toward the day as answered -- one meal and two skipped is
+    a whole day of eating one meal -- and a slot he *cannot remember* takes the
+    day out, because that day is known to be missing a meal.
     """
     return {
         date: sum(_meal_energy(entry) for entry in entries)
         for date, entries in _by_day(meals, today, days).items()
-        if len(entries) >= MIN_MEALS_FOR_DAY
+        if len(entries) + _skipped(gaps, date) >= MIN_MEALS_FOR_DAY
+        and GapAnswer.unknown not in (gaps or {}).get(date, {}).values()
     }
 
 
@@ -578,10 +592,12 @@ def _meal_energy(meal: d.MealLog) -> float:
     return meal_kcal(meal.size)
 
 
-def intake_mean(meals: Sequence[d.MealLog], today: dt.date) -> float | None:
+def intake_mean(
+    meals: Sequence[d.MealLog], today: dt.date, gaps: Gaps | None = None
+) -> float | None:
     """Mean estimated intake a day this week, or None under
     `MIN_DAYS_FOR_INTAKE` logged days."""
-    days = daily_intake(meals, today)
+    days = daily_intake(meals, today, gaps=gaps)
     if len(days) < MIN_DAYS_FOR_INTAKE:
         return None
     return statistics.fmean(days.values())
@@ -1381,7 +1397,7 @@ def load_score(
     ])
 
 
-def _meal_rows(meals: Sequence[d.MealLog], today: dt.date) -> int:
+def _meal_rows(meals: Sequence[d.MealLog], today: dt.date, gaps: Gaps | None = None) -> int:
     """This week's meals, not counting snacks.
 
     Snacks are excluded because this number is scored against
@@ -1394,15 +1410,22 @@ def _meal_rows(meals: Sequence[d.MealLog], today: dt.date) -> int:
     They are still food, and still counted everywhere the question is about
     intake rather than about completeness: `MEAL_KCAL` sums them into the
     energy balance and `diet_quality` averages their quality.
+
+    A slot answered *skipped* the next morning counts as a row: the log was
+    kept for it, and the answer was that there was nothing to log.
     """
     start = today - dt.timedelta(days=ACUTE_DAYS - 1)
-    return sum(1 for entry in meals if start <= entry.date <= today and not entry.is_snack)
+    skipped = sum(_skipped(gaps, start + dt.timedelta(days=i)) for i in range(ACUTE_DAYS))
+    return skipped + sum(
+        1 for entry in meals if start <= entry.date <= today and not entry.is_snack
+    )
 
 
 def fuel_score(
     meals: Sequence[d.MealLog],
     balance: float | None,
     today: dt.date,
+    gaps: Gaps | None = None,
 ) -> api.ZoneScore:
     """Am I eating like somebody in a camp.
 
@@ -1419,7 +1442,7 @@ def fuel_score(
     the log beside the conclusion drawn from it is what makes that visible.
     """
     quality = diet_quality(meals, today)
-    rows = _meal_rows(meals, today)
+    rows = _meal_rows(meals, today, gaps)
     wanted = ACUTE_DAYS * MEALS_A_DAY
 
     return _zone([
