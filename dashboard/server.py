@@ -2375,7 +2375,8 @@ def _register(app: FastAPI) -> None:
             "tag": "feel-test",
             "url": "./?ping=test",
         })
-        return feel.status(cfg, repo).model_copy(update={"sent": reached})
+        # Unreachable is still nobody reached, as far as the button is told.
+        return feel.status(cfg, repo).model_copy(update={"sent": max(reached, 0)})
 
     @app.post("/api/push/tick")
     def push_tick(cfg: Cfg, repo: Repo) -> api.PushStatus:

@@ -84,7 +84,12 @@ For each photo (open `windows_path` to see it):
    = "estimate" and a `confidence` from 0 to 1. Be honest: portions from a
    photo are rarely better than 0.5.
 3. Match it against `plates`. If it is one of them as listed, name that slug in
-   `photos[].plate` and add no plate entry. If it is one of them with a real
+   `photos[].plate`. Then read its portions off the photo -- how many tenders,
+   how much rice -- and if they are not what the plate's items say, add an
+   entry for that slug with `refine: true` and the items as you see them,
+   using the plate's own item names where they are the same food. Refine
+   replaces only items that are estimates and are no more confident than
+   yours; anything he typed stays. If it is one of them with a real
    difference (more chicken, a different side), make a variation: slug
    "<parent>.<what_differs>", label = the difference in a few words, with its
    own full item list. Otherwise a new base plate: a short lowercase slug and a
@@ -103,6 +108,12 @@ For each photo (open `windows_path` to see it):
 
 For each plate in `unfilled`: give it items from its words alone, all
 `estimate`, with confidences.
+
+For each plate in `borrowed`: it is a variation with no items of its own, so
+it counts as its parent (`parent_items`). Read its label against the parent:
+"no sp" means no sweet potato, "extra chicken" means more of it. Give it its
+own full item list -- a plain copy of the parent's when nothing differs -- so
+it is not asked about again.
 """
 
 RULES = [
@@ -112,6 +123,7 @@ RULES = [
     "numbers in grams and kcal; leave a number out rather than guess zero",
     "photos[].meal_id must be one of the waiting photos",
     "never set replace: true -- that is for his own edits",
+    "refine: true only on a slug already in `plates`, never with replace",
 ]
 
 SCHEMA = {
@@ -138,7 +150,12 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
     items = repo.plate_items()
     names = repo.meal_names()
     used = repo.plates_eaten()
-    menus = _menus(settings, {row[1] for row in repo.waiting_photos()})
+    # A photo already estimated in a file the server has not read in yet is
+    # not waiting any more: the laptop slept between the two runs, and the
+    # second one would estimate it again (meal 152, 2026-11-24).
+    queued = pending_photo_ids(settings.path("batches"))
+    photos_waiting = [row for row in repo.waiting_photos() if row[0] not in queued]
+    menus = _menus(settings, {row[1] for row in photos_waiting})
     slots = recall.spans(settings.feel.meals)
     waiting = [
         {
@@ -149,18 +166,29 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
             "note": note,
             "menu": dining.context(menus.get(date), _slot(slots, hour, minute)),
         }
-        for meal_id, date, hour, minute, file, note in repo.waiting_photos()
+        for meal_id, date, hour, minute, file, note in photos_waiting
     ]
     unfilled = [
         {"slug": slug, "label": label}
         for slug, label, _ in names
         if slug in used and not plates.items_for(slug, items)[0]
     ]
+    # A variation with no items counts as its parent, which is wrong for one
+    # that leaves something off: "no sp" was counting the sweet potato.
+    borrowed = []
+    for slug, label, _ in names:
+        parent_items, borrows = plates.items_for(slug, items)
+        if slug in used and borrows:
+            borrowed.append({
+                "slug": slug,
+                "label": label,
+                "parent_items": [item.model_dump(exclude_none=True) for item in parent_items],
+            })
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
     out = settings.path("batches") / f"{plates.PREFIX}photo-{stamp}.json"
     return {
         "date": today.isoformat(),
-        "nothing_to_do": not waiting and not unfilled,
+        "nothing_to_do": not waiting and not unfilled and not borrowed,
         "waiting": waiting,
         "plates": [
             {
@@ -172,6 +200,7 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
             if plates.items_for(slug, items)[0]
         ],
         "unfilled": unfilled,
+        "borrowed": borrowed,
         "output_path": str(out),
         "output_windows_path": windows_path(out),
         "validate": f"./batch.sh --validate-plates {out}",
@@ -214,13 +243,35 @@ def check(path: Path, repo: Repository, *, batch: bool = True) -> list[str]:
         return [f"does not parse: {e}"]
     out = plates.problems(file)
     waiting = {row[0] for row in repo.waiting_photos()}
-    known = {slug for slug, _, _ in repo.meal_names()} | {p.slug for p in file.plates}
+    queued = pending_photo_ids(path.parent, besides=path)
+    names = {slug for slug, _, _ in repo.meal_names()}
+    known = names | {p.slug for p in file.plates}
     for photo in file.photos:
         if photo.meal_id not in waiting:
             out.append(f"photo {photo.meal_id} is not waiting")
+        elif photo.meal_id in queued:
+            out.append(f"photo {photo.meal_id} is already estimated in a file not read in yet")
         if photo.plate not in known:
             out.append(f"photo {photo.meal_id} names {photo.plate!r}, which has no plate entry")
     for entry in file.plates:
         if entry.replace and batch:
             out.append(f"{entry.slug}: replace is for his own edits, not the batch")
+        if entry.refine and entry.slug not in names:
+            out.append(f"{entry.slug}: refine is for a plate he already has; this one is new")
+    return out
+
+
+def pending_photo_ids(directory: Path, besides: Path | None = None) -> set[int]:
+    """Every photo named in an import file the server has not read in yet --
+    `plates.waiting`, less `besides`. A file that does not parse names none:
+    the server will refuse it, and the photo is waiting again."""
+    out: set[int] = set()
+    for path in plates.waiting(directory):
+        if besides is not None and path.resolve() == besides.resolve():
+            continue
+        try:
+            file = plates.PlateFile.model_validate_json(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        out.update(photo.meal_id for photo in file.photos)
     return out

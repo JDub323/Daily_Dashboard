@@ -168,6 +168,14 @@ def message(window: Any, date: dt.date, slot: int, *, sparred: bool = False) -> 
 
 Sender = Callable[[Any, Any, dict[str, str]], int]
 
+UNREACHABLE = -1
+"""What `send_all` answers when there were phones to push to and none took it
+because the network failed -- a laptop just awake with no DNS yet (2026-11-25,
+11:03, the breakfast nudge). The caller leaves the ping unmarked, so the next
+tick tries again while its window is open. Zero still means nobody was there
+to push to, and that is marked sent: the dashboard's own nudge is the other
+place it shows up."""
+
 
 _TICKING = threading.Lock()
 """One tick at a time. The scheduler thread and `POST /api/push/tick` (the
@@ -208,6 +216,9 @@ def _tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> 
             reached = (send or send_all)(
                 cfg, repo, message(window, today, slot, sparred=sparred)
             )
+            if reached == UNREACHABLE:
+                log.warning("feel ping %s: no phone reached, will retry", window.name)
+                continue
             repo.mark_ping_sent(today, slot, f"{now:%H:%M}")
             log.info("feel ping %s sent to %d phone(s)", window.name, reached)
             fired += 1
@@ -380,6 +391,9 @@ def meal_tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None)
             continue
         message = meal_message(nudge, today, slot, dining_plate(cfg, repo, today, slot))
         reached = (send or send_all)(cfg, repo, message)
+        if reached == UNREACHABLE:
+            log.warning("meal ping %s: no phone reached, will retry", nudge.name)
+            continue
         repo.mark_meal_ping_sent(today, slot, f"{now:%H:%M}")
         log.info("meal ping %s sent to %d phone(s)", nudge.name, reached)
         fired += 1
@@ -448,7 +462,10 @@ def status(cfg: Any, repo: Any) -> api.PushStatus:
 
 
 def send_all(cfg: Any, repo: Any, body: dict[str, str]) -> int:
-    """Push `body` to every subscribed phone. Returns how many took it.
+    """Push `body` to every subscribed phone. Returns how many took it, or
+    `UNREACHABLE` when none did and at least one failed on the way there --
+    no network, a timeout, or the push service's own 5xx -- rather than being
+    refused.
 
     A phone the push service says is gone -- 404 or 410 -- is dropped, which
     is how an uninstalled app stops being tried. The contact claim is the
@@ -464,6 +481,7 @@ def send_all(cfg: Any, repo: Any, body: dict[str, str]) -> int:
         return 0
     key = str(cfg.path("push_key"))
     reached = 0
+    transient = False
     for sub in repo.push_subscriptions():
         try:
             webpush(
@@ -486,10 +504,13 @@ def send_all(cfg: Any, repo: Any, body: dict[str, str]) -> int:
                 repo.drop_push_subscription(sub["endpoint"])
                 log.info("dropped a push subscription the service says is gone")
             else:
+                transient = transient or code is None or code >= 500
                 log.warning("feel ping push failed (%s): %s", code, error)
         except Exception:
+            # Not the service saying no: the request never got an answer.
+            transient = True
             log.exception("feel ping push failed")
-    return reached
+    return UNREACHABLE if reached == 0 and transient else reached
 
 
 # --- what came before ------------------------------------------------------------

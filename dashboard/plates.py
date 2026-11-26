@@ -172,6 +172,10 @@ class PlateEntry(Base):
     slug: MealSlug
     label: str | None = Field(default=None, min_length=1, max_length=MEAL_LABEL_MAX)
     replace: bool = False
+    refine: bool = False
+    """The photo batch's answer for one of his usual plates seen in a photo:
+    its portions as seen, written over the plate's *estimated* items only --
+    see `Repository._refine_plate`."""
     items: list[d.PlateItem] = Field(default_factory=list, max_length=40)
     mods: list[api.MealModRequest] = Field(default_factory=list, max_length=24)
 
@@ -180,6 +184,8 @@ class PlateEntry(Base):
         names = [item.name for item in self.items]
         if len(set(names)) != len(names):
             raise ValueError(f"{self.slug}: two items share a name")
+        if self.replace and self.refine:
+            raise ValueError(f"{self.slug}: replace and refine are two different writers")
         return self
 
 
@@ -222,7 +228,9 @@ def apply(repo: Repository, file: PlateFile, today: dt.date) -> int:
     an earlier file, is passed over."""
     written = 0
     for entry in file.plates:
-        written += repo.set_plate(entry.slug, entry.label, entry.items, replace=entry.replace)
+        written += repo.set_plate(
+            entry.slug, entry.label, entry.items, replace=entry.replace, refine=entry.refine
+        )
         for mod in entry.mods:
             repo.give_plate_mod(entry.slug, mod.kind, mod.target, today, mod.label)
     for photo in file.photos:

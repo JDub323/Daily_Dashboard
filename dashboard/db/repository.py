@@ -3051,17 +3051,23 @@ class Repository:
         items: Sequence[d.PlateItem],
         *,
         replace: bool = False,
+        refine: bool = False,
     ) -> bool:
         """Give a plate its items, making the name if it is new.
 
         Without `replace`, a plate that already has items keeps them: an
         estimate arriving from the batch must never write over a number he
         corrected. With it -- the Doc he edited himself -- the list he wrote
-        is the list. Returns whether anything was written."""
+        is the list. Returns whether anything was written.
+
+        `refine` is the photo batch looking at one of his usual plates: see
+        `_refine_plate`."""
         self._name_meal(slug, label)
         has = self.conn.execute(
             "SELECT count(*) FROM plate_item WHERE plate = ?", (slug,)
         ).fetchone()[0]
+        if refine and not replace:
+            return self._refine_plate(slug, items)
         if has and not replace:
             return False
         self.conn.execute("DELETE FROM plate_item WHERE plate = ?", (slug,))
@@ -3075,6 +3081,53 @@ class Repository:
             ],
         )
         return True
+
+    def _refine_plate(self, slug: str, items: Sequence[d.PlateItem]) -> bool:
+        """A photo of a usual plate, as portions seen rather than guessed.
+
+        Asked for 2026-11-26: his plates' numbers were estimated from their
+        words, and he wanted the portions read off a photo instead. Item by
+        item: an `estimate` with the same name is replaced when the new one is
+        at least as confident, an item the plate does not have is added, and
+        an item he typed or read off a label is never touched. Items the photo
+        does not mention stay. A variation borrowing its parent's items gets
+        its own copy first, so a photo of the variation does not change the
+        parent."""
+        self._own_items(slug)
+        have = {
+            r["name"]: r
+            for r in self.conn.execute(
+                "SELECT name, position, source, confidence FROM plate_item WHERE plate = ?",
+                (slug,),
+            )
+        }
+        last = max((r["position"] for r in have.values()), default=-1)
+        wrote = False
+        for item in items:
+            old = have.get(item.name)
+            if old is not None:
+                if old["source"] != ItemSource.estimate.value:
+                    continue
+                if (
+                    old["confidence"] is not None
+                    and item.confidence is not None
+                    and item.confidence < old["confidence"]
+                ):
+                    continue
+                position = old["position"]
+            else:
+                if last >= 39:
+                    continue
+                last += 1
+                position = last
+            self.conn.execute(
+                "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, "
+                "protein, carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (slug, position, item.name, item.grams, item.kcal, item.protein, item.carbs,
+                 item.fat, ItemSource(item.source).value, item.confidence),
+            )
+            wrote = True
+        return wrote
 
     def write_plate_item(self, body: api.PlateItemRequest) -> None:
         """One item, as he typed it -- so `typed`, whatever it was before.
