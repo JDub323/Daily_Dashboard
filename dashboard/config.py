@@ -873,6 +873,11 @@ class GarminSettings(Base):
     of the morning is a trigger that is actually there when you need it.
     """
 
+    auto_claim: bool = True
+    """Make a session out of a watch activity without the phone's tap, when
+    the watch asked its RPE and the type's usual reading is plainly the one.
+    Off, every activity waits on the phone as "recorded, not logged"."""
+
     days: int = Field(default=3, ge=1, le=28)
     """How far back each run re-pulls. Garmin revises last night's sleep for
     hours after you get up, so a one-day window would freeze the first draft.

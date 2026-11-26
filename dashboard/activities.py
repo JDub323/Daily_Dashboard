@@ -47,6 +47,10 @@ class Kind:
     options: tuple[api.ClaimOption, ...]
     """One button each. The first is the reading a match tries first."""
 
+    auto: bool = True
+    """Whether a sync may claim it unasked, as its first option. False where
+    the first option is no likelier than the others -- see `auto_claim`."""
+
 
 def _opt(label: str, kind: SessionKind, focus: str | None = None) -> api.ClaimOption:
     return api.ClaimOption(label=label, kind=kind, focus=focus)
@@ -81,6 +85,7 @@ TYPES: dict[str, Kind] = {
             _opt("steady", SessionKind.roadwork),
             _opt("boxing", SessionKind.boxing),
         ),
+        auto=False,
     ),
     "running": _RUN,
     "treadmill_running": _RUN,
@@ -197,6 +202,53 @@ def link(repo: Any, start: dt.date, end: dt.date) -> int:
         made += 1
     for activity in activities:
         repo.follow_activity(activity)
+    return made
+
+
+# --- claiming unasked ----------------------------------------------------------
+
+AUTO_MIN_MINUTES = 5
+"""Shorter than this and a sync leaves it for the tap: a treadmill warm-up
+saved as its own activity, or a start pressed by mistake and saved at ten
+seconds. Both happened on 2026-11-24."""
+
+
+def auto_option(activity: d.WatchActivity) -> api.ClaimOption | None:
+    """What a sync would claim this activity as, or None to leave it alone.
+
+    Only an activity the watch asked about: the RPE is his answer or nothing,
+    so one without it waits on the phone's row as before. Only one long
+    enough to be an outing. And only a type whose first reading is the usual
+    one -- a run is a run until he says it was intervals, but a Cardio
+    activity is three things equally, and guessing would be the claim asking
+    itself the question it exists to ask him.
+    """
+    if activity.rpe is None or activity.minutes < AUTO_MIN_MINUTES:
+        return None
+    kind = kind_of(activity.type)
+    return kind.options[0] if kind.auto else None
+
+
+def auto_claim(repo: Any, activity_ids: Sequence[int]) -> int:
+    """Claim each of these that `auto_option` allows. Returns how many.
+
+    The sync hands over only activities that became claimable on this pass
+    -- new, or whose Self Evaluation answer just arrived -- so a session he
+    deletes is never made again: by the next pass the activity is neither.
+    Run after `link`, so a session he logged by hand first keeps the
+    activity, and the claim here is refused as already logged.
+    """
+    made = 0
+    for activity_id in activity_ids:
+        activity = repo.activity(activity_id)
+        option = auto_option(activity) if activity is not None else None
+        if activity is None or option is None:
+            continue
+        try:
+            repo.claim_activity(activity, option.kind, focus=option.focus)
+        except ValueError:
+            continue
+        made += 1
     return made
 
 

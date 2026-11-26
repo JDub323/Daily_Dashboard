@@ -456,9 +456,15 @@ def self_evaluation(detail: Any) -> tuple[int | None, int | None]:
     return rpe, feel_5
 
 
-def sync_activities(client: Any, repo: Any, start: dt.date, end: dt.date) -> int:
+def sync_activities(
+    client: Any, repo: Any, start: dt.date, end: dt.date, *, auto_claim: bool = False
+) -> int:
     """Pull every activity dated `start`..`end`, store it, link it. Returns
     how many activities were written.
+
+    With `auto_claim`, an activity that became claimable on this pass -- new
+    with an RPE, or one whose RPE just arrived -- is then made a session
+    without the phone's tap. See `activities.auto_claim`.
 
     The summary call per activity is the expensive part, so it is made only
     for an activity that is new or still has an unanswered Self Evaluation.
@@ -478,6 +484,7 @@ def sync_activities(client: Any, repo: Any, start: dt.date, end: dt.date) -> int
         log.warning("garmin activities %s..%s failed: %s", start, end, error)
         return 0
     wrote = 0
+    claimable: list[int] = []
     for summary in listed if isinstance(listed, list) else []:
         try:
             record = activity_record(summary)
@@ -507,10 +514,20 @@ def sync_activities(client: Any, repo: Any, start: dt.date, end: dt.date) -> int
             log.exception("could not store garmin activity %s", record.id)
             continue
         wrote += 1
+        if rpe is not None and (stored is None or stored.rpe is None):
+            claimable.append(record.id)
     try:
         activities.link(repo, start, end)
     except Exception:
         log.exception("could not link garmin activities %s..%s", start, end)
+    if auto_claim and claimable:
+        try:
+            made = activities.auto_claim(repo, claimable)
+        except Exception:
+            log.exception("could not auto-claim garmin activities %s", claimable)
+        else:
+            if made:
+                log.info("garmin sync claimed %d activit(y/ies) as sessions", made)
     return wrote
 
 
@@ -597,7 +614,13 @@ def sync(cfg: Any, repo: Any, today: dt.date, days: int = 3, client: Any = None)
                 wrote += 1
     # The same window, so an activity saved after breakfast against
     # yesterday is picked up by the same re-pull that revises the night.
-    wrote += sync_activities(api_client, repo, today - dt.timedelta(days=days - 1), today)
+    wrote += sync_activities(
+        api_client,
+        repo,
+        today - dt.timedelta(days=days - 1),
+        today,
+        auto_claim=cfg.garmin.auto_claim,
+    )
     return wrote
 
 

@@ -484,6 +484,13 @@ enabled = true
 # is actually present.
 auto = true
 
+# Log a watch activity as a session on its own, without the phone's tap: only
+# when the watch asked its RPE, it ran 5 minutes or more, and its type has a
+# usual reading (a run is a steady run, a lift is a lift; Cardio still asks).
+# Delete the session on the phone and the activity goes back to the tap row --
+# a sync never makes it again. False puts every activity back on the tap.
+auto_claim = true
+
 # How far back each run re-pulls. Garmin keeps revising a night's sleep score
 # for hours after you get up, so a one-day window would freeze the first draft
 # of every night. Re-pulling is free -- the write is an upsert that refuses to
