@@ -60,6 +60,8 @@ def settings(tmp_path) -> Settings:
                     # Photos the camera button posts: pictures of meals, and
                     # the real folder is his.
                     "photos": str(tmp_path / "photos"),
+                    # The menu cache: a test that wants one writes it here.
+                    "dining": str(tmp_path / "dining"),
                 }
             ),
             "server": cfg.server.model_copy(update={"log_file": None, "open_browser": False}),
@@ -67,6 +69,8 @@ def settings(tmp_path) -> Settings:
             # reads the real clock and would push to real phones. The tests that
             # want pings switch them on and drive `feel.tick` by hand.
             "feel": cfg.feel.model_copy(update={"pings": False}),
+            # And no suite run fetches the dining hall's menu.
+            "dining": cfg.dining.model_copy(update={"enabled": False}),
             # The real file's switch is a fact about this week, not about the
             # code. A suite run while the dashboard is paused must test the
             # dashboard, not the pause.

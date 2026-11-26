@@ -29,7 +29,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from . import logs, plates
+from . import dining, logs, plates, recall
 from .config import Settings
 from .db.repository import Repository
 
@@ -93,6 +93,14 @@ For each photo (open `windows_path` to see it):
    `quality` 1-5 for how processed (5 = whole ingredients cooked plainly,
    1 = fast food / candy). `flags` from: protein, fried, snack, salty.
 
+5. When a photo has a `menu` (the dining hall's menu for that meal, per
+   serving) and it is a dining hall plate, find what you see on it. Use the
+   menu's name for the item and its numbers times the servings you see, still
+   `source` = "estimate", with a `confidence` for the serving count (up to
+   0.8). The feed has some wrong numbers -- a juice at 17 kcal, a dressing per
+   pound -- so overrule a line that is plainly wrong. A photo that is not from
+   the dining hall ignores the menu.
+
 For each plate in `unfilled`: give it items from its words alone, all
 `estimate`, with confidences.
 """
@@ -130,6 +138,8 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
     items = repo.plate_items()
     names = repo.meal_names()
     used = repo.plates_eaten()
+    menus = _menus(settings, {row[1] for row in repo.waiting_photos()})
+    slots = recall.spans(settings.feel.meals)
     waiting = [
         {
             "meal_id": meal_id,
@@ -137,6 +147,7 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
             "at": f"{hour:02d}:{minute or 0:02d}",
             "windows_path": windows_path(folder / file),
             "note": note,
+            "menu": dining.context(menus.get(date), _slot(slots, hour, minute)),
         }
         for meal_id, date, hour, minute, file, note in repo.waiting_photos()
     ]
@@ -168,6 +179,30 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
         "rules": RULES,
         "schema": SCHEMA,
     }
+
+
+def _menus(settings: Settings, dates: set[dt.date]) -> dict[dt.date, dining.Day]:
+    """The dining hall's menu for each date a photo waits on, fetched now for
+    a date not cached yet -- this runs from the batch, where a request is
+    fine. Empty with `[dining]` off."""
+    if not settings.dining.enabled:
+        return {}
+    folder = settings.path("dining")
+    out: dict[dt.date, dining.Day] = {}
+    for date in dates:
+        day = dining.load(folder, date)
+        if day is None:
+            dining.refresh(settings, folder, date)
+            day = dining.load(folder, date)
+        if day is not None:
+            out[date] = day
+    return out
+
+
+def _slot(slots: list[tuple[str, int, int]], hour: int, minute: int | None) -> str | None:
+    """Which meal a photo's time falls in, as `recall.slot_of` reads a meal."""
+    at = hour * 60 + (minute if minute is not None else 30)
+    return next((name for name, start, end in slots if start <= at < end), None)
 
 
 def check(path: Path, repo: Repository, *, batch: bool = True) -> list[str]:

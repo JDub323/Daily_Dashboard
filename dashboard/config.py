@@ -152,6 +152,10 @@ class PathSettings(Base):
     the database says which meal a photo belongs to and the folder holds it.
     The photo batch (`./batch.sh --photo-context`) reads them from here."""
 
+    dining: str = "dining"
+    """The dining hall menu, one parsed JSON file per day (`dashboard/dining.py`).
+    A cache of a public feed, gitignored: deleting it costs one fetch."""
+
     proofbook: str = "proofbook.json"
     """The proof textbook's contents, parsed once by `dashboard.proofbook`.
 
@@ -990,6 +994,24 @@ class FeelSettings(Base):
         return self
 
 
+class DiningSettings(Base):
+    """The dining hall's menu, from its public Nutrislice feed. See
+    `dashboard/dining.py`. Off unless switched on, so a fresh clone -- or the
+    tests -- never reach for the network."""
+
+    enabled: bool = False
+
+    site: str = Field(default="nd", pattern=r"^[a-z0-9-]+$")
+    """The Nutrislice subdomain: `nd` is nd.api.nutrislice.com."""
+
+    hall: str = Field(default="north-dining-hall", pattern=r"^[a-z0-9-]+$")
+    """The hall's slug on that site."""
+
+    refresh_hours: int = Field(default=12, ge=1, le=168)
+    """How old today's file may be before a poll fetches it again. Menus are
+    published a week ahead and rarely change on the day."""
+
+
 class DrinkSettings(Base):
     """The drink log's standing facts -- one, so far: the jug.
 
@@ -1171,6 +1193,7 @@ class Settings(Base):
     garmin: GarminSettings = Field(default_factory=GarminSettings)
     feel: FeelSettings = Field(default_factory=FeelSettings)
     drinks: DrinkSettings = Field(default_factory=DrinkSettings)
+    dining: DiningSettings = Field(default_factory=DiningSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
     news: NewsSettings = Field(default_factory=NewsSettings)

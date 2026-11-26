@@ -53,6 +53,7 @@ from . import (
     activities,
     athlete,
     content,
+    dining,
     feeds,
     feel,
     garmin,
@@ -2026,6 +2027,9 @@ def _register(app: FastAPI) -> None:
                     else cfg.garmin.min_interval_minutes
                 ),
             )
+            # The dining hall's menu on the same beat, for the same reason: a
+            # thread, and a no-op while today's file is fresh.
+            dining.refresh_in_background(cfg, cfg.path("dining"), date)
         # Plate numbers waiting in `batches/` -- from the Doc, or from the photo
         # batch -- are taken in here, the read both clients poll. A glob when
         # there is nothing, which is nearly always.

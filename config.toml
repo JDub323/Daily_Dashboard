@@ -562,6 +562,15 @@ name = "dinner"
 since = "16:30"
 at = "20:30"
 
+[dining]
+# North Dining Hall's menu, from the public feed behind dining.nd.edu (free,
+# no key). Cached a day at a time in [paths].dining. It names a plate in the
+# meal nudge when its main item is on, and the photo batch matches a dining
+# hall photo against it. Nothing on the phone depends on it: off, or the feed
+# down, and both go back to what they did before.
+enabled = true
+hall = "north-dining-hall"
+
 [drinks]
 # The jug he drinks from all day, full. Puts a "finished my jug" cap on the
 # phone's drink ladder that logs it as plain water in one tap (36 oz is 3

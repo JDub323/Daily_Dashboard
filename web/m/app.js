@@ -395,13 +395,29 @@ const answeringPing = () => Boolean(pinged && Date.now() - pinged.at < PING_FRES
  * `feel.meal_message`). Nothing is marked by it — a meal has no `prompted` —
  * so all it does is open on the meals. Put back off the address for the same
  * reason `pinged` is.
+ *
+ * A nudge that found his usual plate on the dining hall's menu today also
+ * names it (`&plate=tso_s_chicken_rice_sp`), and the plate is picked in the
+ * form when the eat tab first draws — `log` is then the only tap. A pick, not
+ * a write: the nudge is a guess about what he chose at the counter.
  */
+let nudgedPlate = null;
 const nudgedToEat = (() => {
   const params = new URLSearchParams(location.search);
   if (!params.has("eat")) return false;
+  nudgedPlate = params.get("plate") || null;
   history.replaceState(null, "", location.pathname);
   return true;
 })();
+
+/** Pick the plate a nudge named, once, if the menu knows it. */
+function pickNudgedPlate() {
+  const slug = nudgedPlate;
+  nudgedPlate = null;
+  if (!slug || !mealItem(mealMenu(), slug)) return;
+  const fills = mealFills(mealMenu(), slug);
+  MEALS.load({ preset: slug, ...(fills ? { size: fills.size, quality: fills.quality, flags: fills.flags } : {}) });
+}
 
 /**
  * Which tab is open. One bar for the whole app since 2026-09-23: the log and
@@ -2525,6 +2541,7 @@ const SESSION = sessionLog();
 function eatScreen() {
   // The plate sheet has the screen to itself, the way the meal's menu does.
   if (plateSheet) return plateScreen();
+  if (nudgedPlate && intake === "meals") pickNudgedPlate();
   const log = intake === "drinks" ? DRINKS : MEALS;
   return [
     el("div.intake", { role: "group", "aria-label": "meal or drink" },
@@ -4513,7 +4530,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v37";
+const BUILD = "log-v38";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */

@@ -238,16 +238,56 @@ def ate_since(meals: Sequence[d.MealLog], since: int, until: int) -> bool:
     return False
 
 
-def meal_message(nudge: Any, date: dt.date, slot: int) -> dict[str, str]:
-    """What a meal nudge says. Tapping it opens the eat tab on the meals."""
+def meal_message(nudge: Any, date: dt.date, slot: int,
+                 named: tuple[str, str, Any] | None = None) -> dict[str, str]:
+    """What a meal nudge says. Tapping it opens the eat tab on the meals.
+
+    `named` is `(slug, label, menu item)` when his usual plate for this meal
+    is on the dining hall's menu today (`dining_plate`): the nudge says so,
+    and the tap opens with that plate picked."""
     hour = int(nudge.since[:2])
     since = f"{hour % 12 or 12}{'am' if hour < 12 else 'pm'}"
-    return {
+    message = {
         "title": f"{nudge.name}?",
         "body": f"no meal logged since {since} — log it while you remember",
         "tag": f"meal-{date.isoformat()}-{slot}",
         "url": f"./?eat={nudge.name}",
     }
+    if named is not None:
+        slug, label, item = named
+        message["body"] = f"{item.name} at {item.station} today — your {label}?"
+        message["url"] += f"&plate={slug}"
+    return message
+
+
+def dining_plate(cfg: Any, repo: Any, today: dt.date, slot: int) -> tuple[str, str, Any] | None:
+    """His likeliest plates for this meal (`recall.choices`, this weekday
+    leaning), the first whose main item is on today's cached menu, as
+    `(slug, label, menu item)`. None without a menu, or with nothing on it --
+    and None on any failure, because the nudge must go out regardless."""
+    if not cfg.dining.enabled:
+        return None
+    from . import dining, plates, recall  # recall imports this module
+
+    try:
+        day = dining.load(cfg.path("dining"), today)
+        if day is None:
+            return None
+        nudges = cfg.feel.meals
+        history = repo.meal_history(HISTORY_DAYS, before=today - dt.timedelta(days=1))
+        labels = {slug: label for slug, label, _ in repo.meal_names()}
+        picks = recall.choices(history, recall.spans(nudges), nudges[slot].name, today, labels)
+        items = repo.plate_items()
+        found = dining.plate_on(
+            day, nudges[slot].name, [(c.slug, plates.items_for(c.slug, items)[0]) for c in picks]
+        )
+    except Exception:  # a nudge never waits on the menu
+        log.exception("meal nudge: the dining menu could not be read")
+        return None
+    if found is None:
+        return None
+    slug, item = found
+    return slug, next(c.label for c in picks if c.slug == slug), item
 
 
 HISTORY_DAYS = 56
@@ -318,6 +358,12 @@ def meal_tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None)
         return 0
     today = now.date()
     minute = now.hour * 60 + now.minute
+    # Today's menu, so a nudge can name the plate that is on. A file check
+    # when it is fresh; a thread when it is not.
+    if cfg.dining.enabled:
+        from . import dining
+
+        dining.refresh_in_background(cfg, cfg.path("dining"), today)
     sent = repo.meal_pings_sent(today)
     if len(sent) == len(nudges):
         return 0
@@ -332,7 +378,8 @@ def meal_tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None)
         meals = repo.meals_on(today) if meals is None else meals
         if ate_since(meals, since, minute):
             continue
-        reached = (send or send_all)(cfg, repo, meal_message(nudge, today, slot))
+        message = meal_message(nudge, today, slot, dining_plate(cfg, repo, today, slot))
+        reached = (send or send_all)(cfg, repo, message)
         repo.mark_meal_ping_sent(today, slot, f"{now:%H:%M}")
         log.info("meal ping %s sent to %d phone(s)", nudge.name, reached)
         fired += 1
