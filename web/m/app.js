@@ -2185,7 +2185,7 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
 
       // The meal's name gets the screen to itself while its menu or box is
       // open: nine base meals two across is taller than the rest of the log.
-      const focus = picker.view ? MEAL_STEPS.find((step) => step.menu)?.name : null;
+      const focus = picker.view ? steps.find((step) => step.menu)?.name : null;
 
       const ladder = asked.map((step) => ({
         name: step.name,
@@ -2570,9 +2570,30 @@ function intakeList() {
   });
 }
 
+/**
+ * The meal ladder on the phone is the plate and nothing else, since
+ * 2026-11-27 — the eat-tab mock he said yes to. Size, quality and flags were
+ * three rows of guessing that a plate already answers (`mealFills`, from the
+ * meals it was logged as), and anything that is not a plate goes to describe
+ * or photo, where the laptop's Claude Code fills them in. So the name is no
+ * longer optional here: a meal with no name and no picture or words was the
+ * one kind that could never get numbers (meal 156).
+ *
+ * `MEAL_STEPS` itself is unchanged — it is `logs.js`'s, and the request it
+ * describes still carries all four; `enrich` below supplies the other three.
+ */
+const PLATE_STEPS = [{
+  ...MEAL_STEPS.find((step) => step.menu),
+  optional: false,
+  hint: "a plate — anything else, describe it or take a photo",
+}];
+
+/** What a plate with no history is logged as until the laptop knows better. */
+const PLATE_DEFAULTS = { size: "medium", quality: 3, flags: [] };
+
 const MEALS = quickLog({
   id: "meals",
-  steps: MEAL_STEPS,
+  steps: PLATE_STEPS,
   path: "/api/meal",
   ...INTAKE.meals,
   list: intakeList,
@@ -2583,6 +2604,11 @@ const MEALS = quickLog({
   // its slug spelled out. Once it is in the queue, `mealMenu` finds it there,
   // so the form's own list of new names can be let go.
   enrich: (body) => {
+    // The three rows that are gone, answered the way a one-tap answers them.
+    const fills = { ...PLATE_DEFAULTS, ...(mealFills(mealMenu(), body.preset) ?? {}) };
+    body.size ??= fills.size;
+    body.quality ??= fills.quality;
+    body.flags ??= [...fills.flags];
     if (body.preset) body.label = mealItem(mealMenu(), body.preset)?.label;
     // An `edit` off the receipt card brings its modifiers back with it.
     if (body.preset && carryMods.length) body.mods = carryMods;
@@ -4812,7 +4838,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v39";
+const BUILD = "log-v40";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
