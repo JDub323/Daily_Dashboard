@@ -925,10 +925,22 @@ class GapAnswer(StrEnum):
 class PhotoState(StrEnum):
     """Where a photo meal is: logged and `waiting` for the batch to estimate
     it, `estimated` (it names a plate now), or `failed` -- the picture never
-    decoded, and the meal stands without one."""
+    decoded, and the meal stands without one. A meal described in words alone
+    (migration 48) is a photo meal with no file, `waiting` like any other."""
 
     waiting = "waiting"
     estimated = "estimated"
+    failed = "failed"
+
+
+class AskState(StrEnum):
+    """Where a meal's questions are -- migration 48 and `dashboard/ask.py`:
+    Claude Code is `thinking`, the questions are `asked` and wait for him, an
+    estimate is `done`, or it `failed` and the meal waits for the batch."""
+
+    thinking = "thinking"
+    asked = "asked"
+    done = "done"
     failed = "failed"
 
 

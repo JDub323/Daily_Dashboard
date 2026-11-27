@@ -349,6 +349,22 @@ def test_a_snack_still_counts_toward_diet_quality():
     assert health.diet_quality([snack(n) for n in range(7)], TODAY) == pytest.approx(5.0)
 
 
+def test_protein_reads_whole_finished_days_against_180():
+    """His target, 2026-11-27. A day counts only with every meal's numbers
+    known, and today never does -- a lunch-time read is not a light day."""
+    def fed(n, protein):
+        return [m.model_copy(update={"macros": d.Macros(kcal=700, protein=protein)})
+                for m in days_of_meals(n)]
+    assert health.protein_mean(fed(3, 60), TODAY) is None  # today + 2 finished days
+    assert health.protein_mean(fed(4, 60), TODAY) == (180.0, 3)
+    assert zone_input(health.fuel_score(fed(4, 60), -400.0, TODAY), "protein").value == 100.0
+    assert zone_input(health.fuel_score(fed(4, 45), -400.0, TODAY), "protein").value == 50.0
+    # one dinner without numbers takes its day out rather than reading light
+    holey = fed(5, 60)
+    holey[3] = holey[3].model_copy(update={"macros": None})
+    assert health.protein_mean(holey, TODAY) == (180.0, 3)
+
+
 # -- hydration ---------------------------------------------------------------
 
 
@@ -674,7 +690,9 @@ def test_a_bar_with_nothing_behind_it_is_none_and_never_zero():
 def test_a_finished_bar_says_nothing_about_itself():
     """`note` names what is missing, and goes unsaid when nothing is. A panel
     that annotates a complete answer is a panel you learn to skim."""
-    complete = health.fuel_score(days_of_meals(7), balance=-400.0, today=TODAY)
+    whole = [m.model_copy(update={"macros": d.Macros(kcal=700, protein=60)})
+             for m in days_of_meals(7)]
+    complete = health.fuel_score(whole, balance=-400.0, today=TODAY)
     assert complete.note is None
 
     partial = health.fuel_score(days_of_meals(7), balance=None, today=TODAY)

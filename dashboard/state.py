@@ -20,6 +20,7 @@ from typing import NamedTuple
 
 from . import (
     activities,
+    ask,
     athlete,
     content,
     feel,
@@ -915,6 +916,8 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             gaps.get(yesterday, {}),
             {slug: label for slug, label, _ in repo.meal_names()},
         ),
+        asks=ask.panel(repo, today),
+        protein_target=health.PROTEIN_TARGET,
         jug=api.Jug.of(cfg.drinks.jug_oz),
         intake_week=plates.intake_days(meals, today),
         loads=sorted(loads.items()),

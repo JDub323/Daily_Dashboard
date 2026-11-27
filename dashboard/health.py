@@ -1421,6 +1421,39 @@ def _meal_rows(meals: Sequence[d.MealLog], today: dt.date, gaps: Gaps | None = N
     )
 
 
+PROTEIN_TARGET = 180.0
+"""Grams of protein a day the protein input scores full at -- his number,
+2026-11-27, about 1 g a pound in camp."""
+
+PROTEIN_FLOOR = 90.0
+"""Grams a day that score zero: half the target, where a cut starts costing
+muscle rather than fat."""
+
+MIN_PROTEIN_DAYS = 3
+"""Finished days with every meal's numbers known that the protein input needs
+before it says anything -- one known day is a meal, not a habit."""
+
+
+def protein_mean(meals: Sequence[d.MealLog], today: dt.date) -> tuple[float, int] | None:
+    """Mean grams of protein a day over this week's *finished, whole* days,
+    and how many there were, or None under `MIN_PROTEIN_DAYS`.
+
+    A day counts only when it has `MIN_MEALS_FOR_DAY` meals and every one has
+    whole numbers: protein summed over the meals that happen to have plates
+    would read a day of two known plates and one unknown dinner as a light
+    day, which is the exact lie `meals logged` is on the rail to prevent.
+    Today is left out -- it is not over."""
+    totals = [
+        sum((entry.macros.protein or 0.0) for entry in entries)
+        for date, entries in _by_day(meals, today - dt.timedelta(days=1), ACUTE_DAYS - 1).items()
+        if len(entries) >= MIN_MEALS_FOR_DAY
+        and all(e.macros is not None and not e.macros.partial for e in entries)
+    ]
+    if len(totals) < MIN_PROTEIN_DAYS:
+        return None
+    return statistics.fmean(totals), len(totals)
+
+
 def fuel_score(
     meals: Sequence[d.MealLog],
     balance: float | None,
@@ -1429,8 +1462,9 @@ def fuel_score(
 ) -> api.ZoneScore:
     """Am I eating like somebody in a camp.
 
-    Three inputs, and the first is the only number on this rail with a *target*
-    rather than a baseline. That target is the deficit band, it is a judgement,
+    Four inputs. The first is the only number on this rail with a *target*
+    rather than a baseline (protein, added 2026-11-27, has his 180 g). That
+    target is the deficit band, it is a judgement,
     and it is a judgement about this camp specifically -- a cut toward a
     February weigh-in, where a surplus is wrong and so is a hole big enough to
     cost training.
@@ -1442,6 +1476,7 @@ def fuel_score(
     the log beside the conclusion drawn from it is what makes that visible.
     """
     quality = diet_quality(meals, today)
+    protein = protein_mean(meals, today)
     rows = _meal_rows(meals, today, gaps)
     wanted = ACUTE_DAYS * MEALS_A_DAY
 
@@ -1471,6 +1506,15 @@ def fuel_score(
             None if quality is None else _ramp(quality, 1.0, 5.0),
             absent=InputState.not_logged,
             reading=None if quality is None else f"{quality:.1f} of 5, how whole the food was",
+        ),
+        _input(
+            "protein",
+            "protein",
+            None if protein is None else _ramp(protein[0], PROTEIN_FLOOR, PROTEIN_TARGET),
+            absent=InputState.not_logged,
+            reading=None
+            if protein is None
+            else f"{protein[0]:.0f} g a day of {PROTEIN_TARGET:.0f}, over {protein[1]} whole days",
         ),
         _input(
             "meals",

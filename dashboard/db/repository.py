@@ -23,6 +23,7 @@ from .. import plates, scoring
 from ..models import api
 from ..models import domain as d
 from ..models.common import (
+    AskState,
     BathroomKind,
     ChessOutcome,
     ChessStatus,
@@ -2791,11 +2792,12 @@ class Repository:
             ids,
         ):
             mods[meal_id].append(d.MealMod(kind=kind, target=target))
-        photos = dict(
-            self.conn.execute(
-                f"SELECT meal_id, state FROM meal_photo WHERE meal_id IN ({holes})", ids
-            ).fetchall()
-        )
+        photos = {
+            r[0]: (r[1], bool(r[2]))
+            for r in self.conn.execute(
+                f"SELECT meal_id, state, rough FROM meal_photo WHERE meal_id IN ({holes})", ids
+            )
+        }
         recalled = {
             r[0]
             for r in self.conn.execute(
@@ -2812,7 +2814,8 @@ class Repository:
                 flags=canonical_flags(flags[r["id"]]),
                 mods=mods[r["id"]],
                 macros=plates.meal_macros(r["preset"], mods[r["id"]], items),
-                photo=photos.get(r["id"]),
+                photo=photos[r["id"]][0] if r["id"] in photos else None,
+                rough=photos.get(r["id"], (None, False))[1],
                 recalled=r["id"] in recalled,
             )
             for r in rows
@@ -2876,31 +2879,39 @@ class Repository:
         minute: int | None,
         file: str | None,
         note: str | None = None,
+        rough: bool = False,
     ) -> d.MealLog:
-        """A meal from the camera button: the time and the picture now, the
-        rest from the photo batch. Medium and quality 3 stand in until then --
-        what any meal logged without answers would be. `file` None is a picture
-        that never decoded: the meal stands, its photo `failed`."""
+        """A meal from the camera button or from words: the time and the
+        picture or the words now, the rest from `dashboard/ask.py` or the photo
+        batch. Medium and quality 3 stand in until then -- what any meal logged
+        without answers would be. `file` None with no words is a picture that
+        never decoded: the meal stands, its photo `failed`. With words it is a
+        described meal, `waiting` like a photo."""
+        words = (note or "").strip()
         with transaction(self.conn):
             row = self.conn.execute(
                 "INSERT INTO meal_log (date, hour, size, quality, note, preset, minute) "
                 "VALUES (?, ?, 'medium', 3, ?, NULL, ?) RETURNING *",
-                (_iso(date), hour, note or None, minute),
+                (_iso(date), hour, words or None, minute),
             ).fetchone()
             self.conn.execute(
-                "INSERT INTO meal_photo (meal_id, file, taken, state) VALUES (?, ?, ?, ?)",
+                "INSERT INTO meal_photo (meal_id, file, taken, state, rough) VALUES (?, ?, ?, ?, ?)",
                 (
                     row["id"],
                     file,
                     dt.datetime.now().isoformat(timespec="seconds"),
-                    PhotoState.waiting.value if file else PhotoState.failed.value,
+                    PhotoState.waiting.value if file or words else PhotoState.failed.value,
+                    int(rough),
                 ),
             )
         return self._meals([row])[0]
 
-    def waiting_photos(self) -> list[tuple[int, dt.date, int, int | None, str, str | None]]:
+    def waiting_photos(
+        self,
+    ) -> list[tuple[int, dt.date, int, int | None, str | None, str | None]]:
         """Photo meals still waiting for the batch, oldest first, as
-        `(meal_id, date, hour, minute, file, note)`."""
+        `(meal_id, date, hour, minute, file, note)` -- `file` None for a meal
+        described in words alone."""
         return [
             (r["id"], dt.date.fromisoformat(r["date"]), r["hour"], r["minute"], r["file"], r["note"])
             for r in self.conn.execute(
@@ -2943,6 +2954,90 @@ class Repository:
             "UPDATE meal_photo SET state = 'estimated' WHERE meal_id = ?", (estimate.meal_id,)
         )
         return True
+
+    def photo_meal(self, meal_id: int) -> dict[str, Any] | None:
+        """One photo or described meal as `dashboard/ask.py` reads it, or None
+        when it is gone or has no picture and no words."""
+        r = self.conn.execute(
+            "SELECT m.id, m.date, m.hour, m.minute, m.note, p.file, p.state, p.rough "
+            "FROM meal_photo p JOIN meal_log m ON m.id = p.meal_id WHERE m.id = ?",
+            (meal_id,),
+        ).fetchone()
+        if r is None:
+            return None
+        return {
+            "meal_id": r[0], "date": dt.date.fromisoformat(r[1]), "hour": r[2],
+            "minute": r[3], "note": r[4], "file": r[5], "state": PhotoState(r[6]),
+            "rough": bool(r[7]),
+        }
+
+    # --- a meal's questions -----------------------------------------------------
+    #
+    # See migration 48 and `dashboard/ask.py`. The JSON columns are written and
+    # read only there.
+
+    def ask_row(self, meal_id: int) -> dict[str, Any] | None:
+        r = self.conn.execute("SELECT * FROM meal_ask WHERE meal_id = ?", (meal_id,)).fetchone()
+        return dict(r) if r else None
+
+    def set_ask(self, meal_id: int, state: AskState, **fields: Any) -> bool:
+        """Write one meal's ask row, creating it the first time. `fields` are
+        any of round, questions, answers, draft, said; one left out keeps what
+        the row had. False when the meal is gone -- deleted while Claude Code
+        was looking at it."""
+        allowed = {"round", "questions", "answers", "draft", "said"}
+        if set(fields) - allowed:
+            raise ValueError(f"not ask columns: {set(fields) - allowed}")
+        now = dt.datetime.now().isoformat(timespec="seconds")
+        with transaction(self.conn):
+            if not self.conn.execute("SELECT 1 FROM meal_log WHERE id = ?", (meal_id,)).fetchone():
+                return False
+            self.conn.execute(
+                "INSERT INTO meal_ask (meal_id, state, updated) VALUES (?, ?, ?) "
+                "ON CONFLICT (meal_id) DO UPDATE SET state = excluded.state, "
+                "updated = excluded.updated",
+                (meal_id, state.value, now),
+            )
+            for column, value in fields.items():
+                self.conn.execute(
+                    f"UPDATE meal_ask SET {column} = ? WHERE meal_id = ?", (value, meal_id)
+                )
+        return True
+
+    def asks_since(self, date: dt.date, *, open_only: bool = False) -> list[dict[str, Any]]:
+        """Every ask row on a meal from `date` on, with the meal's date and
+        its photo's state."""
+        return [
+            {**dict(r), "date": dt.date.fromisoformat(r["date"])}
+            for r in self.conn.execute(
+                "SELECT a.*, m.date, p.state AS photo FROM meal_ask a "
+                "JOIN meal_log m ON m.id = a.meal_id "
+                "LEFT JOIN meal_photo p ON p.meal_id = a.meal_id "
+                "WHERE m.date >= ? "
+                + ("AND a.state IN ('thinking', 'asked') " if open_only else "")
+                + "ORDER BY m.date, m.hour, m.id",
+                (_iso(date),),
+            )
+        ]
+
+    def rough_meal_ids(self) -> set[int]:
+        """Waiting meals that are big shared meals (migration 48)."""
+        return {
+            r[0]
+            for r in self.conn.execute(
+                "SELECT meal_id FROM meal_photo WHERE rough = 1 AND state = 'waiting'"
+            )
+        }
+
+    def open_ask_ids(self) -> set[int]:
+        """Meals whose questions are thinking or waiting for him -- the photo
+        batch leaves these alone."""
+        return {
+            r[0]
+            for r in self.conn.execute(
+                "SELECT meal_id FROM meal_ask WHERE state IN ('thinking', 'asked')"
+            )
+        }
 
     def plates_eaten(self) -> set[str]:
         """Every slug a meal has named, as its plate or as an add-on -- what

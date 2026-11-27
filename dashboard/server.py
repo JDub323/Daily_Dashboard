@@ -51,6 +51,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import (
     activities,
+    ask,
     athlete,
     content,
     dining,
@@ -2034,6 +2035,9 @@ def _register(app: FastAPI) -> None:
         # batch -- are taken in here, the read both clients poll. A glob when
         # there is nothing, which is nearly always.
         plates.absorb(cfg.path("batches"), repo, date)
+        # And a meal's questions nobody will close: a run lost to a restart,
+        # or questions left unanswered all day. See `dashboard/ask.py`.
+        ask.tidy(cfg, repo)
         return state.health_panel(cfg, repo, date)
 
     @app.post("/api/health")
@@ -2278,11 +2282,29 @@ def _register(app: FastAPI) -> None:
         return state.health_panel(cfg, repo, today)
 
     @app.post("/api/meal/photo")
-    def meal_photo(cfg: Cfg, repo: Repo, body: api.PhotoMealRequest) -> api.HealthPanel:
-        """A meal from the camera button: logged now, numbers from the photo
-        batch later. Never refused over the picture -- see `photos.save`."""
-        file = photos.save(cfg.path("photos"), body.photo, body.date)
-        repo.add_photo_meal(body.date, body.hour, body.minute, file, body.note)
+    def meal_photo(
+        cfg: Cfg, repo: Repo, body: api.PhotoMealRequest, request: Request
+    ) -> api.HealthPanel:
+        """A meal from the camera button, from words, or both: logged now,
+        then Claude Code on this laptop looks at it and may ask the phone a
+        question or two (`dashboard/ask.py`); without it, the photo batch
+        gives the numbers later. Never refused over the picture -- see
+        `photos.save`."""
+        file = photos.save(cfg.path("photos"), body.photo, body.date) if body.photo else None
+        meal = repo.add_photo_meal(
+            body.date, body.hour, body.minute, file, body.note, rough=body.rough
+        )
+        ask.start(cfg, request.app.state.db, meal.id)
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/meal/ask")
+    def meal_ask(
+        cfg: Cfg, repo: Repo, body: api.AskAnswerRequest, request: Request
+    ) -> api.HealthPanel:
+        """His answers to a meal's questions. A resend, or an answer to
+        questions already settled, is a no-op rather than an error: it comes
+        out of the phone's queue, where a 4xx is a dropped entry."""
+        ask.answer(cfg, request.app.state.db, repo, body)
         return state.health_panel(cfg, repo, body.date)
 
     @app.post("/api/plate/item")

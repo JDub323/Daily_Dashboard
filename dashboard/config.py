@@ -1017,6 +1017,28 @@ class DiningSettings(Base):
     published a week ahead and rarely change on the day."""
 
 
+class AskSettings(Base):
+    """Claude Code on the laptop, looking at a meal's photo or words as soon
+    as it lands and asking what a photo cannot show. See `dashboard/ask.py`.
+    Off unless switched on; off, missing, or failing, a meal waits for the
+    scheduled photo batch as it always did."""
+
+    enabled: bool = False
+
+    command: str = "claude"
+    """The Claude Code binary, by name on PATH or as a path. `~/.local/bin`,
+    where its installer puts it, is tried as well."""
+
+    model: str | None = "sonnet"
+    """Passed as `--model`; None leaves it to Claude Code's default."""
+
+    timeout_seconds: int = Field(default=240, ge=30, le=900)
+
+    answer_hours: int = Field(default=12, ge=1, le=72)
+    """How long questions wait for him before the first estimate is applied
+    as it stands."""
+
+
 class DrinkSettings(Base):
     """The drink log's standing facts -- one, so far: the jug.
 
@@ -1199,6 +1221,7 @@ class Settings(Base):
     feel: FeelSettings = Field(default_factory=FeelSettings)
     drinks: DrinkSettings = Field(default_factory=DrinkSettings)
     dining: DiningSettings = Field(default_factory=DiningSettings)
+    ask: AskSettings = Field(default_factory=AskSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
     news: NewsSettings = Field(default_factory=NewsSettings)

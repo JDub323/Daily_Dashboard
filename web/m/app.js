@@ -206,6 +206,8 @@ function adopt(fresh) {
   // The round clock's cards and the week's rounds: kept like the menu, across
   // days, because the laptop sleeps through practice. See `rounds.js`.
   if (fresh?.boxing && rememberBoxing(fresh.boxing)) boxing = fresh.boxing;
+  // Claude Code looking at a meal: come back for its questions.
+  watchAsks();
 }
 
 /** The jug the laptop last described, `{oz, amount}`, or null for no cap. */
@@ -1580,6 +1582,7 @@ function menuRow(step, draft, answer, picker, tap) {
         // In the tap's own call stack, which is what iOS asks before it will
         // raise a keyboard for a field that was not the thing touched.
         if (picker.view === "name") document.querySelector(".name-box")?.focus();
+        if (picker.view === "words") document.querySelector(".words-box")?.focus();
       },
     });
 
@@ -1600,13 +1603,29 @@ function menuRow(step, draft, answer, picker, tap) {
           onclick: () => pick(chosen),
         })
       : null,
+    // Menu, words, photo — the three ways in since 2026-11-27. Typing a
+    // plate's name is still there, one level down in the menu: describing
+    // what was on the plate beat searching for it, and the words go to the
+    // laptop's Claude Code, which names the plate itself.
     el("div.opts.opts-3.menu-tools", null,
       opener("menu", picker.view === "menu" ? "menu ▴" : "menu ▾"),
-      opener("name", chosen ? "name a variation" : "name it"),
+      opener("words", "describe"),
       photoCap(),
     ),
     picker.view === "menu" ? menuTree(all, chosen, cap, grid, picker, redraw) : null,
+    picker.view === "menu"
+      ? el("button.menu-crumb", {
+          text: chosen ? "name a variation ›" : "type a name ›",
+          onclick: () => {
+            picker.view = "name";
+            picker.under = true;
+            redraw();
+            document.querySelector(".name-box")?.focus();
+          },
+        })
+      : null,
     picker.view === "name" ? nameBox(all, chosen, cap, grid, picker, pick, redraw) : null,
+    picker.view === "words" ? wordsBox(redraw) : null,
   );
 }
 
@@ -1657,7 +1676,10 @@ function photoCard() {
   const at = entryClock(justPhoto.body.hour, justPhoto.body.minute);
   return el("div.just", { role: "status" },
     el("div.just-head", null,
-      el("span.just-what", { text: `logged a photo meal · ${at} · its numbers come after the next batch` }),
+      el("span.just-what", {
+        text: `logged ${justPhoto.body.photo ? "a photo meal" : "a meal"} · ${at} · `
+          + "send it, and the laptop looks at it",
+      }),
       el("button.just-act", {
         text: "undo",
         onclick: () => {
@@ -1669,6 +1691,246 @@ function photoCard() {
         },
       }),
     ),
+  );
+}
+
+/**
+ * The describe box: what was on the plate in his own words, a photo with it
+ * if he likes, or a big shared meal — Thanksgiving, a buffet at the bouts —
+ * as a line and how much of it he ate.
+ *
+ * Words beat a search for anything that is not already a plate (a chipotle
+ * bowl is one line, and five ingredient lookups). They go, with the photo,
+ * to `POST /api/meal/photo`, and Claude Code on the laptop reads them and may
+ * ask a question or two on this screen — see `askCards`. Kept in `words`
+ * across redraws, so taking the photo does not lose what was typed.
+ */
+const words = { text: "", photo: null, rough: false, amount: null };
+
+/** `MEAL_WORDS_MAX` in `api.py` is 300; a big meal's "ate seconds" rides on it. */
+const WORDS_MAX = 270;
+
+const ATE = ["a little", "one plate", "seconds", "stuffed"];
+
+function wordsBox(redraw) {
+  const box = el("textarea.amount.words-box", {
+    maxlength: WORDS_MAX,
+    rows: 3,
+    placeholder: words.rough ? "what was there — turkey, stuffing, two pies…" : "chipotle bowl, double chicken, no beans",
+    autocapitalize: "none",
+    "aria-label": "what you ate",
+  });
+  box.value = words.text;
+  const go = el("button.go.small", { text: words.rough ? "log the big meal" : "log it" });
+  const ready = () => Boolean(words.text.trim() || words.photo) && (!words.rough || Boolean(words.amount));
+  box.addEventListener("input", () => {
+    words.text = box.value;
+    go.disabled = !ready();
+  });
+  go.disabled = !ready();
+  go.addEventListener("click", logWords);
+
+  const attach = el("input.photo-input", { type: "file", accept: "image/*" });
+  attach.setAttribute("capture", "environment");
+  attach.setAttribute("aria-label", "add a photo");
+  attach.addEventListener("change", async () => {
+    const file = attach.files?.[0];
+    if (!file) return;
+    try {
+      words.photo = await shrink(file);
+    } catch {
+      toast("could not read that photo — try again");
+    }
+    redraw();
+  });
+
+  return el("div.menu-level.words", null,
+    el("div.opts.opts-2", null,
+      el("label.opt.menu-open.photo-cap", { class: words.photo ? "on" : "" },
+        el("span", { text: words.photo ? "photo ✓" : "add a photo" }), attach),
+      el("button.opt.menu-open", {
+        class: words.rough ? "on" : "",
+        "aria-pressed": words.rough,
+        text: "big shared meal",
+        onclick: () => {
+          words.rough = !words.rough;
+          words.amount = null;
+          redraw();
+        },
+      }),
+    ),
+    words.rough
+      ? el("div.words-amount", null,
+          el("span.q-hint", { text: "how much of it did you eat?" }),
+          el("div.opts.opts-4", null, ...ATE.map((amount) =>
+            el("button.opt", {
+              class: words.amount === amount ? "on" : "",
+              "aria-pressed": words.amount === amount,
+              text: amount,
+              onclick: () => {
+                words.amount = words.amount === amount ? null : amount;
+                redraw();
+              },
+            }))),
+        )
+      : null,
+    box,
+    el("div.row", null, go),
+    el("p.menu-note", {
+      text: words.rough
+        ? "counted toward the energy balance and marked rough — nothing is asked"
+        : "Claude on the laptop reads it and may ask a question or two",
+    }),
+  );
+}
+
+function logWords() {
+  const text = words.text.trim();
+  const note = words.rough ? [text, `ate ${words.amount}`].filter(Boolean).join(" · ") : text;
+  const entry = send("/api/meal/photo", {
+    ...timeBody(hour),
+    photo: words.photo,
+    note: note || null,
+    rough: words.rough,
+  }, words.rough ? "big meal" : "meal");
+  if (!entry) return;
+  count(words.rough ? "eat.feast" : words.photo ? "eat.photo-words" : "eat.words");
+  Object.assign(words, { text: "", photo: null, rough: false, amount: null });
+  MEALS.close();
+  forgetJust();
+  justPhoto = entry;
+  intake = "drinks";
+  offered = true;
+  draw();
+}
+
+/**
+ * A meal's questions, from Claude Code on the laptop (`dashboard/ask.py`).
+ *
+ * "Same as your chicken salad on Tuesday?" comes first, because a yes answers
+ * every other question and the meal is that plate. A no — or no plate it
+ * looked like — shows the rest, each a row of taps; "send answers" goes with
+ * what was tapped and "just estimate" with nothing, which takes Claude's
+ * first guess. The answer is a queue entry like any write, sent with the
+ * send button.
+ *
+ * `askTaps` holds what was tapped and not sent yet, by meal id.
+ */
+const askTaps = new Map();
+
+function askCards() {
+  const asks = panel?.asks ?? [];
+  const answered = new Set(queuedFor("/api/meal/ask").map((body) => body.meal_id));
+  const cards = asks.filter((a) => !answered.has(a.meal_id)).map(askCard);
+  return cards.length ? el("div.asks", null, ...cards) : null;
+}
+
+function askCard(a) {
+  const meal = panel?.meals_today?.find((m) => m.id === a.meal_id);
+  const what = meal ? `your ${entryClock(meal.hour, meal.minute)} meal` : "a meal";
+  const line = (text) => el("div.just.ask", { role: "status" },
+    el("div.just-head", null, el("span.just-what", { text })));
+  if (a.state === "thinking") return line(`the laptop is looking at ${what}…`);
+  if (a.state === "failed") {
+    return line(`could not look at ${what} (${a.said ?? "no reason given"}) — the photo batch will`);
+  }
+
+  const taps = askTaps.get(a.meal_id) ?? { no: false, picks: {} };
+  const keep = () => { askTaps.set(a.meal_id, taps); draw(); };
+  const answer = (body) => {
+    askTaps.delete(a.meal_id);
+    count("eat.ask");
+    send("/api/meal/ask", { meal_id: a.meal_id, ...body }, "answer");
+  };
+  const same = a.same_as ? false : null;
+
+  if (a.same_as && !taps.no) {
+    const when = a.same_as.when ? ` on ${a.same_as.when}` : "";
+    return el("div.just.ask", null,
+      el("div.ask-q", { text: `${what}: same as your ${a.same_as.label}${when}?` }),
+      el("div.opts.opts-2", null,
+        el("button.opt", { text: "yes", ...safeTap(() => answer({ same: true })) }),
+        el("button.opt", {
+          text: "no",
+          onclick: () => {
+            if (!a.questions.length) return answer({ same: false, answers: {} });
+            taps.no = true;
+            keep();
+          },
+        }),
+      ),
+    );
+  }
+
+  const picked = Object.keys(taps.picks).length;
+  return el("div.just.ask", null,
+    el("div.ask-q", { text: `${what}:` }),
+    ...a.questions.map((q) => el("div.ask-row", null,
+      el("span.q-hint", { text: q.text }),
+      // Two or four answers fill two columns rather than leaving a hole in three.
+      el(q.choices.length % 2 ? optsClass(q.choices) : "div.opts.opts-2", null, ...q.choices.map((choice) =>
+        el("button.opt", {
+          class: taps.picks[q.id] === choice ? "on" : "",
+          "aria-pressed": taps.picks[q.id] === choice,
+          text: choice,
+          onclick: () => {
+            if (taps.picks[q.id] === choice) delete taps.picks[q.id];
+            else taps.picks[q.id] = choice;
+            keep();
+          },
+        }))),
+    )),
+    el("div.row", null,
+      el("button.go.small", {
+        text: "send answers",
+        disabled: !picked,
+        onclick: () => answer({ same, answers: { ...taps.picks } }),
+      }),
+      el("button.go.small", { text: "just estimate", onclick: () => answer({ same, answers: {} }) }),
+    ),
+  );
+}
+
+/**
+ * While Claude Code is looking at a meal, look again every few seconds — the
+ * one place this app reaches for the laptop unasked, and only because a send
+ * he made started it. Stops when nothing is thinking, after `ASK_WATCH_MS`, or
+ * when the app goes to the background (coming back looks once more).
+ */
+const ASK_POLL_MS = 6000;
+const ASK_WATCH_MS = 5 * 60 * 1000;
+let askTimer = null;
+let askSince = 0;
+
+function watchAsks() {
+  const thinking = (panel?.asks ?? []).some((a) => a.state === "thinking");
+  if (!thinking) {
+    askSince = 0;
+    return;
+  }
+  askSince ||= Date.now();
+  if (askTimer || document.hidden || Date.now() - askSince > ASK_WATCH_MS) return;
+  askTimer = setTimeout(async () => {
+    askTimer = null;
+    if (document.hidden) return;
+    await load();
+    drawWhenFree();
+  }, ASK_POLL_MS);
+}
+
+/** Today in numbers, protein against his target: "1,240 kcal · protein 71 / 180 g". */
+function todayLine() {
+  const day = panel?.intake_week?.at(-1);
+  if (!day || day.date !== today() || !day.meals) return null;
+  const target = Math.round(panel.protein_target ?? 180);
+  const missing = day.meals - day.counted;
+  return el("p.today-line", null,
+    el("span", { text: `today ${Math.round(day.kcal).toLocaleString()} kcal · ` }),
+    el("span.today-protein", { text: `protein ${Math.round(day.protein)} / ${target} g` }),
+    el("span", {
+      text: ` · carbs ${Math.round(day.carbs)} · fat ${Math.round(day.fat)}`
+        + (missing ? ` · ${missing} without numbers yet` : ""),
+    }),
   );
 }
 
@@ -1811,6 +2073,12 @@ function quickLog({ id, label, steps, path, describe, empty, rows, remove, enric
   return {
     id,
     label,
+    /** Close the menu, the name box or the describe box — after a meal that
+     *  was logged from one of them rather than by the commit below. */
+    close() {
+      picker = fresh();
+      resetLadder(id);
+    },
     /** Put an entry back into the form, every row answered and closed, to be
      *  changed and logged again — the one-tap card's `edit`. */
     load(draft) {
@@ -2244,13 +2512,19 @@ const INTAKE = {
     // when the plate has numbers: the laptop's for a sent row, this phone's sum
     // for a queued one.
     describe: (e) => {
-      // A photo meal says where its numbers are until the batch has named it.
+      // A photo or described meal says where its numbers are until it is a
+      // plate: in the queue, with Claude Code on the laptop, or with the batch.
       const waiting = PHOTO_WORDS[e.photo];
-      if (waiting && !e.preset) return `photo meal · ${waiting}`;
+      if (waiting && !e.preset) {
+        const asked = panel?.asks?.find((a) => a.meal_id === e.id)?.state;
+        const what = e.note ? `“${e.note.length > 40 ? `${e.note.slice(0, 39)}…` : e.note}”` : "photo meal";
+        return [what, e.rough ? "rough" : null, ASK_WORDS[asked] ?? waiting].filter(Boolean).join(" · ");
+      }
       const all = mealMenu();
       const numbers = e.queued || !("macros" in e) ? mealMacros(all, e) : e.macros;
       return [
         e.preset ? mealName(all, e.preset) : `${e.size} · quality ${e.quality}`,
+        ...(e.rough ? ["rough"] : []),
         ...(e.mods ?? []).map((mod) => modText(all, mod)),
         ...(e.flags ?? []),
         ...(numbers?.kcal != null ? [`${numbers.partial ? "≥" : ""}${Math.round(numbers.kcal)} kcal`] : []),
@@ -2270,6 +2544,12 @@ const INTAKE = {
       + ` · ${say(e.amount)}`,
     remove: { path: "/api/drink/delete", field: "entry_id" },
   },
+};
+
+/** What a photo meal's row says while the laptop's Claude Code has it. */
+const ASK_WORDS = {
+  thinking: "the laptop is looking",
+  asked: "questions above",
 };
 
 /** What a photo meal's row says before it is a plate. */
@@ -2560,6 +2840,8 @@ function eatScreen() {
           },
         })),
     ),
+    intake === "meals" ? todayLine() : null,
+    askCards(),
     justCard(),
     photoCard(),
     offered && intake === "drinks"
@@ -4530,7 +4812,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v38";
+const BUILD = "log-v39";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -4927,6 +5209,11 @@ document.addEventListener("visibilitychange", () => {
   // Picked up after a workout, still on the session tab: the same ask that
   // opening the tab makes.
   if (tab === "session") lookAtTheWatch();
+  // And back to a meal the laptop was still looking at: look once more.
+  if ((panel?.asks ?? []).some((a) => a.state === "thinking")) {
+    askSince = 0;
+    load().then(drawWhenFree);
+  }
   draw();
 });
 

@@ -31,6 +31,7 @@ from .common import (
     NAP_MINUTES_MIN,
     PLATE_ITEM_MAX,
     SESSION_FOCUS,
+    AskState,
     Base,
     BathroomKind,
     ChessOutcome,
@@ -757,20 +758,78 @@ PHOTO_MAX_CHARS = 4_000_000
 picture to 1024px first, which comes to a tenth of this."""
 
 
+MEAL_WORDS_MAX = 300
+"""How long a described meal may be -- a chipotle bowl, written out."""
+
+
 class PhotoMealRequest(DateBody):
-    """A meal logged from the camera button: the time and the picture, nothing
-    else to answer. The numbers, the size and the quality come later, from the
-    photo batch; until then the meal stands as a medium plate of quality 3,
-    which is what any meal logged without answers would be.
+    """A meal logged from the camera button or described in words: the time
+    and the picture, or the words, or both -- nothing else to answer. The
+    numbers, the size and the quality come later, from Claude Code on the
+    laptop (`dashboard/ask.py`) or the photo batch; until then the meal stands
+    as a medium plate of quality 3, which is what any meal logged without
+    answers would be.
 
     `photo` is base64 JPEG or PNG. A picture that will not decode does not
     refuse the meal -- a 4xx would be a lost meal out of a phone's queue -- it
-    logs the meal with its photo `failed`."""
+    logs the meal with its photo `failed`, unless it has words, which are
+    still enough to estimate from. `rough` is a big shared meal (migration
+    48): no questions, and the words say how much of it he ate."""
 
     hour: int = Field(ge=0, le=23)
     minute: int | None = Field(default=None, ge=0, le=59)
-    photo: str = Field(min_length=1, max_length=PHOTO_MAX_CHARS)
-    note: str | None = Field(default=None, max_length=200)
+    photo: str | None = Field(default=None, min_length=1, max_length=PHOTO_MAX_CHARS)
+    note: str | None = Field(default=None, max_length=MEAL_WORDS_MAX)
+    rough: bool = False
+
+    @model_validator(mode="after")
+    def something_to_go_on(self) -> PhotoMealRequest:
+        if self.photo is None and not (self.note or "").strip():
+            raise ValueError("a meal needs a photo or words")
+        return self
+
+
+class AskQuestion(Base):
+    """One thing a photo cannot show -- "grilled or breaded?" -- with the
+    answers as taps. Written by Claude Code, so every bound is checked."""
+
+    id: str = Field(pattern=r"^[a-z0-9_]{1,24}$")
+    text: str = Field(min_length=1, max_length=80)
+    choices: list[Annotated[str, Field(min_length=1, max_length=28)]] = Field(
+        min_length=2, max_length=4
+    )
+
+
+class AskSame(Base):
+    """ "Same as your chicken salad on Tuesday?" -- the question asked first,
+    because a yes answers all the others."""
+
+    plate: MealSlug
+    label: str = Field(min_length=1, max_length=MEAL_LABEL_MAX + 10)
+    when: str | None = Field(default=None, max_length=24)
+
+
+class MealAsk(Base):
+    """One meal's questions, as the phone draws them. See `dashboard/ask.py`."""
+
+    meal_id: int
+    state: AskState
+    same_as: AskSame | None = None
+    questions: list[AskQuestion] = Field(default_factory=list, max_length=4)
+    said: str | None = None
+    """Why it failed, in a few words -- "claude is not installed" -- or None."""
+
+
+class AskAnswerRequest(DateBody):
+    """His answers to one meal's questions. `same` True is "yes, the same as
+    last time" and needs nothing else; otherwise `answers` maps a question's
+    id to one of its choices, and an empty map is "just estimate it"."""
+
+    meal_id: int
+    same: bool | None = None
+    answers: dict[str, Annotated[str, Field(max_length=28)]] = Field(
+        default_factory=dict, max_length=4
+    )
 
 
 class PlateItemRequest(DateBody):
@@ -2228,6 +2287,13 @@ class HealthPanel(Base):
     """The meal log's names -- the menu the phone draws and the vocabulary its
     name box searches. On this panel because every meal write answers with
     this panel, so a name the phone just sent comes back already on it."""
+
+    asks: list[MealAsk] = Field(default_factory=list)
+    """The questions about today's photo and described meals that are still
+    open, or still thinking, or failed today -- `dashboard/ask.py`."""
+
+    protein_target: float = 180.0
+    """Grams a day, `health.PROTEIN_TARGET`, for the eat tab's today line."""
 
     yesterday: list[MealGap] = Field(default_factory=list)
     """Yesterday's meal slots with no meal and no answer, in the order they

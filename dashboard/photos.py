@@ -75,7 +75,7 @@ Estimate each waiting meal photo, and give numbers to the plates listed in
 (the same file as `output_path`, seen from Windows), then run the validate
 command. Nothing else in the repo changes. With `nothing_to_do` true, stop.
 
-For each photo (open `windows_path` to see it):
+For each photo (open `windows_path` to see it; read its `note` too):
 1. Packaged product (a protein shake, a bar, a can): read the nutrition label
    in the photo if it shows, else use that product's published numbers. One
    item per product, `source` = "label", confidence omitted.
@@ -105,6 +105,12 @@ For each photo (open `windows_path` to see it):
    0.8). The feed has some wrong numbers -- a juice at 17 kcal, a dressing per
    pound -- so overrule a line that is plainly wrong. A photo that is not from
    the dining hall ignores the menu.
+
+A waiting meal with no `windows_path` was described in words alone: estimate
+it from its `note`, every confidence 0.5 or under. A meal with `rough` true is
+a big shared meal -- a holiday dinner, a buffet -- and its note says how much
+of it he ate: estimate one plate of the likely dishes scaled by that, every
+confidence 0.4 or under, as a new plate named for the occasion.
 
 For each plate in `unfilled`: give it items from its words alone, all
 `estimate`, with confidences.
@@ -154,6 +160,12 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
     # not waiting any more: the laptop slept between the two runs, and the
     # second one would estimate it again (meal 152, 2026-11-24).
     queued = pending_photo_ids(settings.path("batches"))
+    # And a meal Claude Code is looking at right now, or whose questions are
+    # waiting for him (`dashboard/ask.py`), is not the batch's yet: its answer
+    # is on its way, and an estimate made without his answers would land
+    # first and close the questions.
+    queued |= repo.open_ask_ids()
+    rough = repo.rough_meal_ids()
     photos_waiting = [row for row in repo.waiting_photos() if row[0] not in queued]
     menus = _menus(settings, {row[1] for row in photos_waiting})
     slots = recall.spans(settings.feel.meals)
@@ -162,8 +174,9 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
             "meal_id": meal_id,
             "date": date.isoformat(),
             "at": f"{hour:02d}:{minute or 0:02d}",
-            "windows_path": windows_path(folder / file),
+            "windows_path": windows_path(folder / file) if file else None,
             "note": note,
+            "rough": meal_id in rough,
             "menu": dining.context(menus.get(date), _slot(slots, hour, minute)),
         }
         for meal_id, date, hour, minute, file, note in photos_waiting
@@ -190,15 +203,7 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
         "date": today.isoformat(),
         "nothing_to_do": not waiting and not unfilled and not borrowed,
         "waiting": waiting,
-        "plates": [
-            {
-                "slug": slug,
-                "label": label,
-                "items": [item.model_dump(exclude_none=True) for item in plates.items_for(slug, items)[0]],
-            }
-            for slug, label, _ in names
-            if plates.items_for(slug, items)[0]
-        ],
+        "plates": plate_list(repo),
         "unfilled": unfilled,
         "borrowed": borrowed,
         "output_path": str(out),
@@ -208,6 +213,22 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
         "rules": RULES,
         "schema": SCHEMA,
     }
+
+
+def plate_list(repo: Repository) -> list[dict[str, Any]]:
+    """His plates that have numbers, each with its items -- what an estimate
+    matches a photo against."""
+    items = repo.plate_items()
+    out = []
+    for slug, label, _ in repo.meal_names():
+        own = plates.items_for(slug, items)[0]
+        if own:
+            out.append({
+                "slug": slug,
+                "label": label,
+                "items": [item.model_dump(exclude_none=True) for item in own],
+            })
+    return out
 
 
 def _menus(settings: Settings, dates: set[dt.date]) -> dict[dt.date, dining.Day]:
@@ -241,9 +262,22 @@ def check(path: Path, repo: Repository, *, batch: bool = True) -> list[str]:
         file = plates.PlateFile.model_validate_json(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"does not parse: {e}"]
+    return check_file(
+        file, repo, queued=pending_photo_ids(path.parent, besides=path), batch=batch
+    )
+
+
+def check_file(
+    file: plates.PlateFile,
+    repo: Repository,
+    *,
+    queued: set[int] | frozenset[int] = frozenset(),
+    batch: bool = True,
+) -> list[str]:
+    """`check` on a file already parsed -- also what `dashboard/ask.py` runs
+    on Claude Code's answer. `queued` are photos some other file has."""
     out = plates.problems(file)
     waiting = {row[0] for row in repo.waiting_photos()}
-    queued = pending_photo_ids(path.parent, besides=path)
     names = {slug for slug, _, _ in repo.meal_names()}
     known = names | {p.slug for p in file.plates}
     for photo in file.photos:

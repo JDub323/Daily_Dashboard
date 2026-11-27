@@ -978,6 +978,10 @@ class MealLog(Base):
     """Set on a meal logged from the camera button: `waiting` until the photo
     batch names its plate. None on every other meal."""
 
+    rough: bool = False
+    """A big shared meal (migration 48): estimated from a photo or a line and
+    how much he ate, so its numbers are rough and shown as rough."""
+
     recalled: bool = False
     """Logged the next morning from the check-in's "yesterday" row (migration
     47), so its hour is the usual one and not a remembered one, and its fills

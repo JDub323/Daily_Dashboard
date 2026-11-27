@@ -569,6 +569,13 @@ name = "dinner"
 since = "16:30"
 at = "20:30"
 
+[ask]
+# Claude Code in WSL looks at a photo or described meal as soon as it lands
+# and asks on the phone what the photo cannot show ("same as last time?",
+# "oil in that salad?"). Free under the Claude plan. Needs `claude` installed
+# in WSL and signed in once; without it, meals wait for the photo batch.
+enabled = true
+
 [dining]
 # North Dining Hall's menu, from the public feed behind dining.nd.edu (free,
 # no key). Cached a day at a time in [paths].dining. It names a plate in the

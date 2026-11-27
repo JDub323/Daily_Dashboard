@@ -1797,3 +1797,35 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
   overflow: hidden;
   pointer-events: none;
 }
+
+/* --- describe, and the laptop's questions (2026-11-27) ---------------------
+   The describe box is the name box's sibling: a textarea instead of a line,
+   with "add a photo" and "big shared meal" above it. A question card wears the
+   receipt card's meal hue -- it is about a meal just logged, nothing is wrong. */
+.opts-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.words-box {
+  display: block;
+  width: 100%;
+  min-height: 76px;
+  resize: vertical;
+  /* the font stays .amount's 16px: under that, iOS zooms on focus */
+  line-height: 1.4;
+  text-align: left;
+  padding: var(--s2) var(--s3);
+}
+.words .opt.menu-open.on { color: var(--fg); box-shadow: inset 0 -1px 0 var(--tab); }
+.words-amount > * + * { margin-top: var(--s2); }
+.asks > * + * { margin-top: var(--s2); }
+.asks { margin: 0 0 var(--s3); }
+.asks .just { margin: 0; }
+.ask-q { color: var(--lit-meals); margin-bottom: var(--s2); }
+.ask-row { margin-bottom: var(--s3); }
+.ask-row .q-hint { display: block; margin-bottom: var(--s1); color: var(--fg); }
+.ask .row { display: flex; gap: var(--s2); }
+.today-line {
+  margin: 0 0 var(--s3);
+  font-size: var(--t-meta);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.today-protein { color: var(--lit-meals); }

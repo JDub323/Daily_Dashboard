@@ -71,6 +71,8 @@ def settings(tmp_path) -> Settings:
             "feel": cfg.feel.model_copy(update={"pings": False}),
             # And no suite run fetches the dining hall's menu.
             "dining": cfg.dining.model_copy(update={"enabled": False}),
+            # Nor runs Claude Code.
+            "ask": cfg.ask.model_copy(update={"enabled": False}),
             # The real file's switch is a fact about this week, not about the
             # code. A suite run while the dashboard is paused must test the
             # dashboard, not the pause.

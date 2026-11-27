@@ -2821,6 +2821,55 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT;
         """,
     ),
+    (
+        48,
+        """
+        -- Meals from words, and the questions about a photo. Asked for
+        -- 2026-11-27, after the eat-tab mock: a photo was the easiest way in
+        -- and describing a plate in words beat searching for it, but a photo
+        -- alone cannot say whether the salad had oil on it.
+        --
+        -- `meal_photo` is rebuilt so a meal can be words alone: `file` NULL
+        -- and `waiting` is a described meal (its words are `meal_log.note`),
+        -- and `failed` still means a picture that never decoded. `rough` is
+        -- a big shared meal -- Thanksgiving, a buffet at the bouts -- logged
+        -- as a photo or a line and how much of it he ate, counted toward the
+        -- energy balance and marked as rough wherever it is shown.
+        --
+        -- `meal_ask` is one meal's conversation with the laptop's Claude Code
+        -- (`dashboard/ask.py`): `thinking` while it runs, `asked` while its
+        -- questions wait for him, `done` once an estimate was applied, and
+        -- `failed` when it could not run -- that meal then waits for the
+        -- scheduled photo batch exactly as before. `draft` is the first
+        -- round's estimate, applied as it stands when he skips the questions
+        -- or never answers them. The three JSON columns are read only by
+        -- `ask.py`, through pydantic models.
+        CREATE TABLE meal_photo_new (
+            meal_id  INTEGER PRIMARY KEY REFERENCES meal_log (id) ON DELETE CASCADE,
+            file     TEXT UNIQUE CHECK (file IS NULL OR length(file) BETWEEN 5 AND 80),
+            taken    TEXT NOT NULL,
+            state    TEXT NOT NULL CHECK (state IN ('waiting', 'estimated', 'failed')),
+            rough    INTEGER NOT NULL DEFAULT 0 CHECK (rough IN (0, 1)),
+            CHECK (state <> 'failed' OR file IS NULL)
+        ) STRICT;
+        INSERT INTO meal_photo_new (meal_id, file, taken, state)
+            SELECT meal_id, file, taken, state FROM meal_photo;
+        DROP TABLE meal_photo;
+        ALTER TABLE meal_photo_new RENAME TO meal_photo;
+        CREATE INDEX meal_photo_state ON meal_photo (state);
+
+        CREATE TABLE meal_ask (
+            meal_id    INTEGER PRIMARY KEY REFERENCES meal_log (id) ON DELETE CASCADE,
+            state      TEXT NOT NULL CHECK (state IN ('thinking', 'asked', 'done', 'failed')),
+            round      INTEGER NOT NULL DEFAULT 1 CHECK (round IN (1, 2)),
+            questions  TEXT CHECK (questions IS NULL OR json_valid(questions)),
+            answers    TEXT CHECK (answers IS NULL OR json_valid(answers)),
+            draft      TEXT CHECK (draft IS NULL OR json_valid(draft)),
+            said       TEXT CHECK (said IS NULL OR length(said) <= 200),
+            updated    TEXT NOT NULL
+        ) STRICT;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)
