@@ -34,7 +34,7 @@
 // classic worker cannot import a module — and `shell.test.js` fails when the
 // two disagree.
 
-const VERSION = "log-v40";
+const VERSION = "log-v41";
 
 /** How long a *cold* request gets before the shell falls back to itself.
  *  Only ever spent on a file that is not in the cache, which after the first
@@ -79,9 +79,13 @@ const SHELL = [
   "./rounds.js",
   "./ring.js",
   "./boxing.js",
+  // Test day: the arithmetic (imports nothing) and the tab (imports it).
+  "./testday.js",
+  "./testscreen.js",
   "./style.css",
-  // `style.css` imports it, for the reason the three below are listed.
+  // `style.css` imports them, for the reason the three below are listed.
   "./boxing.css",
+  "./testday.css",
   // The theme, the device layer and the title screen, all shared with the
   // dashboard. `style.css` imports them, and an @import is a separate request
   // the browser makes on its own — a cached shell that omitted them would open

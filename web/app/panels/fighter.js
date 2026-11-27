@@ -372,7 +372,7 @@ function point(i, n, frac) {
  * One hex. A spoke with no input is dashed and carries its absence in words —
  * never drawn as a zero, which is the opposite fact.
  */
-function hex({ axes }, { max = 100, unit = "", rings = [50, 100], tone = "cap", why = null }) {
+function hex({ axes }, { max = 100, unit = "", rings = [50, 100], ringText = null, tone = "cap", why = null }) {
   const n = axes.length;
   const scored = axes.map((a, i) => (a.value == null ? null : point(i, n, Math.min(a.value, max) / max)));
   const shape = scored.filter(Boolean);
@@ -382,7 +382,7 @@ function hex({ axes }, { max = 100, unit = "", rings = [50, 100], tone = "cap", 
       svg("polygon.ring", { points: axes.map((_, i) => point(i, n, v / max).join(",")).join(" ") }),
     ),
     ...rings.map((v) =>
-      svg("text.axis", { x: CX + 3, y: CY - (R * v) / max + 10, text: `${v}${unit}` }),
+      svg("text.axis", { x: CX + 3, y: CY - (R * v) / max + 10, text: ringText ? (ringText[v] ?? "") : `${v}${unit}` }),
     ),
     ...axes.map((a, i) => {
       const [ox, oy] = point(i, n, 1);
@@ -448,7 +448,9 @@ const stats = {
     const rings = [];
     for (let v = 20; v <= max; v += 20) rings.push(v);
     return el("div.hexes", null,
-      figure("capacity", from("tests"), hex(p.capacity, { why }), p.capacity.note),
+      // Each spoke against his own first result, which scores 50: the inner
+      // ring is "where you started", and a spoke outside it is better.
+      figure("capacity", from("tests"), hex(p.capacity, { why, ringText: { 50: "first" } }), p.capacity.note),
       figure("investment", from("logs"), hex(inv, { max, unit: "%", rings, tone: "inv", why }), inv.note),
       figure("fuel", from("logs"), hex(p.fuel, { tone: "fuel" }), p.fuel.note),
     );
@@ -578,9 +580,16 @@ const body = {
     const quiet = rated.filter((r) => r.health >= 10 && !r.history.length && !r.trigger && !r.now && !r.watch);
     const shown = rated.filter((r) => !quiet.includes(r));
     return el("div.bodywrap", null,
+      p.flags.length
+        ? el("div.body-flags", null,
+            ...p.flags.map((f) => el("div.verdict-line.bad", { text: `${f.text} · test day ${day(f.date)}` })))
+        : null,
       el("div.bodymap-box", null,
         bodyMap(p.regions),
-        el("div.faint", { text: "his ratings, 0-10 · ringed = rear · front view, his right on the left" }),
+        el("div.faint", {
+          text: "his ratings, 0-10 · ringed = rear · front view, his right on the left"
+            + (p.regions.some((r) => r.source === "typed") ? " · dated = re-rated on test day" : ""),
+        }),
       ),
       el("div.body-side", null,
         ...p.constraints.map((c) => el("div.constraint", null,
@@ -604,7 +613,10 @@ const body = {
           el("tbody", null,
             ...shown.map((r) => el("tr", null,
               el("td", { text: nice(r.id) }),
-              el(`td.value.tone-${band(r)}`, { text: trim(r.health) }),
+              el(`td.value.tone-${band(r)}`, null,
+                trim(r.health),
+                r.source === "typed" ? el("span.faint.small", { text: ` ${day(r.rated)}` }) : null,
+              ),
               el("td.small", { text: r.trigger || r.watch || r.now || r.history[0] || "" }),
               el("td.small.dim", { text: r.fix || "" }),
             )),

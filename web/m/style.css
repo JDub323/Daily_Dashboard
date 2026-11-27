@@ -21,6 +21,7 @@
 @import url("../splash.css");
 /* The round clock and the spar card -- see the head of that sheet. */
 @import url("./boxing.css");
+@import url("./testday.css");
 
 * { box-sizing: border-box; }
 
@@ -754,6 +755,7 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
   --hue-checkin:  #8f8fd6; --lit-checkin:  #b3b3e6; --off-checkin:  #8789b7;
   --hue-session:  #d2705f; --lit-session:  #e69a8c; --off-session:  #af766f;
   --hue-feel:     #d97aa5; --lit-feel:     #eba9c7; --off-feel:     #b48398;
+  --hue-test:     #b9c65a; --lit-test:     #d4dd95; --off-test:     #a3a87a;
 
   --hue-todo:     #bd80c6; --lit-todo:     #d5a8dc; --off-todo:     #a280ad;
   --hue-owed:     #4fb8a2; --lit-owed:     #86d5c4; --off-owed:     #60a198;
@@ -767,6 +769,7 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 #shell[data-tab="checkin"]  { --tab: var(--hue-checkin);  --tab-text: var(--lit-checkin); }
 #shell[data-tab="session"]  { --tab: var(--hue-session);  --tab-text: var(--lit-session); }
 #shell[data-tab="feel"]     { --tab: var(--hue-feel);     --tab-text: var(--lit-feel); }
+#shell[data-tab="test"]     { --tab: var(--hue-test);     --tab-text: var(--lit-test); }
 #shell[data-tab="todo"]     { --tab: var(--hue-todo);     --tab-text: var(--lit-todo); }
 #shell[data-tab="owed"]     { --tab: var(--hue-owed);     --tab-text: var(--lit-owed); }
 #shell[data-tab="agenda"]    { --tab: var(--hue-agenda);    --tab-text: var(--lit-agenda); }
@@ -785,6 +788,7 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 .tab[data-log="checkin"]  { color: var(--off-checkin); }
 .tab[data-log="session"]  { color: var(--off-session); }
 .tab[data-log="feel"]     { color: var(--off-feel); }
+.tab[data-log="test"]     { color: var(--off-test); }
 .tab[data-log="todo"]     { color: var(--off-todo); }
 .tab[data-log="owed"]     { color: var(--off-owed); }
 .tab[data-log="agenda"]    { color: var(--off-agenda); }
@@ -1537,8 +1541,12 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
    Seven caps in the morning, before the check-in leaves the bar, and at seven a
    375px screen gives each 53.6px — under the 57.8px `CHECK-IN` needs at .10em.
    So the type tightens only while there are seven; at six it is the rule above
-   unchanged. */
-.tabs:has(> .tab:nth-child(7)) .tab { font-size: 8px; letter-spacing: .02em; }
+   unchanged.
+
+   Six now too (2026-11-27): a weekend morning carries the test tab beside the
+   check-in, and at six `CHECK-IN` wrapped onto two lines in the Browser pane at
+   375px. Five and under are untouched. */
+.tabs:has(> .tab:nth-child(6)) .tab { font-size: 8px; letter-spacing: .02em; }
 
 /* A cap with a second line: the kinds of tired and of low. The gloss is body
    type, not display — it is read, once, and then recognised by its word. */

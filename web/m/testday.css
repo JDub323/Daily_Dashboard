@@ -1,0 +1,54 @@
+/* Test day: the weekly battery. Its own sheet, imported by `style.css`, for the
+   reason `boxing.css` is; same tokens, same controls. The tab's hue is a dry
+   lime (`--hue-test` in style.css), used nowhere else on the bar. */
+
+.td-head { margin-bottom: var(--s4); }
+.td-title {
+  font-family: var(--font-display); font-weight: 700; font-size: 12px;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--tab-text);
+}
+.td-window { font-size: var(--t-meta); color: var(--dim); margin-top: var(--s1); }
+.td-error { color: var(--bad); font-size: var(--t-meta); }
+
+/* What the test is, in one or two lines, under its name. */
+.td-how { font-size: var(--t-meta); color: var(--dim); margin: 0 0 var(--s2); line-height: 1.45; }
+
+/* The line under a box: last time and first time, each with its change. Its
+   own colour only on the change, so a long row stays quiet. */
+.td-cmp { font-size: var(--t-meta); color: var(--faint); margin-top: var(--s2); min-height: 1.4em;
+          display: flex; flex-wrap: wrap; gap: 0 var(--s3); }
+.td-d .td-chg { color: var(--dim); }
+.td-d.good .td-chg { color: var(--tab-text); font-weight: 700; }
+.td-d.bad .td-chg { color: var(--bad); font-weight: 700; }
+.td-part { display: flex; gap: var(--s2); align-items: baseline; }
+.td-part .td-cmp { margin-top: var(--s1); }
+.td-side-k { font-family: var(--font-display); font-weight: 700; font-size: 10px;
+             color: var(--dim); width: 1.2em; flex: none; }
+.td-side { font-size: var(--t-meta); color: var(--dim); margin-top: var(--s1); }
+.td-side:empty { display: none; }
+.td-side.bad { color: var(--bad); font-weight: 700; }
+
+/* The conditions: two boxes side by side, each with its source under it. */
+.td-cond-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.td-cond { display: flex; flex-direction: column; gap: var(--s1); min-width: 0; }
+.td-cond-k { font-family: var(--font-display); font-size: 9px; letter-spacing: .16em;
+             text-transform: uppercase; color: var(--dim); }
+.td-cond-hint { font-size: 10px; color: var(--faint); min-height: 1.3em; }
+.td-note { font-size: 16px; }
+
+/* The body map, re-rated: a row per region, a stepper either side of the
+   number. A moved region lights in the tab's hue; one down far enough to be
+   flagged, in red. */
+.td-region {
+  display: grid; grid-template-columns: minmax(0, 1fr) 44px 3.2em 44px;
+  align-items: center; gap: var(--s2); padding: 3px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.td-region-k { font-size: var(--t-meta); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-region-v { font-family: var(--font-display); font-weight: 700; font-size: var(--t-head);
+               text-align: center; color: var(--fg); }
+.td-region-was { grid-column: 1 / -1; font-size: 10px; color: var(--faint); }
+.td-region-was:empty { display: none; }
+.td-region.moved .td-region-k, .td-region.moved .td-region-v { color: var(--tab-text); }
+.td-region.bad .td-region-k, .td-region.bad .td-region-v, .td-region.bad .td-region-was { color: var(--bad); }
+.opt.td-step { min-height: 40px; padding: 0; font-size: 18px; }

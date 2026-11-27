@@ -113,6 +113,10 @@ import {
   resume as resumeClock, sessionExtra, sideOf, sideSwitch, sparFirst,
 } from "./boxing.js";
 import { recallBoxing, rememberBoxing, sparredYesterday } from "./rounds.js";
+// Test day: the weekly battery. The screen is `testscreen.js`, the arithmetic
+// `testday.js`; neither imports anything from `web/app`.
+import { testScreen } from "./testscreen.js";
+import { testWeekend, withQueued } from "./testday.js";
 import {
   setMinute,
   clock,
@@ -412,6 +416,18 @@ const nudgedToEat = (() => {
   return true;
 })();
 
+/**
+ * `?test` opens on the test tab, whatever the day: the way in on a weekday
+ * (Saturday and Sunday it is on the bar). Put back off the address like the
+ * others.
+ */
+const askedForTest = (() => {
+  const params = new URLSearchParams(location.search);
+  if (!params.has("test")) return false;
+  history.replaceState(null, "", location.pathname);
+  return true;
+})();
+
 /** Pick the plate a nudge named, once, if the menu knows it. */
 function pickNudgedPlate() {
   const slug = nudgedPlate;
@@ -433,6 +449,7 @@ function pickNudgedPlate() {
  * opens on the question the ping asked.
  */
 let tab = paused() ? "todo"
+  : askedForTest ? "test"
   : pinged ? "feel"
   : nudgedToEat || checkedIn() ? "eat"
   : "checkin";
@@ -1027,6 +1044,75 @@ async function loadDay() {
   }
 }
 
+// --- test day ----------------------------------------------------------------
+
+/** Where the last `TestPanel` is kept: the battery and every past test day. No
+ *  date rule, unlike `held.js`'s two slots — neither goes stale overnight, and
+ *  the whole point is a test day entered with the laptop off. */
+const TESTS_KEY = "dashboard.m.testday";
+
+const isTests = (body) =>
+  Boolean(body) && typeof body === "object" && !Array.isArray(body)
+  && Array.isArray(body.protocol) && Array.isArray(body.days) && Array.isArray(body.regions);
+
+let testPanel = (() => {
+  try {
+    const held = JSON.parse(localStorage.getItem(TESTS_KEY) ?? "null");
+    return isTests(held) ? held : null;
+  } catch {
+    return null;
+  }
+})();
+
+/** Take a `TestPanel`, with any sent-but-unread writes folded onto its days. */
+function adoptTests(fresh, sent = []) {
+  if (!isTests(fresh)) return;
+  testPanel = sent.length ? { ...fresh, days: withQueued(fresh.days, sent) } : fresh;
+  try { localStorage.setItem(TESTS_KEY, JSON.stringify(testPanel)); } catch { /* memory only */ }
+}
+
+const queuedTests = () => pending().filter((e) => e.path === "/api/testday");
+
+let loadingTests = false;
+
+/** `GET /api/testday`, on the way into the tab. Drawn when it lands. */
+async function loadTests() {
+  if (loadingTests) return false;
+  loadingTests = true;
+  try {
+    const response = await fetch(`/api/testday?date=${today()}`, {
+      signal: AbortSignal.timeout(REACH_MS),
+    });
+    if (!response.ok) return false;
+    const body = await response.json();
+    if (isTests(body)) adoptTests(body);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    loadingTests = false;
+    drawWhenFree();
+  }
+}
+
+/** The test tab, drawn by `testscreen.js` with this app's own controls. */
+function testTab() {
+  return testScreen({
+    el,
+    draw,
+    toast,
+    send,
+    today,
+    panel: testPanel,
+    queued: queuedTests,
+    meals: () => [
+      ...(panel?.meals_today ?? []),
+      ...pendingOn().filter((e) => e.path === "/api/meal").map((e) => e.body),
+    ],
+    now: () => new Date(),
+  });
+}
+
 /**
  * The send button: everything in the queue, then a fresh panel.
  *
@@ -1065,6 +1151,7 @@ async function sendNow() {
   if (!pending().length) return;
   sending = true;
   draw();
+  const testsBefore = queuedTests();
   try {
     const { panel: got, panelDate, sent, stopped } = await flush({
       onRefused: (entry, status) =>
@@ -1088,6 +1175,14 @@ async function sendNow() {
     // if there is a day on screen to correct, so draining a pocketful of meals
     // does not also fetch a calendar.
     if (sent && day) await loadDay();
+    // And test day, whose screen draws the cached days plus the queue: a sent
+    // entry leaves the queue, so it is folded into the cache before anything
+    // else, or a result would vanish from the screen until the next read.
+    if (sent && testsBefore.length) {
+      const still = new Set(queuedTests().map((e) => e.id));
+      adoptTests(testPanel, testsBefore.filter((e) => !still.has(e.id)));
+      await loadTests();
+    }
     // And which screens were opened, on the only trip to the laptop this app
     // takes. After everything else and only if something went, so it is never
     // what a meal waits behind and never a request to a laptop that just
@@ -4722,6 +4817,16 @@ const TABS = [
   { id: "bathroom", label: "visit", render: () => BATHROOM.render(), shown: () => !paused() },
   // The question the laptop comes and asks through the day.
   { id: "feel", label: "feel", render: feelScreen, shown: () => !paused() },
+  // The weekly test day. On the bar on Saturday and Sunday only, when it is
+  // done; any other day `?test` opens it. `bare`: no hour strip, since a test
+  // day is filed by its date and nothing on it is "at an hour".
+  {
+    id: "test",
+    label: "test",
+    render: testTab,
+    bare: true,
+    shown: () => !paused() && (testWeekend(today()) || tab === "test"),
+  },
   // Bottom right, at his ask (2026-11-17): back in the corner it held before
   // the feel tab arrived.
   { id: "session", label: "session", render: () => SESSION.render(), shown: () => !paused() },
@@ -4750,6 +4855,7 @@ function openTab(id) {
   count(id);
   if (onDayTab(id) && !onDayTab(from)) loadDay();
   if (id === "session") lookAtTheWatch();
+  if (id === "test") loadTests();
   draw();
 }
 
@@ -4838,7 +4944,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v40";
+const BUILD = "log-v41";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -5079,7 +5185,7 @@ function draw() {
   const screen = TABS.find((one) => one.id === tab) ?? TABS[1];
   // `root` survives as an attribute only: the stylesheet hides the hour on
   // the day's tabs, where there is nothing to file against it.
-  $("#shell").dataset.root = screen.day ? "day" : "log";
+  $("#shell").dataset.root = screen.day || screen.bare ? "day" : "log";
   drawHeader();
   drawNet();
   drawTabs();
@@ -5090,6 +5196,12 @@ function draw() {
     for (const node of [screen.render()].flat()) if (node) view.append(node);
     const line = dayHeardLine();
     if (line) view.append(line);
+    return;
+  }
+
+  if (screen.bare) {
+    for (const node of [screen.render()].flat()) if (node) view.append(node);
+    view.append(heardLine());
     return;
   }
 
@@ -5385,4 +5497,6 @@ load().then((reached) => {
   // what the day is waiting on — which it cannot do out of a cache that is
   // never refilled.
   if (reached) loadDay();
+  // Opened straight onto test day (`?test`, or a weekend resume): the battery.
+  if (reached && tab === "test") loadTests();
 });

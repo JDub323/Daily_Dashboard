@@ -72,6 +72,7 @@ from . import (
     spend,
     state,
     term,
+    testday,
     todo,
     trainplan,
     tricks,
@@ -90,6 +91,7 @@ from .models.boxing import SparFilmRequest
 from .models.common import DayMode, Deck, PaperStatus, Track
 from .models.domain import PokedokuResult, WordleResult
 from .models.profile import AthleteProfile
+from .models.testday import TestDayRequest, TestPanel
 
 log = logs.get(__name__)
 
@@ -1992,6 +1994,21 @@ def _register(app: FastAPI) -> None:
         is read when the view opens and not on every pulse -- nothing on it
         changes by the minute."""
         return athlete.profile(cfg, repo, date)
+
+    @app.get("/api/testday")
+    def testday_panel(cfg: Cfg, repo: Repo, date: Today) -> TestPanel:
+        """Test day for the phone: the battery, the regions to re-rate, every
+        past test day, and the watch's sleep for last night. Read on the way
+        into the phone's test tab and cached there, so the day runs with the
+        laptop off."""
+        return testday.panel(cfg, repo, date)
+
+    @app.post("/api/testday")
+    def testday_write(cfg: Cfg, repo: Repo, body: TestDayRequest) -> TestPanel:
+        """One write to a test day -- the conditions, a test or two, or the
+        re-rate -- answered with the panel. Safe to resend: a result is one row
+        per (date, test, side), and the same write lands on the same row."""
+        return testday.write(cfg, repo, body)
 
     @app.get("/api/health")
     def health_panel(

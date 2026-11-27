@@ -2870,6 +2870,46 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT;
         """,
     ),
+    (
+        49,
+        """
+        -- Test day: the weekly battery that fills the Capacity hex. Asked for
+        -- 2026-11-18 (prompt 6 of the athlete profile). What each test *is* --
+        -- its unit, which stat it feeds, which way is better -- lives in the
+        -- tracked testday.toml; these two tables are only what was measured.
+        --
+        -- `test_day` is the conditions, once per day: hours slept the night
+        -- before and hours since eating, because a heart check two hours after
+        -- lunch and one forty minutes after it are different tests. Both are
+        -- nullable: a result entered without them is still a result.
+        --
+        -- `test_result` is one number. `part` is the side (`left`, `right`),
+        -- the body region for a re-rate (`ankle_right`), or '' for a test with
+        -- neither. `test` is not CHECKed against a list, because the list is
+        -- the file and grows without a migration; the server refuses an id the
+        -- file does not know. `unit` is stored with every row so that a test
+        -- whose unit is changed in the file is not compared across the change.
+        --
+        -- One row per (date, test, part): entering it again replaces it. The
+        -- phone posts each test as it is done, from a queue that can resend,
+        -- and a resend must be the same result, never a second one.
+        CREATE TABLE test_day (
+            date     TEXT PRIMARY KEY CHECK (date IS strftime('%Y-%m-%d', date)),
+            sleep_h  REAL CHECK (sleep_h IS NULL OR sleep_h BETWEEN 0 AND 16),
+            fed_h    REAL CHECK (fed_h IS NULL OR fed_h BETWEEN 0 AND 24),
+            note     TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 280)
+        ) STRICT;
+
+        CREATE TABLE test_result (
+            date   TEXT NOT NULL REFERENCES test_day (date) ON DELETE CASCADE,
+            test   TEXT NOT NULL CHECK (test GLOB '[a-z]*' AND length(test) <= 32),
+            part   TEXT NOT NULL DEFAULT '' CHECK (length(part) <= 32),
+            value  REAL NOT NULL CHECK (value >= 0),
+            unit   TEXT NOT NULL CHECK (length(unit) BETWEEN 1 AND 16),
+            PRIMARY KEY (date, test, part)
+        ) STRICT;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

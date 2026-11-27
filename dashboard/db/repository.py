@@ -58,6 +58,7 @@ from ..models.common import (
     canonical_flags,
     canonical_tags,
 )
+from ..models.testday import TestDay, TestResult
 from .connection import transaction
 
 SEEDS = {
@@ -2769,6 +2770,77 @@ class Repository:
             "SELECT * FROM nap_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
         ).fetchall()
         return [d.NapLog(**dict(r)) for r in rows]
+
+    # -- test day ----------------------------------------------------------
+
+    def write_test_day(
+        self,
+        date: dt.date,
+        conditions: dict[str, Any],
+        results: Iterable[tuple[str, str, float | None, str]],
+    ) -> None:
+        """One write to a test day, atomic.
+
+        `conditions` holds only the fields the write named (`sleep_h`,
+        `fed_h`, `note`): an absent one is left as it was, because the phone
+        posts each test as it is done and a later post must not blank an
+        earlier one. `results` are `(test, part, value, unit)`; a value of None
+        deletes that result. The day row is made on the way, so a result never
+        waits on its conditions.
+        """
+        known = {"sleep_h", "fed_h", "note"}
+        if unknown := set(conditions) - known:
+            raise ValueError(f"not a test-day condition: {sorted(unknown)}")
+        with transaction(self.conn):
+            self.conn.execute(
+                "INSERT INTO test_day (date) VALUES (?) ON CONFLICT (date) DO NOTHING",
+                (_iso(date),),
+            )
+            for key, value in conditions.items():
+                self.conn.execute(
+                    f"UPDATE test_day SET {key} = ? WHERE date = ?",  # key is from `known`
+                    (value, _iso(date)),
+                )
+            for test, part, value, unit in results:
+                if value is None:
+                    self.conn.execute(
+                        "DELETE FROM test_result WHERE date = ? AND test = ? AND part = ?",
+                        (_iso(date), test, part),
+                    )
+                    continue
+                self.conn.execute(
+                    "INSERT INTO test_result (date, test, part, value, unit) VALUES (?, ?, ?, ?, ?) "
+                    "ON CONFLICT (date, test, part) DO UPDATE SET value = excluded.value, "
+                    "unit = excluded.unit",
+                    (_iso(date), test, part, value, unit),
+                )
+
+    def test_days(self) -> list[TestDay]:
+        """Every test day, oldest first, each with its results.
+
+        All of them, with no window: one day a week of about twenty rows, and
+        the Capacity hex needs the first one as much as the last."""
+        days = {
+            r["date"]: TestDay(
+                date=r["date"], sleep_h=r["sleep_h"], fed_h=r["fed_h"], note=r["note"]
+            )
+            for r in self.conn.execute("SELECT * FROM test_day ORDER BY date")
+        }
+        for r in self.conn.execute("SELECT * FROM test_result ORDER BY date, test, part"):
+            days[r["date"]].results.append(
+                TestResult(test=r["test"], part=r["part"], value=r["value"], unit=r["unit"])
+            )
+        return list(days.values())
+
+    def drop_manual_health(self, metric: HealthMetric, date: dt.date, value: float) -> None:
+        """Delete a hand entry, but only the one with this value: the undo of a
+        mirror write (a test-day jump taken back), which must not take a
+        different number typed there since."""
+        self.conn.execute(
+            "DELETE FROM health_entry WHERE metric = ? AND date = ? AND source = 'manual' "
+            "AND value = ?",
+            (HealthMetric(metric).value, _iso(date), value),
+        )
 
     def _meals(self, rows: Sequence[sqlite3.Row]) -> list[d.MealLog]:
         """Attach each meal's flags to it, in one more query rather than one

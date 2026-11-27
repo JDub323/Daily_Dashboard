@@ -1,0 +1,135 @@
+# Test day: the weekly battery that fills the Capacity hex.
+#
+# Hand-edited, read by the server and never written by it -- the same rule as
+# stats.toml. Nothing personal in it, so it is tracked. Each result is a row in
+# the database (`test_result`, migration 49), dated, with the unit it was
+# taken in; this file says what each test *is*.
+#
+# Sunday in the test window (`athlete.toml [measuring]`), under about thirty
+# minutes, and only his own kit: the treadmill (not the bike), the head
+# harness, a med ball, a heavy bag, his phone and a tape measure.
+#
+# --- how a result becomes a spoke ---------------------------------------------
+#
+# Against his own first result, never a population norm. A test's first result
+# scores 50. `step` is the change, in percent of that first result, that moves
+# it a further 50: better by `step`% is 100, worse by `step`% is 0. A stat is
+# the plain mean of its tests that have a result; two sides are two inputs.
+#
+# `step` is a guess at "a real change for this test", not a measured noise
+# band. Tune it once a few weeks show how much each test wobbles.
+#
+# --- fields --------------------------------------------------------------------
+#
+# id     lower_snake, the key the rows carry. Never rename one with rows behind it.
+# stat   which [[stat]] in stats.toml it feeds. Leave it out to record a
+#        number without scoring it (the bridge pain).
+# better "higher" or "lower".
+# sides  true for a test taken left and right.
+# metric also written to that health series (the load zone's vertical jump).
+# asymmetry  percent apart, left against right, past which the profile flags it.
+#
+# The order here is the order on the phone, which is the order to run them:
+# the heart check first, while fresh and before the heart rate is up.
+
+[day]
+minutes = 30
+
+[[test]]
+id = "heart"
+name = "heart check"
+stat = "engine"
+unit = "bpm"
+better = "lower"
+step = 6
+how = "5 min on the treadmill at one fixed speed and incline, the same every week. Heart rate over the last 30 s, off the watch."
+
+[[test]]
+id = "heart_drop"
+name = "heart drop"
+stat = "engine"
+unit = "bpm"
+better = "higher"
+step = 20
+how = "Straight after: stand still for 60 s. Beats dropped from the end of the run."
+
+[[test]]
+id = "jump"
+name = "jump"
+stat = "power"
+unit = "in"
+better = "higher"
+step = 8
+metric = "vert_jump"
+how = "Countermovement jump, best of three. Phone app or chalk on the wall and the tape."
+
+[[test]]
+id = "throw"
+name = "rotational throw"
+stat = "power"
+unit = "ft"
+better = "higher"
+step = 10
+sides = true
+how = "Med ball, the same one every week. Side-on, three a side, best of each, tape from the toes."
+
+[[test]]
+id = "burst"
+name = "punch burst"
+stat = "speed"
+unit = "punches"
+better = "higher"
+step = 10
+how = "15 s of straights on the heavy bag, all out. Film it in slow motion and count after."
+
+[[test]]
+id = "reaction"
+name = "reaction"
+stat = "speed"
+unit = "ms"
+better = "lower"
+step = 8
+how = "The phone reaction test, the same app every week. Its average."
+
+[[test]]
+id = "bridge"
+name = "single-leg bridge"
+stat = "armor"
+unit = "reps"
+better = "higher"
+step = 20
+sides = true
+asymmetry = 15
+how = "Reps to form failure each side. The hamstring gate check: left against right."
+
+[[test]]
+id = "bridge_pain"
+name = "bridge pain"
+unit = "0-10"
+better = "lower"
+step = 100
+sides = true
+how = "Worst pain during the set, each side. 0 is none."
+
+[[test]]
+id = "neck"
+name = "neck"
+stat = "armor"
+unit = "reps"
+better = "higher"
+step = 20
+how = "Head harness at one fixed plate, the same every week. Controlled reps to form failure."
+
+# The body map, re-rated: every region in athlete.toml's [body.*], 0-10, his
+# own score for how it is right now. Feeds Armor as the mean of the regions
+# against the first re-rate; `step` here is in points of that mean, not percent.
+[rerate]
+stat = "armor"
+step = 1.0
+
+# The stats no test on the day measures, and what the spoke says instead.
+# Every [[stat]] in stats.toml needs a test above or a line here, or the file
+# refuses to load.
+[untested]
+craft = "scored in sparring"
+recovery = "sleep, HRV"

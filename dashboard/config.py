@@ -125,6 +125,10 @@ class PathSettings(Base):
     """The six stats on the profile's hexes, and which training feeds which.
     Read-only and tracked. See `dashboard/athlete.py`."""
 
+    testday: str = "testday.toml"
+    """The test-day battery: what each test is, its unit, which stat it
+    feeds. Read-only and tracked. See `dashboard/testday.py`."""
+
     usage: str = "usage.json"
     """How often each phone screen is opened, per day -- `{date: {screen: n}}`.
 

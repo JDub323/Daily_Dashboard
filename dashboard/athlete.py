@@ -46,11 +46,12 @@ from typing import Literal
 
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from . import health
+from . import health, testday
 from .config import Settings
 from .db.repository import Repository
 from .models import domain as d
 from .models import profile as p
+from .models import testday as t
 from .models.common import SESSION_FOCUS, Base, ClockTime, HealthMetric, SessionKind
 
 log = logging.getLogger(__name__)
@@ -588,13 +589,28 @@ def investment(
     return p.Hex(axes=axes, start=start if past else None, end=end if past else None, note=note)
 
 
-def capacity(feeds: StatsFile) -> p.Hex:
-    """What you can do, from tests. There is no test table yet, so every spoke
-    is the same absence, and the note names what will fill it."""
-    return p.Hex(
-        axes=[p.HexAxis(id=stat.id, label=stat.name, absent="no test yet") for stat in feeds.stat],
-        note="no test on record — test day is not built yet",
-    )
+def capacity(cfg: Settings, feeds: StatsFile, days: Sequence[t.TestDay]) -> p.Hex:
+    """What you can do, from test day -- see `dashboard/testday.py`. A
+    testday.toml that does not load is every spoke's absence and the note
+    says why, rather than a profile that fails."""
+    try:
+        test_file = testday.protocol(cfg.path("testday"), feeds)
+    except ValueError as error:
+        return p.Hex(
+            axes=[p.HexAxis(id=s.id, label=s.name, absent="testday.toml") for s in feeds.stat],
+            note=f"testday.toml does not load: {_first_line(error)}",
+        )
+    return testday.capacity(test_file, feeds, days)
+
+
+def _test_flags(
+    cfg: Settings, feeds: StatsFile, file: AthleteFile, days: Sequence[t.TestDay]
+) -> list[p.ProfileFlag]:
+    try:
+        test_file = testday.protocol(cfg.path("testday"), feeds)
+    except ValueError:
+        return []  # the capacity hex already says so
+    return testday.flags(test_file, file, days)
 
 
 def _gut(visits: Sequence[d.BathroomLog], today: dt.date) -> tuple[float | None, str | None, str]:
@@ -753,12 +769,18 @@ def _watch(repo: Repository, today: dt.date) -> p.Watch:
     )
 
 
-def _body(file: AthleteFile) -> tuple[list[p.RegionView], list[p.ConstraintView]]:
+def _body(
+    file: AthleteFile, days: Sequence[t.TestDay] = ()
+) -> tuple[list[p.RegionView], list[p.ConstraintView]]:
     gated = {c.region: c for c in file.constraint if c.gates}
+    # A test-day re-rate newer than the file is the rating now.
+    now = {r.id: r for r in testday.regions(file, days)}
     regions = [
         p.RegionView(
             id=key,
-            health=region.health,
+            health=now[key].health,
+            source=now[key].source,
+            rated=now[key].rated,
             gate=f"G{gated[key].gate_passed}" if key in gated and region.health is None else None,
             history=region.history,
             now=region.now,
@@ -803,7 +825,8 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
     if file is None:
         return p.AthleteProfile(state=p.ProfileState.missing, file=path.name, stats=defs)
 
-    regions, constraints = _body(file)
+    days = repo.test_days()
+    regions, constraints = _body(file, days)
     meals = repo.meal_history(health.CHRONIC_DAYS, before=today)
     drinks = repo.drink_history(health.CHRONIC_DAYS, before=today)
     visits = repo.bathroom_history(health.CHRONIC_DAYS, before=today)
@@ -832,7 +855,8 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
         weight=_weight(file, repo.health_series(HealthMetric.weight, 400), today),
         regions=regions,
         constraints=constraints,
-        capacity=capacity(feeds),
+        flags=_test_flags(cfg, feeds, file, days),
+        capacity=capacity(cfg, feeds, days),
         investment=investment(repo.sessions(), feeds, today),
         fuel=fuel(
             meals, drinks, visits,

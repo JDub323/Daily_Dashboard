@@ -143,6 +143,12 @@ class RegionView(Base):
     still appears in the table."""
 
     health: float | None = None
+    source: Source = "file"
+    """`typed` when `health` is a test-day re-rate newer than the file."""
+
+    rated: dt.date | None = None
+    """The re-rate's date, when it is one."""
+
     gate: str | None = None
     """`G3` for a region tracked by a gate rather than a 0-10 score."""
 
@@ -152,6 +158,18 @@ class RegionView(Base):
     trigger: str = ""
     fix: str = ""
     note: str = ""
+
+
+class ProfileFlag(Base):
+    """One thing test day says is wrong: a region re-rated down two points, or
+    a test's sides too far apart. Facts, said once, on the body panel."""
+
+    kind: Literal["region", "asymmetry"]
+    key: str
+    """The region, or the test."""
+
+    date: dt.date
+    text: str
 
 
 class HexAxis(Base):
@@ -212,6 +230,7 @@ class AthleteProfile(Base):
     weight: WeightView | None = None
     regions: list[RegionView] = Field(default_factory=list)
     constraints: list[ConstraintView] = Field(default_factory=list)
+    flags: list[ProfileFlag] = Field(default_factory=list)
 
     capacity: Hex | None = None
     investment: Hex | None = None

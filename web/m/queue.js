@@ -145,7 +145,7 @@ let draining = false;
  * a header proves what a middlebox is willing to claim rather than who wrote
  * the body.
  *
- * There are three shapes now, because the day screen writes too. The one that
+ * Four shapes now: the day screen writes too, and so does test day. The one that
  * matters is chosen by the *path*, below, and not by trying each in turn: a
  * test that accepts any of three shapes is three times as easy for a portal to
  * satisfy by accident, and the whole value of this check is how narrow it is.
@@ -171,6 +171,9 @@ const SHAPES = {
   // `POST /api/calendar/add` hands back a `CalendarWrite`. Both lists are
   // always present, empty or not, so `every` costs nothing here either.
   written: { keys: ["written", "failed"], all: true },
+  // `POST /api/testday` hands back the whole `TestPanel`: the battery, the
+  // regions and every test day. `every`, for the reason the todo panel's is.
+  tests: { keys: ["protocol", "regions", "days"], all: true },
 };
 
 const shaped = (body, shape) =>
@@ -206,6 +209,7 @@ export const isDay = (body) =>
 function proofFor(path) {
   if (path.startsWith("/api/todo/")) return SHAPES.todo;
   if (path.startsWith("/api/calendar/")) return SHAPES.written;
+  if (path === "/api/testday") return SHAPES.tests;
   return SHAPES.panel;
 }
 

@@ -221,11 +221,6 @@ def test_no_session_ever_is_an_empty_hex_not_zeros(tmp_path: Path) -> None:
     assert hexed.note == "no session logged yet"
 
 
-def test_capacity_is_empty_until_there_are_tests(tmp_path: Path) -> None:
-    hexed = athlete.capacity(stats_for(tmp_path))
-    assert all(a.value is None and a.absent == "no test yet" for a in hexed.axes)
-
-
 # --- the weight ---------------------------------------------------------------
 
 
@@ -278,7 +273,9 @@ def test_the_profile_reaches_the_browser(client) -> None:
         "energy", "protein", "carbs", "hydration", "quality", "gut",
     ]
     assert body["fuel"]["axes"][1]["absent"] == "no grams on a meal yet"
-    assert body["capacity"]["note"].startswith("no test on record")
+    # Test day is tests/test_testday.py; with no rows it is every spoke's
+    # absence, and the untested stats say why in their own words.
+    assert body["capacity"]["note"].startswith("no test day yet")
     assert body["regions"][0]["id"] == "example_region"
     assert len(body["stats"]) == 6
 
