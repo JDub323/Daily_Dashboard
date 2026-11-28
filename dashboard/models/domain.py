@@ -771,6 +771,9 @@ class TrainingSession(Base):
     form submit, and that number is worse than the absence because it reads as
     a measurement."""
 
+    fix: str | None = Field(default=None, max_length=120)
+    """What a fix-it card's rounds worked on, in his words (migration 50)."""
+
     plan_key: str | None = None
     """Which prescribed block this answers -- `<date>:<token>` -- or None for a
     session logged freehand, which stays the ordinary case.
@@ -791,6 +794,18 @@ class TrainingSession(Base):
     @property
     def load(self) -> int:
         return self.rpe * self.minutes
+
+
+class WatchLap(Base):
+    """One lap of an activity, as Garmin's splits call reports it."""
+
+    seconds: float = Field(ge=0, le=86_400)
+    meters: float | None = Field(default=None, ge=0, le=500_000)
+    avg_hr: int | None = Field(default=None, ge=20, le=250)
+    max_hr: int | None = Field(default=None, ge=20, le=250)
+    speed: float | None = Field(default=None, ge=0, le=50)
+    intensity: str | None = Field(default=None, max_length=16)
+    """`ACTIVE`, `REST`, `WARMUP`... where a structured workout set it."""
 
 
 class WatchActivity(Base):
@@ -822,12 +837,35 @@ class WatchActivity(Base):
     """Self Evaluation's "how did you feel", 1 very weak to 5 very strong."""
     source: ValueSource = ValueSource.watch
 
+    # Migration 50: what the activity list carries beyond the above.
+    distance_m: float | None = Field(default=None, ge=0, le=500_000)
+    speed: float | None = Field(default=None, ge=0, le=50)
+    """Average speed, metres a second -- pace is the phone's arithmetic."""
+    benefit: str | None = Field(default=None, max_length=32)
+    """Garmin's primary-benefit label, `VO2MAX`, `TEMPO`, `SPEED`... None
+    where it said `UNKNOWN`."""
+    zones: list[float] | None = Field(default=None, min_length=5, max_length=5)
+    """Seconds in heart-rate zones 1-5, by the watch's own zone bounds."""
+    laps: list[WatchLap] | None = Field(default=None, max_length=200)
+    """Only for an activity with more than one lap: an interval run's reps."""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def minutes(self) -> int:
         """Whole minutes, never zero -- the session log's unit, and what a
         claim writes into `training_session.minutes`."""
         return max(1, (self.seconds + 30) // 60)
+
+
+class PracticeNote(Base):
+    """The post-practice page: one per day (migration 50)."""
+
+    date: dt.date
+    session_id: int | None = None
+    """The practice HIIT this form logged, if it logged one."""
+    learned: str = Field(default="", max_length=500)
+    work_on: str = Field(default="", max_length=500)
+    sparred: bool = False
 
 
 class BathroomLog(Base):

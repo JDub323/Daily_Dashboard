@@ -895,6 +895,7 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
         readiness_today=repo.readiness(today),
         sessions_today=sessions_today,
         activities_today=activities.views(repo, today),
+        practice_today=repo.practice_note(today),
         bathroom_today=repo.bathroom_on(today),
         meals_today=repo.meals_on(today),
         drinks_today=repo.drinks_on(today),

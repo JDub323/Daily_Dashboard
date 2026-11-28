@@ -25,9 +25,30 @@
 #                 at each change. split_names names them, one per segment.
 #   [[card.round]] one per round, in order: `do`, and for mitts `holder`.
 #                 Either give exactly `rounds` of these, or give `every` alone.
+#   fix           true on a fix-it card: the phone asks what you are fixing
+#                 before the clock starts, and saves it with the session.
 #
 # The bout timings (3 x 1:15, 3 x 1:30, 3 x 2:00, 1:00 rest) and the club's mitts
 # circuit come from athlete.toml. Add other timings here as [[preset]].
+
+# --- the week: which card follows practice ------------------------------------
+#
+# After the post-practice page the phone opens the round clock on the day's
+# card. A card id from below, "choose" (pick any card that day), or "" (not
+# decided -- the phone lets you pick, as it always has).
+#
+# TODO: fill in once the full training plan is in. The plan so far: five
+# preset shadow/mitt/bag cards across the week, Thursday = "choose", and one
+# day = "fix_it" (which day is still open).
+[week]
+mon = ""
+tue = ""
+wed = ""
+thu = "choose"
+fri = ""
+sat = ""
+sun = ""
+
 
 [[preset]]
 name = "long rounds"
@@ -240,3 +261,18 @@ do = "Counter his jab: slip, return, move."
 
 [[card.round]]
 do = "Stay calm when hit: cover, move, reset. Breathe out on every punch."
+
+
+# --- fix it: one thing, every round -----------------------------------------
+
+[[card]]
+id = "fix_it"
+name = "Fix it"
+mode = "bag"
+fix = true
+rounds = 6
+round_s = 120
+rest_s = 60
+aim = "One thing from the post-practice notes, worked until it is boring."
+every = "The thing you wrote down. Slow for the first round, full speed by the last."
+between = "Say what went wrong in that round, in one sentence."

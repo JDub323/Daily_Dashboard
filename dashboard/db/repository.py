@@ -2343,6 +2343,7 @@ class Repository:
         quality: int | None = None,
         started: str | None = None,
         lifts: Sequence[tuple[str, int, int | None, int | None, float | None]] = (),
+        fix: str | None = None,
     ) -> d.TrainingSession:
         """Append a session. Never an upsert -- two-a-days are the normal case,
         and a second session today is a second row, not a correction of the
@@ -2360,8 +2361,8 @@ class Repository:
             row = self.conn.execute(
                 "INSERT INTO training_session "
                 "(date, kind, rpe, minutes, note, garmin_activity_id, plan_key, focus, quality,"
-                " started) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
+                " started, fix) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
                 (
                     _iso(date),
                     SessionKind(kind).value,
@@ -2373,6 +2374,7 @@ class Repository:
                     focus,
                     quality,
                     started,
+                    fix or None,
                 ),
             ).fetchone()
         except sqlite3.IntegrityError as error:
@@ -2468,15 +2470,23 @@ class Repository:
         """Insert or refresh one activity by Garmin's id. A re-sync answers
         with the same activity, sometimes revised -- he answered the Self
         Evaluation in the Connect app after saving -- so the newest wins."""
+        laps = (
+            json.dumps([lap.model_dump(exclude_none=True) for lap in activity.laps])
+            if activity.laps is not None
+            else None
+        )
         self.conn.execute(
             "INSERT INTO watch_activity (id, date, started, type, seconds, avg_hr, max_hr,"
-            " calories, aerobic_te, anaerobic_te, rpe, feel, source)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " calories, aerobic_te, anaerobic_te, rpe, feel, source,"
+            " distance_m, speed, benefit, zones, laps)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             " ON CONFLICT (id) DO UPDATE SET date = excluded.date, started = excluded.started,"
             " type = excluded.type, seconds = excluded.seconds, avg_hr = excluded.avg_hr,"
             " max_hr = excluded.max_hr, calories = excluded.calories,"
             " aerobic_te = excluded.aerobic_te, anaerobic_te = excluded.anaerobic_te,"
-            " rpe = excluded.rpe, feel = excluded.feel, source = excluded.source",
+            " rpe = excluded.rpe, feel = excluded.feel, source = excluded.source,"
+            " distance_m = excluded.distance_m, speed = excluded.speed,"
+            " benefit = excluded.benefit, zones = excluded.zones, laps = excluded.laps",
             (
                 activity.id,
                 _iso(activity.date),
@@ -2491,14 +2501,28 @@ class Repository:
                 activity.rpe,
                 activity.feel,
                 activity.source.value,
+                activity.distance_m,
+                activity.speed,
+                activity.benefit,
+                json.dumps(activity.zones) if activity.zones is not None else None,
+                laps,
             ),
         )
+
+    @staticmethod
+    def _activity(row: sqlite3.Row) -> d.WatchActivity:
+        """A row as the model: the two JSON columns parsed on the way."""
+        data = dict(row)
+        for column in ("zones", "laps"):
+            if data.get(column) is not None:
+                data[column] = json.loads(data[column])
+        return d.WatchActivity(**data)
 
     def activity(self, activity_id: int) -> d.WatchActivity | None:
         row = self.conn.execute(
             "SELECT * FROM watch_activity WHERE id = ?", (activity_id,)
         ).fetchone()
-        return d.WatchActivity(**dict(row)) if row else None
+        return self._activity(row) if row else None
 
     def activities_between(self, start: dt.date, end: dt.date) -> list[d.WatchActivity]:
         """Inclusive both ends, earliest first."""
@@ -2506,7 +2530,7 @@ class Repository:
             "SELECT * FROM watch_activity WHERE date BETWEEN ? AND ? ORDER BY date, started, id",
             (_iso(start), _iso(end)),
         ).fetchall()
-        return [d.WatchActivity(**dict(r)) for r in rows]
+        return [self._activity(r) for r in rows]
 
     def sessions_between(self, start: dt.date, end: dt.date) -> list[d.TrainingSession]:
         rows = self.conn.execute(
@@ -2581,6 +2605,66 @@ class Repository:
                 raise ValueError("that activity is already logged") from None
             raise
         return d.TrainingSession(**dict(row))
+
+    def session_of_activity(self, activity_id: int) -> d.TrainingSession | None:
+        row = self.conn.execute(
+            "SELECT * FROM training_session WHERE garmin_activity_id = ?", (activity_id,)
+        ).fetchone()
+        return d.TrainingSession(**dict(row)) if row else None
+
+    def session(self, session_id: int) -> d.TrainingSession | None:
+        row = self.conn.execute(
+            "SELECT * FROM training_session WHERE id = ?", (session_id,)
+        ).fetchone()
+        return d.TrainingSession(**dict(row)) if row else None
+
+    def answer_session(
+        self,
+        session_id: int,
+        kind: SessionKind,
+        focus: str | None,
+        rpe: int,
+        minutes: int | None = None,
+    ) -> None:
+        """Re-answer what a session was and how hard: the post-practice form
+        landing on a HIIT the sync already claimed, or a resend of the form.
+        The RPE becomes his (`typed`) for good; minutes are only touched on a
+        session typed by hand, never on one the watch is timing."""
+        self.conn.execute(
+            "UPDATE training_session SET kind = ?, focus = ?, rpe = ?, rpe_source = 'typed' "
+            "WHERE id = ?",
+            (SessionKind(kind).value, focus, rpe, session_id),
+        )
+        if minutes is not None:
+            self.conn.execute(
+                "UPDATE training_session SET minutes = ? "
+                "WHERE id = ? AND garmin_activity_id IS NULL",
+                (minutes, session_id),
+            )
+
+    # -- the post-practice page -------------------------------------------------
+
+    def practice_note(self, date: dt.date) -> d.PracticeNote | None:
+        row = self.conn.execute(
+            "SELECT * FROM practice_note WHERE date = ?", (_iso(date),)
+        ).fetchone()
+        return d.PracticeNote(**dict(row)) if row else None
+
+    def put_practice_note(self, note: d.PracticeNote) -> d.PracticeNote:
+        """One per day: saving again replaces the day's page."""
+        row = self.conn.execute(
+            "INSERT INTO practice_note (date, session_id, learned, work_on, sparred)"
+            " VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT (date) DO UPDATE SET session_id = excluded.session_id,"
+            " learned = excluded.learned, work_on = excluded.work_on,"
+            " sparred = excluded.sparred RETURNING *",
+            (_iso(note.date), note.session_id, note.learned, note.work_on, int(note.sparred)),
+        ).fetchone()
+        return d.PracticeNote(**dict(row))
+
+    def delete_practice_note(self, date: dt.date) -> bool:
+        cur = self.conn.execute("DELETE FROM practice_note WHERE date = ?", (_iso(date),))
+        return cur.rowcount > 0
 
     # -- the camp stopping and starting -------------------------------------
     #

@@ -492,6 +492,9 @@ SESSION_FOCUS: Mapping[str, SessionKind] = MappingProxyType(
         "cardio.hiit.lower": SessionKind.conditioning,
         "cardio.hiit.upper": SessionKind.conditioning,
         "cardio.hiit.full": SessionKind.conditioning,
+        # The practice finisher that is mostly running and jumping rather
+        # than one body part -- one of the five he picks after practice.
+        "cardio.hiit.cardio": SessionKind.conditioning,
         "cardio.hiit.interval_run": SessionKind.conditioning,
         "cardio.hiit.interval_bike": SessionKind.conditioning,
         "cardio.steady.incline": SessionKind.roadwork,

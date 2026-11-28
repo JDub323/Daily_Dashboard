@@ -171,6 +171,9 @@ class RoundCard(Base):
     split: list[int] = Field(default_factory=list, max_length=12)
     split_names: list[str] = Field(default_factory=list, max_length=12)
     round: list[CardRound] = Field(default_factory=list, max_length=30)
+    fix: bool = False
+    """A fix-it card: the phone asks what is being fixed before the clock
+    starts, and the session the rounds go up with carries the answer."""
     draft: bool = True
     """Every card starts as a draft, for a coach to change. Set it false once
     one has been gone over."""
@@ -215,6 +218,10 @@ class BoxingPanel(Base):
 
     presets: list[RoundPreset] = Field(default_factory=list)
     cards: list[RoundCard] = Field(default_factory=list)
+    week: dict[str, str] = Field(default_factory=dict)
+    """`rounds.toml`'s `[week]`: a weekday (`mon`..`sun`) to the card id that
+    follows practice that day, or `choose` for pick-any. Days left blank are
+    absent."""
     cards_error: str | None = None
     """A `rounds.toml` that would not load, in a sentence. Said out loud rather
     than raised: every log on the phone answers with this panel, and a typo in

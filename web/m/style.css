@@ -1625,6 +1625,20 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
 .rec-what { margin: 0 0 var(--s2); font-variant-numeric: tabular-nums; }
 .rec-note { margin: var(--s2) 0; font-size: var(--t-meta); color: var(--faint); }
 .rec-note.queued { color: var(--gold-text); }
+/* What else the watch measured (2026-11-27): distance, pace, benefit, zones
+   on one line, and an interval session's laps under it. Read, never tapped. */
+.rec-watch { margin-top: 0; }
+.rec-laps {
+  margin: 0 0 var(--s2);
+  padding-left: var(--s4);
+  font-size: var(--t-meta);
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+/* The post-practice page, once saved: what went up, then where to next. */
+.practice-line { margin: var(--s2) 0 0; font-size: var(--t-meta); color: var(--faint); }
+.practice-saved + .go.commit,
+.go.commit + .go.commit { margin-top: var(--s3); }
 
 /* --- the workout ------------------------------------------------------------
    A picked block's day table, read while the session runs. One row per line of

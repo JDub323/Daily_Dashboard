@@ -65,6 +65,7 @@ from . import (
     photos,
     plates,
     portfolio,
+    practice,
     recall,
     scoring,
     scratch,
@@ -2089,6 +2090,7 @@ def _register(app: FastAPI) -> None:
             quality=body.quality,
             started=body.started,
             lifts=[(e.lift, e.sets, e.reps, e.seconds, e.weight) for e in body.lifts],
+            fix=body.fix,
         )
         # The boxing children, in the same transaction -- see `models/boxing.py`.
         repo.add_rounds(logged.id, body.rounds)
@@ -2115,6 +2117,13 @@ def _register(app: FastAPI) -> None:
             quality=body.quality,
             note=body.note,
         )
+        return state.health_panel(cfg, repo, body.date)
+
+    @app.post("/api/practice")
+    def practice_write(cfg: Cfg, repo: Repo, body: api.PracticeRequest) -> api.HealthPanel:
+        """The post-practice page: the HIIT it logs and the notes. Saving the
+        same day again replaces the page -- see `dashboard/practice.py`."""
+        practice.write(repo, body)
         return state.health_panel(cfg, repo, body.date)
 
     @app.post("/api/spar/film")

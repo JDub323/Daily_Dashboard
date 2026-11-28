@@ -342,7 +342,8 @@ def test_the_panel_lists_todays_activities_with_their_claims(client, recorded):
     rows = panel["activities_today"]
     assert [r["id"] for r in rows] == [CARDIO_AM, CARDIO_PM]
     assert rows[0]["label"] == "cardio"
-    assert [c["kind"] for c in rows[0]["claim"]] == ["conditioning", "roadwork", "boxing"]
+    assert [c["kind"] for c in rows[0]["claim"]] == ["conditioning", "roadwork"]
+    assert rows[0]["ask"] == "cardio"
     assert rows[0]["session_id"] is None
     assert rows[0]["minutes"] == 14
 
@@ -477,13 +478,26 @@ def test_the_table_refuses_an_rpe_the_scale_does_not_have(repo):
 # --- claiming unasked --------------------------------------------------------------
 
 
-def test_a_sync_claims_an_answered_run_without_the_tap(repo):
-    garmin.sync_activities(FakeConnect(), repo, NOV10, NOV10, auto_claim=True)
-    [made] = repo.sessions_between(NOV10, NOV10)
-    assert made.garmin_activity_id == RUN
-    assert (made.kind, made.focus) == (SessionKind.roadwork, "cardio.steady.run")
-    assert (made.minutes, made.rpe, made.started) == (12, 3, "07:45")
+LIFT_ANSWERED = {str(LIFT): {"activityId": LIFT, "summaryDTO": {"directWorkoutRpe": 70}}}
+
+
+def lift_sessions(repo):
+    return [s for s in repo.sessions_between(NOV16, NOV16) if s.garmin_activity_id == LIFT]
+
+
+def test_a_sync_claims_an_answered_lift_without_the_tap(repo):
+    garmin.sync_activities(FakeConnect(detail=LIFT_ANSWERED), repo, NOV16, NOV16, auto_claim=True)
+    [made] = lift_sessions(repo)
+    assert (made.kind, made.rpe) == (SessionKind.strength, 7)
     assert (made.minutes_source, made.rpe_source) == (ValueSource.watch, ValueSource.watch)
+
+
+def test_a_sync_leaves_cardio_and_hiit_for_the_phone(repo):
+    """Since 2026-11-27 an answered run or HIIT is still asked about: what
+    kind of cardio, or which HIIT on the post-practice page."""
+    answered = {str(HIIT): {"activityId": HIIT, "summaryDTO": {"directWorkoutRpe": 80}}}
+    garmin.sync_activities(FakeConnect(detail=answered), repo, NOV10, NOV10, auto_claim=True)
+    assert repo.sessions_between(NOV10, NOV10) == []
 
 
 def test_without_the_switch_nothing_is_claimed(repo):
@@ -492,22 +506,19 @@ def test_without_the_switch_nothing_is_claimed(repo):
 
 
 def test_an_unanswered_activity_waits_until_its_answer_arrives(repo):
-    garmin.sync_activities(FakeConnect(), repo, NOV10, NOV10, auto_claim=True)
-    assert {s.garmin_activity_id for s in repo.sessions_between(NOV10, NOV10)} == {RUN}
-    answered = {"activityId": HIIT, "summaryDTO": {"directWorkoutRpe": 80, "directWorkoutFeel": 75}}
-    garmin.sync_activities(
-        FakeConnect(detail={str(HIIT): answered}), repo, NOV10, NOV10, auto_claim=True
-    )
-    hiit = next(s for s in repo.sessions_between(NOV10, NOV10) if s.garmin_activity_id == HIIT)
-    assert (hiit.kind, hiit.rpe) == (SessionKind.conditioning, 8)
+    garmin.sync_activities(FakeConnect(), repo, NOV16, NOV16, auto_claim=True)
+    assert lift_sessions(repo) == []
+    garmin.sync_activities(FakeConnect(detail=LIFT_ANSWERED), repo, NOV16, NOV16, auto_claim=True)
+    [made] = lift_sessions(repo)
+    assert made.rpe == 7
 
 
 def test_a_deleted_claim_is_never_made_again(repo):
-    garmin.sync_activities(FakeConnect(), repo, NOV10, NOV10, auto_claim=True)
-    [made] = repo.sessions_between(NOV10, NOV10)
+    garmin.sync_activities(FakeConnect(detail=LIFT_ANSWERED), repo, NOV16, NOV16, auto_claim=True)
+    [made] = lift_sessions(repo)
     assert repo.delete_session(made.id)
-    garmin.sync_activities(FakeConnect(), repo, NOV10, NOV10, auto_claim=True)
-    assert repo.sessions_between(NOV10, NOV10) == []
+    garmin.sync_activities(FakeConnect(detail=LIFT_ANSWERED), repo, NOV16, NOV16, auto_claim=True)
+    assert lift_sessions(repo) == []
 
 
 def test_a_session_logged_by_hand_first_keeps_the_activity(repo):
@@ -518,8 +529,9 @@ def test_a_session_logged_by_hand_first_keeps_the_activity(repo):
 
 
 def test_a_short_or_ambiguous_activity_is_left_for_the_tap():
-    assert activities.auto_option(watch(RUN, rpe=5)) is not None
-    assert activities.auto_option(watch(RUN, rpe=None)) is None
-    assert activities.auto_option(watch(RUN, rpe=5, seconds=4 * 60 + 20)) is None
-    assert activities.auto_option(watch(CARDIO_AM, rpe=5)) is None
     assert activities.auto_option(watch(LIFT, rpe=5)) is not None
+    assert activities.auto_option(watch(LIFT, rpe=None)) is None
+    assert activities.auto_option(watch(LIFT, rpe=5, seconds=4 * 60 + 20)) is None
+    assert activities.auto_option(watch(CARDIO_AM, rpe=5)) is None
+    assert activities.auto_option(watch(RUN, rpe=5)) is None
+    assert activities.auto_option(watch(HIIT, rpe=5)) is None

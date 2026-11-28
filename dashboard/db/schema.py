@@ -2910,6 +2910,51 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT;
         """,
     ),
+    (
+        50,
+        """
+        -- The session logger as a boxer's notebook. Asked for 2026-11-27.
+        --
+        -- `watch_activity` gains what Garmin's activity list already carries
+        -- and the sync was throwing away: distance and average speed (runs,
+        -- bikes, treadmill), the primary-benefit label Garmin prints under
+        -- training effect (`VO2MAX`, `TEMPO`, `SPEED`...), seconds in each of
+        -- the five heart-rate zones, and -- for an activity with more than one
+        -- lap -- the laps, from one extra call per activity. The FR165 does
+        -- not compute an exercise-load number, which is why there is no
+        -- column for one. `zones` is a JSON array of five numbers; `laps` a
+        -- JSON array of objects, read only through `WatchLap`.
+        ALTER TABLE watch_activity ADD COLUMN distance_m REAL
+            CHECK (distance_m IS NULL OR distance_m BETWEEN 0 AND 500000);
+        ALTER TABLE watch_activity ADD COLUMN speed REAL
+            CHECK (speed IS NULL OR speed BETWEEN 0 AND 50);
+        ALTER TABLE watch_activity ADD COLUMN benefit TEXT
+            CHECK (benefit IS NULL OR length(benefit) BETWEEN 1 AND 32);
+        ALTER TABLE watch_activity ADD COLUMN zones TEXT
+            CHECK (zones IS NULL OR json_valid(zones));
+        ALTER TABLE watch_activity ADD COLUMN laps TEXT
+            CHECK (laps IS NULL OR json_valid(laps));
+
+        -- What a fix-it card's rounds were spent on, typed before the clock
+        -- started. On the session the rounds went up with.
+        ALTER TABLE training_session ADD COLUMN fix TEXT
+            CHECK (fix IS NULL OR length(fix) BETWEEN 1 AND 120);
+
+        -- The post-practice notebook page: what he learned, what needs work,
+        -- and whether he sparred. One per day -- saving again replaces it,
+        -- which is also what makes a resend out of the phone's queue
+        -- harmless. `session_id` is the practice HIIT the same form logged
+        -- (the rest of practice is technique work and is not logged as
+        -- load); the note outlives that session being deleted.
+        CREATE TABLE practice_note (
+            date        TEXT PRIMARY KEY CHECK (date IS strftime('%Y-%m-%d', date)),
+            session_id  INTEGER UNIQUE REFERENCES training_session (id) ON DELETE SET NULL,
+            learned     TEXT NOT NULL DEFAULT '' CHECK (length(learned) <= 500),
+            work_on     TEXT NOT NULL DEFAULT '' CHECK (length(work_on) <= 500),
+            sparred     INTEGER NOT NULL DEFAULT 0 CHECK (sparred IN (0, 1))
+        ) STRICT;
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

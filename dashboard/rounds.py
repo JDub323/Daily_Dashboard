@@ -64,9 +64,30 @@ class PresetSpec(Base):
     rest_s: int = Field(ge=0, le=600)
 
 
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+"""`[week]`'s keys, in `date.weekday()` order."""
+
+CHOOSE = "choose"
+"""The `[week]` value for a pick-any day."""
+
+
+class WeekSpec(Base):
+    """`[week]`: which card follows practice on each weekday. Blank is "not
+    decided yet", and the phone then lets him pick."""
+
+    mon: str = ""
+    tue: str = ""
+    wed: str = ""
+    thu: str = ""
+    fri: str = ""
+    sat: str = ""
+    sun: str = ""
+
+
 class CardsFile(Base):
     preset: list[PresetSpec] = Field(default_factory=list)
     card: list[RoundCard] = Field(default_factory=list)
+    week: WeekSpec = Field(default_factory=WeekSpec)
 
 
 def load_cards(path: Path) -> CardsFile | None:
@@ -78,7 +99,22 @@ def load_cards(path: Path) -> CardsFile | None:
     twice = sorted(i for i, n in ids.items() if n > 1)
     if twice:
         raise ValueError(f"card id used twice: {', '.join(twice)}")
+    unknown = sorted(
+        f"{day} = {value!r}"
+        for day, value in week_of(loaded).items()
+        if value != CHOOSE and value not in ids
+    )
+    if unknown:
+        raise ValueError(f"[week] names a card that does not exist: {', '.join(unknown)}")
     return loaded
+
+
+def week_of(file: CardsFile | None) -> dict[str, str]:
+    """`[week]` with the blank days left out."""
+    if file is None:
+        return {}
+    days = file.week.model_dump()
+    return {day: days[day].strip() for day in WEEKDAYS if days[day].strip()}
 
 
 _cards: tuple[Path, float, CardsFile | None] | None = None
@@ -199,6 +235,7 @@ def panel(cfg: Any, repo: Any, today: dt.date) -> BoxingPanel:
     return BoxingPanel(
         presets=presets(facts, file),
         cards=file.card if file else [],
+        week=week_of(file),
         cards_error=error,
         rounds_by_day={day: dict(counts) for day, counts in sorted(by_day.items())},
         spar_days=repo.spar_days(start, today),

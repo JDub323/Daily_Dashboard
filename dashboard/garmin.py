@@ -422,6 +422,13 @@ def activity_record(summary: Any) -> d.WatchActivity | None:
     type_key = _dig(summary, "activityType", "typeKey")
     aerobic = _real(summary.get("aerobicTrainingEffect"), 0, 5)
     anaerobic = _real(summary.get("anaerobicTrainingEffect"), 0, 5)
+    # Distance and speed are 0.0 on a HIIT or Cardio activity, which have
+    # neither -- stored as absent rather than as a measured nothing.
+    distance = _real(summary.get("distance"), 0, 500_000) or None
+    speed = _real(summary.get("averageSpeed"), 0, 50) or None
+    label = summary.get("trainingEffectLabel")
+    benefit = label[:32] if isinstance(label, str) and label and label != "UNKNOWN" else None
+    zones = [_real(summary.get(f"hrTimeInZone_{n}"), 0, 86_400) for n in range(1, 6)]
     return d.WatchActivity(
         id=activity_id,
         date=when.date(),
@@ -434,7 +441,37 @@ def activity_record(summary: Any) -> d.WatchActivity | None:
         aerobic_te=round(aerobic, 1) if aerobic is not None else None,
         anaerobic_te=round(anaerobic, 1) if anaerobic is not None else None,
         source=ValueSource.typed if summary.get("manualActivity") is True else ValueSource.watch,
+        distance_m=round(distance, 1) if distance is not None else None,
+        speed=round(speed, 3) if speed is not None else None,
+        benefit=benefit,
+        zones=[round(z, 1) for z in zones] if all(z is not None for z in zones) else None,
     )
+
+
+def laps_of(splits: Any) -> list[d.WatchLap] | None:
+    """The laps off `get_activity_splits`, or None when there are fewer than
+    two -- a one-lap activity's lap is the activity. Position is not kept:
+    the splits carry GPS ends, and nothing here needs where he ran."""
+    raw = splits.get("lapDTOs") if isinstance(splits, dict) else None
+    if not isinstance(raw, list) or len(raw) < 2:
+        return None
+    out = []
+    for lap in raw[:200]:
+        if not isinstance(lap, dict):
+            continue
+        seconds = _real(lap.get("duration"), 0, 86_400)
+        if seconds is None:
+            continue
+        intensity = lap.get("intensityType")
+        out.append(d.WatchLap(
+            seconds=round(seconds, 1),
+            meters=(round(m, 1) if (m := _real(lap.get("distance"), 0, 500_000)) else None),
+            avg_hr=_whole(lap.get("averageHR"), 20, 250),
+            max_hr=_whole(lap.get("maxHR"), 20, 250),
+            speed=(round(v, 3) if (v := _real(lap.get("averageSpeed"), 0, 50)) else None),
+            intensity=intensity[:16] if isinstance(intensity, str) and intensity else None,
+        ))
+    return out if len(out) >= 2 else None
 
 
 def self_evaluation(detail: Any) -> tuple[int | None, int | None]:
@@ -457,7 +494,13 @@ def self_evaluation(detail: Any) -> tuple[int | None, int | None]:
 
 
 def sync_activities(
-    client: Any, repo: Any, start: dt.date, end: dt.date, *, auto_claim: bool = False
+    client: Any,
+    repo: Any,
+    start: dt.date,
+    end: dt.date,
+    *,
+    auto_claim: bool = False,
+    notify: Callable[[dict[str, str]], int] | None = None,
 ) -> int:
     """Pull every activity dated `start`..`end`, store it, link it. Returns
     how many activities were written.
@@ -474,6 +517,14 @@ def sync_activities(
 
     Same house rules as `read_day`: one bad activity costs itself, and a
     failure here costs the activities and nothing else.
+
+    Laps cost one more call, made once: for an activity with more than one
+    lap that has none stored yet.
+
+    `notify` pushes to the phone. An activity first seen on this pass, dated
+    `end` (the browser's today), that the phone has to ask about -- a cardio
+    session's kind, or the practice HIIT's post-practice page -- is pushed
+    once; being new is what makes it once. See `activities.ping`.
     """
     fetch = getattr(client, "get_activities_by_date", None)
     if fetch is None:
@@ -485,6 +536,7 @@ def sync_activities(
         return 0
     wrote = 0
     claimable: list[int] = []
+    fresh: list[int] = []
     for summary in listed if isinstance(listed, list) else []:
         try:
             record = activity_record(summary)
@@ -507,13 +559,24 @@ def sync_activities(
                 # shape must cost the new answer, not the old one.
                 rpe = fresh_rpe if fresh_rpe is not None else rpe
                 feel = fresh_feel if fresh_feel is not None else feel
-        record = record.model_copy(update={"rpe": rpe, "feel": feel})
+        laps = stored.laps if stored else None
+        splits_fetch = getattr(client, "get_activity_splits", None)
+        lap_count = summary.get("lapCount") if isinstance(summary, dict) else None
+        many = isinstance(lap_count, int) and lap_count > 1
+        if laps is None and splits_fetch is not None and many:
+            try:
+                laps = laps_of(splits_fetch(str(record.id)))
+            except Exception as error:
+                log.warning("garmin activity %s splits failed: %s", record.id, error)
+        record = record.model_copy(update={"rpe": rpe, "feel": feel, "laps": laps})
         try:
             repo.upsert_activity(record)
         except Exception:
             log.exception("could not store garmin activity %s", record.id)
             continue
         wrote += 1
+        if stored is None and record.date == end:
+            fresh.append(record.id)
         if rpe is not None and (stored is None or stored.rpe is None):
             claimable.append(record.id)
     try:
@@ -528,6 +591,17 @@ def sync_activities(
         else:
             if made:
                 log.info("garmin sync claimed %d activit(y/ies) as sessions", made)
+    if notify is not None:
+        for activity_id in fresh:
+            try:
+                activity = repo.activity(activity_id)
+                if activity is None or repo.session_of_activity(activity_id) is not None:
+                    continue
+                body = activities.ping(activity)
+                if body is not None:
+                    notify(body)
+            except Exception:
+                log.exception("could not push garmin activity %s", activity_id)
     return wrote
 
 
@@ -584,7 +658,14 @@ def connect(cfg: Any) -> Any:
 # --- the sync ---------------------------------------------------------------
 
 
-def sync(cfg: Any, repo: Any, today: dt.date, days: int = 3, client: Any = None) -> int:
+def sync(
+    cfg: Any,
+    repo: Any,
+    today: dt.date,
+    days: int = 3,
+    client: Any = None,
+    notify: Callable[[dict[str, str]], int] | None = None,
+) -> int:
     """Pull `days` days ending `today` and return how many rows were written.
 
     The window is not one day, on purpose. Garmin revises a night's sleep for
@@ -620,6 +701,7 @@ def sync(cfg: Any, repo: Any, today: dt.date, days: int = 3, client: Any = None)
         today - dt.timedelta(days=days - 1),
         today,
         auto_claim=cfg.garmin.auto_claim,
+        notify=notify,
     )
     return wrote
 
@@ -743,10 +825,17 @@ def sync_in_background(
         return False
 
     def run() -> None:
+        from . import feel
         from .db import Repository
 
+        repo = Repository(db.conn)
         try:
-            wrote = sync(cfg, Repository(db.conn), today, cfg.garmin.days)
+            # The background sync is the one that pushes: the beat that found
+            # a new activity is the moment to ask about it.
+            wrote = sync(
+                cfg, repo, today, cfg.garmin.days,
+                notify=lambda body: feel.send_all(cfg, repo, body),
+            )
         except GarminError as error:
             log.warning("garmin sync: %s", error)
             _record(False, 0, str(error))

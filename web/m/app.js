@@ -110,8 +110,11 @@ import {
 // imports anything from `web/app`.
 import {
   clockFill, clockScreen, collect, dateOverride, filmRows, logExtras, logged as boxLogged,
-  resume as resumeClock, sessionExtra, sideOf, sideSwitch, sparFirst,
+  openToday, resume as resumeClock, sessionExtra, setSide, sideOf, sideSwitch, sparFirst,
+  todaysCard,
 } from "./boxing.js";
+// The post-practice page, the session tab's third side. Imports nothing.
+import { pickActivity, practiceScreen } from "./practice.js";
 import { recallBoxing, rememberBoxing, sparredYesterday } from "./rounds.js";
 // Test day: the weekly battery. The screen is `testscreen.js`, the arithmetic
 // `testday.js`; neither imports anything from `web/app`.
@@ -122,7 +125,6 @@ import {
   clock,
   clockTime,
   dateForHour,
-  dateForTime,
   dayLabel,
   entryClock,
   hhmm,
@@ -417,6 +419,19 @@ const nudgedToEat = (() => {
 })();
 
 /**
+ * `?go=practice&activity=N` and `?go=cardio&activity=N`: a push about an
+ * activity the watch just recorded (`activities.ping`). Opens the session tab
+ * on the question. Put back off the address like the others.
+ */
+const goTo = (() => {
+  const params = new URLSearchParams(location.search);
+  const go = params.get("go");
+  if (go !== "practice" && go !== "cardio") return null;
+  history.replaceState(null, "", location.pathname);
+  return { go, activity: Number(params.get("activity")) || null };
+})();
+
+/**
  * `?test` opens on the test tab, whatever the day: the way in on a weekday
  * (Saturday and Sunday it is on the bar). Put back off the address like the
  * others.
@@ -449,6 +464,7 @@ function pickNudgedPlate() {
  * opens on the question the ping asked.
  */
 let tab = paused() ? "todo"
+  : goTo ? "session"
   : askedForTest ? "test"
   : pinged ? "feel"
   : nudgedToEat || checkedIn() ? "eat"
@@ -554,12 +570,10 @@ function svgEl(tag, attrs = {}) {
  *  form that will not submit until you have rated the session is a form that
  *  teaches you to press 3.
  *
- *  `started` is the opposite case and is required: when the session proper
- *  began, after the warm-up. It is a clock time you can read off your own
- *  memory of walking onto the floor, not a judgement — so it cannot be answered
- *  badly the way a rating can, and it is never pre-filled, because the only
- *  default available is the time you are logging it, which is the end. */
-let session = { pick: null, path: [], rpe: null, started: "", minutes: "", quality: null, note: "" };
+ *  There is no `started`. It was required from migration 37 until
+ *  2026-11-27, when he asked for it to go: too annoying to enter. A session
+ *  the watch timed still has one, off the watch. */
+let session = { pick: null, path: [], rpe: null, minutes: "", quality: null, note: "" };
 
 /** `session.pick` for a session the plan never asked for.
  *
@@ -3719,6 +3733,62 @@ const loadWords = (e) => {
 const claimedBy = (e) =>
   e.garmin_activity_id ? watchActivities().find((a) => a.id === e.garmin_activity_id) : null;
 
+// --- what else the watch measured (2026-11-27) ----------------------------------
+//
+// Distance, pace, Garmin's primary-benefit label, the five heart-rate zones and
+// an interval session's laps, off the activity list. Printed, never scored --
+// the same rule as heart rate. Zones are minutes, Z1..Z5.
+
+/** Garmin's primary-benefit labels, in the words under its training effect. */
+const BENEFIT = {
+  VO2MAX: "VO2 max", TEMPO: "tempo", SPEED: "speed", ANAEROBIC_CAPACITY: "anaerobic",
+  RECOVERY: "recovery", BASE: "base", AEROBIC_BASE: "base", THRESHOLD: "threshold",
+  LACTATE_THRESHOLD: "threshold",
+};
+const benefitWord = (b) => (b ? BENEFIT[b] ?? b.toLowerCase().replaceAll("_", " ") : null);
+
+/** `4:07` from seconds. */
+const minSec = (seconds) => {
+  const whole = Math.round(seconds);
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+};
+
+/** Pace for anything on foot, speed for a bike. */
+const paceWords = (a, speed) =>
+  /cycling|bike/.test(a.type ?? "") ? `${(speed * 3.6).toFixed(1)} km/h` : `${minSec(1000 / speed)}/km`;
+
+/** `5.04 km · 5:17/km · VO2 max · zones 0·1·7·3·10`, or null. */
+const watchLine = (a) => {
+  if (!a) return null;
+  const bits = [];
+  if (a.distance_m) bits.push(`${(a.distance_m / 1000).toFixed(2)} km`);
+  if (a.distance_m && a.speed) bits.push(paceWords(a, a.speed));
+  if (a.benefit) bits.push(benefitWord(a.benefit));
+  if (a.zones) bits.push(`zones ${a.zones.map((sec) => Math.round(sec / 60)).join("·")}`);
+  return bits.length ? bits.join(" · ") : null;
+};
+
+/** An interval session's laps, one line each. Absent for a one-lap activity. */
+const lapList = (a) => (a?.laps?.length
+  ? el("ol.rec-laps", null, ...a.laps.map((lap) =>
+      el("li", {
+        text: [
+          minSec(lap.seconds),
+          lap.meters ? `${(lap.meters / 1000).toFixed(2)} km` : null,
+          lap.meters && lap.speed ? paceWords(a, lap.speed) : null,
+          lap.avg_hr ? `HR ${lap.avg_hr}` : null,
+          lap.intensity && lap.intensity !== "ACTIVE" ? lap.intensity.toLowerCase() : null,
+        ].filter(Boolean).join(" · "),
+      })))
+  : null);
+
+/** Which half of the cardio tree a row has been walked into, by activity id:
+ *  `hiit` or `steady`. Memory only, like `claimRpe`. */
+let claimBranch = {};
+
+/** The cardio branch of the session tree -- HIIT and steady, and their leaves. */
+const cardioTree = () => SESSION_TREE.find((node) => node.value === "cardio")?.children ?? [];
+
 /**
  * Today's activities no session has claimed: "recorded, not logged".
  *
@@ -3728,6 +3798,7 @@ const claimedBy = (e) =>
  */
 function recorded() {
   const claiming = new Set(queuedFor("/api/session/claim").map((e) => e.activity_id));
+  const answering = new Set(queuedFor("/api/practice").map((e) => e.activity_id).filter(Boolean));
   const rows = watchActivities().filter((a) => a.session_id == null);
   if (!rows.length) return null;
   return el("div.q.rec", null,
@@ -3735,7 +3806,7 @@ function recorded() {
       el("span.q-name", { text: "recorded, not logged" }),
       el("span.q-hint", { text: "from the watch" }),
     ),
-    ...rows.map((a) => recordedRow(a, claiming.has(a.id))),
+    ...rows.map((a) => recordedRow(a, claiming.has(a.id) || answering.has(a.id))),
   );
 }
 
@@ -3749,7 +3820,17 @@ function recordedRow(a, queued) {
     a.feel ? `felt ${FEEL_WORD[a.feel]}` : null,
   ].filter(Boolean).join(" · ");
   const what = el("p.rec-what", { text: facts });
-  if (queued) return el("div.rec-row", null, what, el("p.rec-note.queued", { text: "claimed · queued" }));
+  const more = watchLine(a) ? el("p.rec-note.rec-watch", { text: watchLine(a) }) : null;
+  if (queued) {
+    return el("div.rec-row", null, what, more, el("p.rec-note.queued", { text: "claimed · queued" }));
+  }
+
+  // The practice HIIT is claimed by the post-practice page, which asks which
+  // of the five it was and how hard -- one form, not two.
+  if (a.ask === "practice") {
+    return el("div.rec-row", null, what, more,
+      el("button.go.small", { text: "post-practice →", onclick: () => openPractice(a.id) }));
+  }
 
   const rpe = a.rpe ?? claimRpe[a.id] ?? null;
   const claim = (option) => {
@@ -3760,19 +3841,15 @@ function recordedRow(a, queued) {
     if (option.focus) body.focus = option.focus;
     if (!a.rpe) body.rpe = rpe;
     delete claimRpe[a.id];
+    delete claimBranch[a.id];
     send("/api/session/claim", body, "session");
   };
-  // One option is a yes/no ("that was this lift"), so it says "log it". More
-  // than one is the question the watch could not answer -- a Cardio activity
-  // was HIIT, or steady, or the conditioning half of practice.
-  const labels = a.claim.length === 1 ? ["log it"] : a.claim.map((o) => o.label);
-  return el("div.rec-row", null,
-    what,
-    // Asked only when the watch did not ask it. Never pre-filled: an RPE is
-    // his answer or nothing, which is why this row exists at all.
-    a.rpe
-      ? null
-      : el(optsClass(Array.from({ length: 10 }, (_, i) => i + 1)), null,
+  // Asked only when the watch did not ask it. Never pre-filled: an RPE is
+  // his answer or nothing, which is why this row exists at all.
+  const rpeRows = a.rpe
+    ? []
+    : [
+        el(optsClass(Array.from({ length: 10 }, (_, i) => i + 1)), null,
           ...Array.from({ length: 10 }, (_, i) => i + 1).map((n) =>
             el("button.opt.num", {
               class: rpe === n ? "on" : "",
@@ -3780,11 +3857,83 @@ function recordedRow(a, queued) {
               text: String(n),
               onclick: () => { claimRpe = { ...claimRpe, [a.id]: n }; draw(); },
             }))),
-    a.rpe ? null : el("p.rec-note", { text: rpe ? RPE_ANCHOR[rpe] : "the watch did not ask — rpe?" }),
+        el("p.rec-note", { text: rpe ? RPE_ANCHOR[rpe] : "the watch did not ask — rpe?" }),
+      ];
+
+  // "Cardio recorded, what kind?" -- the morning session, intervals or steady,
+  // walked down the session tree's own cardio branch. The leaf tap logs it.
+  if (a.ask === "cardio") {
+    const branches = cardioTree();
+    const open = branches.find((node) => node.value === claimBranch[a.id]) ?? null;
+    return el("div.rec-row", null,
+      what, more, lapList(a),
+      el("p.rec-note", { text: "what kind?" }),
+      el(optsClass(branches.map((node) => node.label)), null,
+        ...branches.map((node) =>
+          el("button.opt", {
+            class: open === node ? "on" : "",
+            "aria-pressed": open === node,
+            text: node.label,
+            onclick: () => {
+              claimBranch = { ...claimBranch, [a.id]: open === node ? null : node.value };
+              draw();
+            },
+          }))),
+      open
+        ? el(optsClass(open.children.map((leaf) => leaf.label)), null,
+            ...open.children.map((leaf) =>
+              el("button.opt", {
+                text: leaf.label,
+                onclick: () => claim({ kind: open.kind, focus: `cardio.${open.value}.${leaf.value}` }),
+              })))
+        : null,
+      ...rpeRows,
+    );
+  }
+
+  // One option is a yes/no ("that was this lift"), so it says "log it".
+  const labels = a.claim.length === 1 ? ["log it"] : a.claim.map((o) => o.label);
+  return el("div.rec-row", null,
+    what, more, lapList(a),
+    ...rpeRows,
     el(optsClass(labels), null,
       ...a.claim.map((option, i) =>
         el("button.opt", { text: labels[i], onclick: () => claim(option) }))),
   );
+}
+
+// --- the post-practice page ---------------------------------------------------------
+
+/** What `practice.js` draws with. */
+const practiceCtx = (box) => ({
+  el, optsClass, draw, toast, send, today,
+  panel: () => panel,
+  queued: (path) => queuedFor(path),
+  rpeAnchor: RPE_ANCHOR,
+  watchLine, heartWords, clockTime,
+  todaysCard: () => todaysCard(box),
+  // A yes to "sparred?": the log, walked to sparring, where the spar card is.
+  onSpar: () => {
+    session = { ...session, pick: FREEHAND, path: ["sparring"] };
+    setSide(box, "log");
+  },
+  onCard: () => openToday(box),
+});
+
+/** The session tab on the post-practice page, on one of the watch's HIITs if
+ *  one is named -- the push, or the "recorded, not logged" row. */
+function openPractice(activityId = null) {
+  const box = boxCtx();
+  if (activityId) pickActivity(practiceCtx(box), activityId);
+  if (tab !== "session") openTab("session");
+  setSide(box, "practice");
+}
+
+/** The session tab's log side, where "recorded, not logged" asks what kind of
+ *  cardio it was -- the cardio push. */
+function openCardio() {
+  if (tab !== "session") openTab("session");
+  setSide(boxCtx(), "log");
 }
 
 /**
@@ -3824,6 +3973,7 @@ function sessionLog() {
       // clock side is all `boxing.js`.
       const box = boxCtx();
       if (sideOf(box) === "clock") return [sideSwitch(box), ...clockScreen(box)];
+      if (sideOf(box) === "practice") return [sideSwitch(box), ...practiceScreen(practiceCtx(box))];
       const open = openBlocks(panel?.plan, sessionRows());
       // A block answered while this form sat half-filled — by a flush landing
       // rows logged earlier, or by this app open on a second device — loses its
@@ -3878,21 +4028,6 @@ function sessionLog() {
         minutes.classList.remove("bad");
       });
 
-      // A native time wheel rather than a typed box: `type=time` on iOS is the
-      // system picker, and its value is `HH:MM` whatever the phone's 12/24h
-      // setting — exactly the form the server takes. Held on `input` without
-      // a redraw, because a redraw rebuilds this element and closes the wheel
-      // under the thumb that is turning it.
-      const started = el("input.amount", {
-        type: "time",
-        value: session.started,
-        "aria-label": "started",
-      });
-      started.addEventListener("input", () => {
-        session.started = started.value;
-        started.classList.remove("bad");
-      });
-
       // The column has been on the table since the first migration and has
       // never had a box: the laptop's card could write it and the laptop's
       // card is gone, so `note` has zero rows across every session ever
@@ -3922,10 +4057,6 @@ function sessionLog() {
         // own, so "cardio" alone is the one selection that looks answered and
         // is not. This is the only place that difference is visible.
         if (!kind || !session.rpe) return void toast("pick a kind and an RPE");
-        if (!HHMM.test(session.started)) {
-          started.classList.add("bad");
-          return void toast("when did it start?");
-        }
         if (!Number.isInteger(mins) || mins < 1 || mins > 600) {
           return void minutes.classList.add("bad");
         }
@@ -3945,14 +4076,14 @@ function sessionLog() {
         // half-filled lift if the card is half-filled. See `boxing.js`.
         const boxed = collect(box, kind);
         if (boxed.error) return void toast(boxed.error);
-        // Dated by the start, not the clock: a session begun at 11:15pm and
-        // logged after midnight is yesterday's. See `dateForTime`. The one
-        // exception is yesterday's rounds logged this morning, which say so.
+        // Dated by the day it is logged. There is no start time any more
+        // (2026-11-27: "too annoying to enter"), so a session logged after
+        // midnight lands on the new day unless it is yesterday's rounds,
+        // which say so. The watch still stamps a start on anything it timed.
         const body = {
-          date: dateOverride(box) ?? dateForTime(session.started),
+          date: dateOverride(box) ?? today(),
           kind,
           rpe: session.rpe,
-          started: session.started,
           minutes: mins,
         };
         // Both omitted when unanswered rather than sent as null, so the body
@@ -3974,7 +4105,8 @@ function sessionLog() {
         if (lifts.length) body.lifts = lifts;
         if (boxed.rounds.length) body.rounds = boxed.rounds;
         if (boxed.spars.length) body.spars = boxed.spars;
-        session = { pick: null, path: [], rpe: null, started: "", minutes: "", quality: null, note: "" };
+        if (boxed.fix) body.fix = boxed.fix;
+        session = { pick: null, path: [], rpe: null, minutes: "", quality: null, note: "" };
         badLifts = new Set();
         // Cleared only once the entry is in the queue. The queue is the record
         // from here; a draft left behind would be offered again as the start
@@ -4169,15 +4301,14 @@ function sessionLog() {
           ),
           el("div.row", null, note),
         ),
-        // Start and length side by side, because they are one fact — the
-        // stretch of the clock this session occupied — and both count from the
-        // same moment: the end of the warm-up.
+        // Minutes only: the start time went 2026-11-27. They still count from
+        // the end of the warm-up.
         el("div.q", null,
           el("div.q-head", null,
-            el("span.q-name", { text: "started · minutes" }),
+            el("span.q-name", { text: "minutes" }),
             el("span.q-hint", { text: "after the warm-up" }),
           ),
-          el("div.row", null, started, minutes, el("button.go", { text: "log", onclick: commit })),
+          el("div.row", null, minutes, el("button.go", { text: "log", onclick: commit })),
           // Measured by the round clock, so offered -- on a button that says
           // where the numbers came from -- and never put in the boxes unasked.
           clockFill(box)
@@ -4185,7 +4316,7 @@ function sessionLog() {
                 text: clockFill(box).label,
                 onclick: () => {
                   const fill = clockFill(box);
-                  session = { ...session, started: fill.started, minutes: String(fill.minutes) };
+                  session = { ...session, minutes: String(fill.minutes) };
                   draw();
                 },
               })
@@ -4207,6 +4338,8 @@ function sessionLog() {
             focusLabel(e.focus),
             loadWords(e),
             heartWords(claimedBy(e), e.kind),
+            watchLine(claimedBy(e)),
+            e.fix ? `fixing: ${e.fix}` : null,
             e.quality ? QUALITY_ANCHOR[e.quality] : null,
             planToken(e),
             sessionExtra(box, e),
@@ -4944,7 +5077,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v41";
+const BUILD = "log-v42";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -5359,6 +5492,13 @@ document.addEventListener("visibilitychange", () => {
 // window rather than opening a second one, and says which ping it was — the
 // same fact the address carries on a cold open (see `pinged`).
 navigator.serviceWorker?.addEventListener("message", (event) => {
+  // An activity push: the question it asked.
+  if (event.data && "go" in event.data) {
+    const activity = Number(event.data.activity) || null;
+    if (event.data.go === "practice") openPractice(activity);
+    else openCardio();
+    return;
+  }
   // A meal nudge: the meals, at the current hour, and nothing marked.
   if (event.data && "eat" in event.data) {
     hour = nowHour();
@@ -5441,6 +5581,14 @@ draw();
 if (resumeClock(boxCtx())) {
   tab = "session";
   draw();
+}
+
+// Opened by an activity push: the question it asked, and a look at the watch
+// so the activity is on screen even if this phone has not heard of it yet.
+if (goTo) {
+  if (goTo.go === "practice") openPractice(goTo.activity);
+  else openCardio();
+  lookAtTheWatch();
 }
 
 // Whether this phone takes pings. Local — it asks the browser, not the laptop.

@@ -811,6 +811,9 @@ export const SESSION_TREE = [
           { value: "lower", label: "lower" },
           { value: "upper", label: "upper" },
           { value: "full", label: "full" },
+          // The practice HIIT that is mostly running and jumping -- one of
+          // the five the post-practice page offers.
+          { value: "cardio", label: "cardio" },
           { value: "interval_run", label: "interval run" },
           { value: "interval_bike", label: "interval bike" },
         ],

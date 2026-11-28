@@ -183,3 +183,19 @@ body.ring-up { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .ring.flash, .ring.flash-warn { animation-duration: .25s; } }
 
 .ring-haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+/* The session tab's switch has three sides since 2026-11-27: post-practice,
+   round clock, log -- one row, in the order of an evening. */
+.intake.box-switch { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.intake.box-switch .intake-cap { letter-spacing: .08em; }
+/* Post-practice in its own hue before it is pressed, as the other two are: a
+   notebook steel-blue that appears nowhere else on this tab. */
+:root { --hue-notes: #7fa7d6; --lit-notes: #b4cdea; --off-notes: #7f93ab; }
+.intake-cap[data-side="practice"] { color: var(--off-notes); border-color: color-mix(in srgb, var(--hue-notes) 30%, transparent); }
+.intake-cap[data-side="practice"].on {
+  color: var(--lit-notes);
+  border-color: color-mix(in srgb, var(--hue-notes) 62%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--hue-notes) 22%, transparent),
+                                      color-mix(in srgb, var(--hue-notes) 5%, transparent));
+  box-shadow: inset 0 -2px 0 var(--hue-notes), inset 0 1px 0 rgba(255,255,255,.10);
+}

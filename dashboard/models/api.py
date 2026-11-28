@@ -19,7 +19,7 @@ nothing left to do.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter, computed_field, model_validator
 
@@ -80,6 +80,7 @@ from .domain import (
     Paper,
     PlanGroup,
     PlateItem,
+    PracticeNote,
     PrescribedBlock,
     RatingEvent,
     Readiness,
@@ -548,6 +549,10 @@ class SessionRequest(DateBody):
     spars: list[SparEntry] = Field(default_factory=list, max_length=6)
     """One spar card per partner, on a sparring session only."""
 
+    fix: str | None = Field(default=None, max_length=120)
+    """What a fix-it card's rounds worked on, typed before the clock started.
+    Defaulted for the reason every field above it is."""
+
     @model_validator(mode="after")
     def _spars_on_sparring(self) -> SessionRequest:
         check_spars(self.kind, self.spars)
@@ -591,6 +596,31 @@ class SessionRequest(DateBody):
             raise ValueError(f"{self.focus} is not a session focus")
         if implied is not self.kind:
             raise ValueError(f"{self.focus} is {implied.value}, not {self.kind.value}")
+        return self
+
+
+class PracticeRequest(DateBody):
+    """The post-practice page -- see `dashboard/practice.py`.
+
+    `date` is the practice's day (the phone's form day), not only the panel's.
+    """
+
+    activity_id: int | None = Field(default=None, ge=1)
+    """The watch's HIIT, when it recorded one."""
+    hiit: Literal["full", "upper", "lower", "core", "cardio"] | None = None
+    rpe: int | None = Field(default=None, ge=1, le=10)
+    minutes: int | None = Field(default=None, ge=1, le=600)
+    """Only without a watch activity: a HIIT typed by hand."""
+    learned: str = Field(default="", max_length=500)
+    work_on: str = Field(default="", max_length=500)
+    sparred: bool = False
+
+    @model_validator(mode="after")
+    def _hiit_is_whole(self) -> PracticeRequest:
+        if self.hiit is not None and self.rpe is None:
+            raise ValueError("pick an RPE for the HIIT")
+        if self.hiit is None and self.activity_id is not None:
+            raise ValueError("which HIIT was it?")
         return self
 
 
@@ -2255,6 +2285,9 @@ class ActivityView(WatchActivity):
 
     claim: list[ClaimOption] = Field(default_factory=list)
 
+    ask: Literal["cardio", "practice"] | None = None
+    """How the phone asks about it -- see `activities.Kind.ask`."""
+
 
 class HealthPanel(Base):
     """The health tab's whole payload.
@@ -2323,6 +2356,8 @@ class HealthPanel(Base):
     morning's accident."""
 
     activities_today: list[ActivityView] = Field(default_factory=list)
+    practice_today: PracticeNote | None = None
+    """Today's post-practice page, once saved."""
     """What the watch recorded today, claimed or not. The phone lists the
     unclaimed ones as "recorded, not logged" and prints the watch's numbers
     beside the sessions that claimed the rest."""

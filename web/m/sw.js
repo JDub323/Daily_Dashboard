@@ -34,7 +34,7 @@
 // classic worker cannot import a module — and `shell.test.js` fails when the
 // two disagree.
 
-const VERSION = "log-v41";
+const VERSION = "log-v42";
 
 /** How long a *cold* request gets before the shell falls back to itself.
  *  Only ever spent on a file that is not in the cache, which after the first
@@ -78,6 +78,8 @@ const SHELL = [
   // (imports rounds.js) and the session tab's rows (imports both).
   "./rounds.js",
   "./ring.js",
+  // The post-practice page. Imports nothing.
+  "./practice.js",
   "./boxing.js",
   // Test day: the arithmetic (imports nothing) and the tab (imports it).
   "./testday.js",
@@ -279,9 +281,11 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = new URL(event.notification.data?.url ?? "./", self.registration.scope);
-  const said = url.searchParams.has("eat")
-    ? { eat: url.searchParams.get("eat") }
-    : { ping: url.searchParams.get("ping") ?? "" };
+  const said = url.searchParams.has("go")
+    ? { go: url.searchParams.get("go"), activity: url.searchParams.get("activity") }
+    : url.searchParams.has("eat")
+      ? { eat: url.searchParams.get("eat") }
+      : { ping: url.searchParams.get("ping") ?? "" };
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of open) {

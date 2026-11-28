@@ -21,13 +21,20 @@ import { openRing, resumeRing } from "./ring.js";
 
 // --- what is held between draws ------------------------------------------------
 
-/** `log` or `clock`, or null for "whichever is useful": the log once rounds
- *  are waiting for a session, the clock before. Memory only. */
+/** `practice`, `log` or `clock`, or null for "whichever is useful": the log
+ *  once rounds are waiting for a session, the clock before. Memory only.
+ *  `practice` is the post-practice page (`practice.js`), and is only ever
+ *  chosen -- by the switch, a push, or a "post-practice" button. */
 let side = null;
 
 /** The clock's setup, remembered across opens so the pit is open → start. */
 const SETUP_KEY = "dashboard.m.ringsetup";
-const blankSetup = () => ({ mode: null, card: null, timing: null, custom: { rounds: 3, round_s: null, rest_s: null } });
+const blankSetup = () => ({
+  mode: null, card: null, timing: null, custom: { rounds: 3, round_s: null, rest_s: null },
+  // What a fix-it card is fixing, typed before the clock starts. Kept with the
+  // setup so a killed app still has it when the session is logged.
+  fix: "",
+});
 let setup = (() => {
   try {
     const held = JSON.parse(localStorage.getItem(SETUP_KEY) ?? "null");
@@ -80,11 +87,22 @@ export function sideOf(ctx) {
   return roundsOn(today(ctx)).length ? "log" : "clock";
 }
 
+/** Turn to a side from outside the switch: a push, or the post-practice
+ *  page's next step. */
+export function setSide(ctx, id) {
+  side = id;
+  ctx.draw();
+}
+
+/** In the order of an evening: practice, then the bag work on the clock, then
+ *  its log. */
+const SIDES = [["practice", "post-practice"], ["clock", "round clock"], ["log", "log"]];
+
 export function sideSwitch(ctx) {
   const { el } = ctx;
   const now = sideOf(ctx);
-  return el("div.intake.box-switch", { role: "group", "aria-label": "log or clock" },
-    ...[["log", "log"], ["clock", "round clock"]].map(([id, label]) =>
+  return el("div.intake.box-switch", { role: "group", "aria-label": "post-practice, clock or log" },
+    ...SIDES.map(([id, label]) =>
       el("button.intake-cap", {
         "data-side": id,
         class: now === id ? "on" : "",
@@ -171,6 +189,81 @@ export function weekLine(ctx) {
 
 const cardsFor = (ctx, mode) => (ctx.boxing?.cards ?? []).filter((c) => c.mode === mode);
 const cardOf = (ctx) => (ctx.boxing?.cards ?? []).find((c) => c.id === setup.card) ?? null;
+const cardById = (ctx, id) => (ctx.boxing?.cards ?? []).find((c) => c.id === id) ?? null;
+
+// --- today's card ------------------------------------------------------------------
+//
+// `rounds.toml`'s `[week]` names the card that follows practice each weekday,
+// or `choose` for a pick-any day. A blank day is absent, and the clock is then
+// set up by hand as it always was.
+
+const WEEK_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/** `{ card }`, `{ choose: true }`, or null. */
+export function todaysCard(ctx) {
+  const iso = today(ctx);
+  const key = WEEK_KEYS[new Date(`${iso}T12:00:00`).getDay()];
+  const value = ctx.boxing?.week?.[key];
+  if (!value) return null;
+  if (value === "choose") return { choose: true };
+  const card = cardById(ctx, value);
+  return card ? { card } : null;
+}
+
+/** The clock, set up on today's card -- the post-practice page's next step. */
+export function openToday(ctx) {
+  const t = todaysCard(ctx);
+  if (t?.card) setup = { ...setup, mode: t.card.mode, card: t.card.id, timing: null };
+  saveSetup();
+  side = "clock";
+  ctx.draw();
+}
+
+/** The `today` row at the top of the clock: the day's card as one button, or
+ *  every card on a choose-your-own day. Then, under a fix-it card, the box
+ *  for what is being fixed. */
+function todayRows(ctx) {
+  const { el, optsClass } = ctx;
+  const t = todaysCard(ctx);
+  const out = [];
+  const choices = t?.card ? [t.card] : t?.choose ? (ctx.boxing?.cards ?? []) : [];
+  if (choices.length) {
+    out.push(el("div.q", null,
+      el("div.q-head", null,
+        el("span.q-name", { text: "today" }),
+        el("span.q-hint", { text: t.choose ? "choose your own" : "after practice" }),
+      ),
+      el(optsClass(choices.map((c) => c.name)), null, ...choices.map((c) =>
+        el("button.opt", {
+          class: setup.card === c.id ? "on" : "",
+          "aria-pressed": setup.card === c.id,
+          text: c.name,
+          onclick: () => pick(ctx, { mode: c.mode, card: c.id, timing: null }),
+        }))),
+    ));
+  }
+  if (cardOf(ctx)?.fix) {
+    const box = el("input.amount", {
+      type: "text", value: setup.fix ?? "", placeholder: "what are you fixing?",
+      "aria-label": "what are you fixing", autocapitalize: "sentences", autocomplete: "off",
+      enterkeyhint: "done", maxlength: 120,
+    });
+    // Held without a redraw, which would close the keyboard mid-word.
+    box.addEventListener("input", () => {
+      setup = { ...setup, fix: box.value };
+      saveSetup();
+      box.classList.remove("bad");
+    });
+    out.push(el("div.q.fix-it", null,
+      el("div.q-head", null,
+        el("span.q-name", { text: "fixing" }),
+        el("span.q-hint", { text: "saved with the session" }),
+      ),
+      el("div.row", null, box),
+    ));
+  }
+  return out;
+}
 
 const LENGTHS = [60, 75, 90, 120, 150, 180];
 const RESTS = [0, 30, 45, 60, 90];
@@ -229,6 +322,7 @@ export function clockScreen(ctx) {
   const { el, optsClass } = ctx;
   const out = [weekLine(ctx)];
   if (ctx.boxing?.cards_error) out.push(el("p.card-error", { text: ctx.boxing.cards_error }));
+  out.push(...todayRows(ctx));
 
   out.push(el("div.q", null,
     el("div.q-head", null, el("span.q-name", { text: "what" })),
@@ -313,6 +407,9 @@ export function clockScreen(ctx) {
     text: t ? `start · ${timing(t.rounds, t.round_s)}` : "pick a timing",
     onclick: () => {
       if (!t) return;
+      if (card?.fix && !String(setup.fix ?? "").trim()) {
+        return void ctx.toast("what are you fixing?");
+      }
       const plan = planOf({ mode: setup.mode, card, timing: t });
       openRing(plan, hooksFor(ctx));
     },
@@ -397,13 +494,13 @@ function carried(ctx, kind) {
   return clocked(formDay(ctx));
 }
 
-/** The button by `started · minutes`: the clock's first bell and its span,
- *  printed with where they came from, and only filled on a tap. Null when the
- *  clock has timed nothing for the form's day. */
+/** The button by `minutes`: the clock's span, printed with where it came
+ *  from, and only filled on a tap. Null when the clock has timed nothing for
+ *  the form's day. */
 export function clockFill(ctx) {
   const span = clockSpan(roundsOn(formDay(ctx)));
   if (!span) return null;
-  return { ...span, label: `use the clock · ${span.started} · ${span.minutes} min` };
+  return { ...span, label: `use the clock · ${span.minutes} min` };
 }
 
 /** The rounds, and the spar card, inside the session form. Drawn once the
@@ -632,12 +729,23 @@ export function collect(ctx, kind) {
       out.push(entry);
     }
   }
-  return { rounds: rounds.slice(0, 60), spars: out, day, clockDay: carried(ctx, kind).length ? day : null };
+  // A fix-it card's rounds carry what they fixed onto the session.
+  const fixed = rounds.some((r) => r.card && cardById(ctx, r.card)?.fix);
+  const fix = fixed ? String(setup.fix ?? "").trim().slice(0, 120) || null : null;
+  return {
+    rounds: rounds.slice(0, 60), spars: out, day, fix,
+    clockDay: carried(ctx, kind).length ? day : null,
+  };
 }
 
 /** After `log`: the clock's rounds are in the queue now, so off the draft. */
-export function logged(ctx, { clockDay }) {
+export function logged(ctx, { clockDay, fix }) {
   if (clockDay) clearRounds(clockDay, today(ctx));
+  // The thing fixed went up with the session; the next fix-it day is a new one.
+  if (fix) {
+    setup = { ...setup, fix: "" };
+    saveSetup();
+  }
   heldBack = new Set();
   typed = [];
   spars = [blankSpar()];

@@ -51,17 +51,28 @@ class Kind:
     """Whether a sync may claim it unasked, as its first option. False where
     the first option is no likelier than the others -- see `auto_claim`."""
 
+    ask: str | None = None
+    """How the phone asks about it, where one tap on a button is not enough:
+    `cardio` walks HIIT/steady and then the leaf ("cardio recorded, what
+    kind?"); `practice` opens the post-practice page, whose HIIT type and RPE
+    claim it. Both are pushed when a sync first finds one -- see `ping`."""
+
 
 def _opt(label: str, kind: SessionKind, focus: str | None = None) -> api.ClaimOption:
     return api.ClaimOption(label=label, kind=kind, focus=focus)
 
 
+# Since 2026-11-27 none of the cardio types claims itself: a morning on the
+# watch is intervals or steady state, and which one -- and on what -- is the
+# question the phone asks him, on a push, the moment the sync sees it.
 _RUN = Kind(
     "run",
     (
         _opt("run", SessionKind.roadwork, "cardio.steady.run"),
         _opt("intervals", SessionKind.conditioning, "cardio.hiit.interval_run"),
     ),
+    auto=False,
+    ask="cardio",
 )
 _BIKE = Kind(
     "bike",
@@ -69,23 +80,27 @@ _BIKE = Kind(
         _opt("steady", SessionKind.roadwork, "cardio.steady.bike"),
         _opt("intervals", SessionKind.conditioning, "cardio.hiit.interval_bike"),
     ),
+    auto=False,
+    ask="cardio",
 )
 
 TYPES: dict[str, Kind] = {
     "strength_training": Kind("strength", (_opt("strength", SessionKind.strength),)),
-    "hiit": Kind("HIIT", (_opt("HIIT", SessionKind.conditioning),)),
+    # HIIT on the watch is the start of practice: he wears it for the
+    # finisher-first block and takes it off for the technique work. The
+    # post-practice page asks which of five HIITs it was and how hard.
+    "hiit": Kind("HIIT", (_opt("HIIT", SessionKind.conditioning),), auto=False, ask="practice"),
     # "Cardio" on the FR165 is whatever he did that was not a run or a lift:
-    # an interval circuit some days, a steady machine others, and the
-    # conditioning half of practice on a third. The watch cannot tell them
-    # apart, so the claim asks, in three buttons.
+    # an interval circuit some days, a steady machine others. The watch cannot
+    # tell them apart, so the phone asks.
     "indoor_cardio": Kind(
         "cardio",
         (
             _opt("HIIT", SessionKind.conditioning),
             _opt("steady", SessionKind.roadwork),
-            _opt("boxing", SessionKind.boxing),
         ),
         auto=False,
+        ask="cardio",
     ),
     "running": _RUN,
     "treadmill_running": _RUN,
@@ -252,6 +267,37 @@ def auto_claim(repo: Any, activity_ids: Sequence[int]) -> int:
     return made
 
 
+# --- asking on a push ------------------------------------------------------------
+
+
+def ping(activity: d.WatchActivity) -> dict[str, str] | None:
+    """The push for an activity the phone has to ask about, or None.
+
+    Same floor as claiming unasked: a start pressed by mistake and saved at
+    ten seconds (two of them on 2026-11-24) is not worth a buzz. `url` opens
+    the phone on the question; the service worker hands `go` to an open app.
+    """
+    if activity.minutes < AUTO_MIN_MINUTES:
+        return None
+    kind = kind_of(activity.type)
+    tag = f"activity-{activity.id}"
+    if kind.ask == "practice":
+        return {
+            "title": "HIIT recorded",
+            "body": f"{activity.minutes} min — post-practice: which HIIT, RPE, notes",
+            "tag": tag,
+            "url": f"./?go=practice&activity={activity.id}",
+        }
+    if kind.ask == "cardio":
+        return {
+            "title": f"{kind.label} recorded",
+            "body": f"{activity.minutes} min — what kind?",
+            "tag": tag,
+            "url": f"./?go=cardio&activity={activity.id}",
+        }
+    return None
+
+
 # --- the phone's view ------------------------------------------------------------
 
 
@@ -275,6 +321,7 @@ def views(repo: Any, date: dt.date) -> list[api.ActivityView]:
                 label=kind.label,
                 session_id=claimed.get(activity.id),
                 claim=list(kind.options),
+                ask=kind.ask,
             )
         )
     return out
