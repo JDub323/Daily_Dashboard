@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import shutil
 import subprocess
 import threading
 from collections.abc import Callable
@@ -49,7 +48,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import dining, logs, photos, plates, recall
+from . import dining, llm, logs, photos, plates, recall
 from .config import Settings
 from .db.connection import transaction
 from .db.repository import Repository
@@ -105,20 +104,11 @@ class Asked(_Loose):
 # --- running Claude Code ----------------------------------------------------------
 
 
-def binary(command: str) -> str | None:
-    """Where `claude` is: on PATH, or where its installer puts it -- the
-    server's PATH is not a login shell's."""
-    found = shutil.which(command)
-    if found:
-        return found
-    fallback = Path.home() / ".local" / "bin" / command
-    return str(fallback) if fallback.is_file() else None
-
-
 def claude(cfg: Settings, prompt: str, cwd: Path) -> str:
     """One headless Claude Code run: the prompt on stdin, the Read tool only
-    (it is how a picture is looked at), and the final text back."""
-    found = binary(cfg.ask.command)
+    (it is how a picture is looked at), and the final text back. Runs without
+    `ANTHROPIC_API_KEY` (see `llm.claude_env`) so it is on the plan's usage."""
+    found = llm.claude_binary(cfg.ask.command)
     if found is None:
         raise AskError("Claude Code is not installed in WSL")
     cmd = [found, "-p", "--output-format", "json", "--allowedTools", "Read", "--max-turns", "6"]
@@ -126,7 +116,7 @@ def claude(cfg: Settings, prompt: str, cwd: Path) -> str:
         cmd += ["--model", cfg.ask.model]
     try:
         done = subprocess.run(
-            cmd, input=prompt, cwd=cwd, capture_output=True, text=True,
+            cmd, input=prompt, cwd=cwd, env=llm.claude_env(), capture_output=True, text=True,
             timeout=cfg.ask.timeout_seconds, check=False,
         )
     except subprocess.TimeoutExpired as e:

@@ -34,6 +34,9 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -132,6 +135,80 @@ def web_search_tool(max_uses: int) -> list[dict[str, Any]]:
     return [{"type": "web_search_20260209", "name": "web_search", "max_uses": max_uses}]
 
 
+# --- the Claude Code backend -------------------------------------------------
+
+
+def claude_binary(command: str) -> str | None:
+    """Where `claude` is: on PATH, or where its installer puts it -- the
+    server's PATH is not a login shell's. Shared with `ask.py`."""
+    found = shutil.which(command)
+    if found:
+        return found
+    fallback = Path.home() / ".local" / "bin" / command
+    return str(fallback) if fallback.is_file() else None
+
+
+def claude_env() -> dict[str, str]:
+    """The environment for a `claude -p` run, without the API key.
+
+    The server loads `.env` into its own environment, and headless Claude Code
+    bills `ANTHROPIC_API_KEY` ahead of the signed-in plan whenever the
+    variable is set -- so a run that inherited it would spend the very credits
+    this backend exists to stop spending."""
+    env = dict(os.environ)
+    env.pop("ANTHROPIC_API_KEY", None)
+    env.pop("ANTHROPIC_AUTH_TOKEN", None)
+    return env
+
+
+def _claude_code(
+    settings: LlmSettings,
+    system: str,
+    user: str,
+    *,
+    model: str | None,
+    tools: list[dict[str, Any]] | None,
+    metrics: Metrics,
+) -> str:
+    """One headless Claude Code turn: the system prompt replaced, no tools,
+    no MCP, no saved session, the prompt on stdin, the final text back."""
+    if tools:
+        raise LlmError('web search needs [llm] backend = "api"')
+    found = claude_binary(settings.command)
+    if found is None:
+        raise LlmError("Claude Code is not installed in WSL")
+    cmd = [
+        found, "-p", "--output-format", "json",
+        "--system-prompt", system,
+        "--tools", "",
+        "--strict-mcp-config",
+        "--no-session-persistence",
+        "--max-turns", "1",
+        "--model", model or settings.model,
+    ]
+    try:
+        done = subprocess.run(
+            cmd, input=user, cwd=tempfile.gettempdir(), env=claude_env(),
+            capture_output=True, text=True, timeout=settings.code_timeout_seconds, check=False,
+        )
+    except subprocess.TimeoutExpired as e:
+        raise LlmError("Claude Code took too long") from e
+    except OSError as e:
+        raise LlmError(f"Claude Code would not start: {e}") from e
+    try:
+        out = json.loads(done.stdout)
+    except ValueError as e:
+        said = (done.stderr or done.stdout).strip().splitlines()
+        raise LlmError((said[-1] if said else f"claude exited {done.returncode}")[:200]) from e
+    metrics.absorb(out.get("usage") or {})
+    if out.get("is_error") or out.get("subtype") != "success":
+        raise LlmError(str(out.get("result") or out.get("subtype") or "Claude Code failed")[:200])
+    text = str(out.get("result") or "")
+    if not text:
+        raise LlmError("Claude Code returned no text")
+    return text
+
+
 def _api_key() -> str:
     key = os.environ.get("ANTHROPIC_API_KEY")
     if not key:
@@ -179,7 +256,14 @@ def call(
     being a per-caller argument, because search is the thing that makes a call
     slow and every caller would otherwise have to remember which kind it was.
     A prompt added later gets the right budget by construction.
+
+    With `backend = "claude-code"` none of the above applies: the call is one
+    `claude -p` run on the plan's usage (see `_claude_code`).
     """
+    if settings.backend == "claude-code":
+        m = metrics if metrics is not None else Metrics()
+        return _claude_code(settings, system, user, model=model, tools=tools, metrics=m), m
+
     key = _api_key()
     budget = timeout or (settings.timeout_seconds if tools else settings.quick_timeout_seconds)
 
@@ -561,6 +645,12 @@ def record(
         # `is not None`, not a truthiness test: a Metrics of all zeros is a
         # real measurement (the call never reached the API) and costs $0.00,
         # which is a different claim from "not measured".
-        est_cost_usd=est_cost(settings, model, m) if metrics is not None else None,
+        # A Claude Code run is on the plan's monthly usage: tokens are still
+        # logged, but no money changed hands, and the spend panel must say so.
+        est_cost_usd=(
+            None if metrics is None
+            else 0.0 if settings.backend == "claude-code"
+            else est_cost(settings, model, m)
+        ),
         **extra,
     )

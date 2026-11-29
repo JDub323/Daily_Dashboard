@@ -71,6 +71,9 @@ photos = "photos"
 
 [llm]
 model = "claude-sonnet-5"
+# Who answers: "claude-code" runs `claude -p` in WSL on the Claude plan's
+# monthly usage (no API key, $0 in metrics.jsonl); "api" is the paid API.
+backend = "claude-code"
 max_tokens = 16000
 # How long a connection may go *silent* — a per-read limit, not a budget for
 # the whole call, since it becomes the socket timeout. A math generation with

@@ -60,6 +60,12 @@ def paid(monkeypatch):
     return payloads
 
 
+def on_the_api(settings):
+    """The paid backend, for the tests that price a call: on Claude Code a
+    generation is logged at $0 by design."""
+    return settings.model_copy(update={"llm": settings.llm.model_copy(update={"backend": "api"})})
+
+
 def a_word(date, word: str) -> d.WordOfDay:
     """A stored word of the day. Only the date and the word matter here."""
     return d.WordOfDay(date=date, word=word, pos="noun", definition="d")
@@ -73,6 +79,7 @@ def lines(settings) -> list[dict]:
 
 
 def test_the_word_of_the_day_is_logged(settings, repo, paid):
+    settings = on_the_api(settings)
     paid["reply"] = {"word": "eldritch", "pos": "adj.", "definition": "weird, otherworldly"}
     content.word_of_day(settings, repo, TODAY)
 
@@ -302,6 +309,7 @@ def test_a_failed_generation_is_logged_with_the_tokens_it_burned(settings, repo,
         raise llm.LlmError("the model kept pausing")
 
     monkeypatch.setattr(llm, "call", dies)
+    settings = on_the_api(settings)
 
     with pytest.raises(llm.LlmError):
         content.word_of_day(settings, repo, TODAY)

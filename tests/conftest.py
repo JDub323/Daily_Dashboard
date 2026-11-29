@@ -27,6 +27,15 @@ def no_api_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
 
 
+@pytest.fixture(autouse=True)
+def no_claude_code(monkeypatch):
+    """The same for the Claude Code backend: with no binary to find, any
+    attempt is a loud LlmError rather than a run on the plan's usage."""
+    from dashboard import llm
+
+    monkeypatch.setattr(llm, "claude_binary", lambda _command: None)
+
+
 @pytest.fixture
 def settings(tmp_path) -> Settings:
     """The real config.toml, redirected at a temp database."""

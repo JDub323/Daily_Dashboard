@@ -19,7 +19,7 @@ import re
 import tomllib
 from functools import lru_cache
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -175,6 +175,21 @@ class ModelPricing(Base):
 
 class LlmSettings(Base):
     model: str
+
+    backend: Literal["claude-code", "api"] = "claude-code"
+    """Who answers. "claude-code" runs `claude -p` in WSL on the Claude plan's
+    monthly usage, with `ANTHROPIC_API_KEY` taken out of its environment so it
+    cannot fall back to the key; "api" is the paid Messages API. Switched
+    2026-11-29, the day the API credits ran out."""
+
+    command: str = "claude"
+    """The Claude Code binary for the "claude-code" backend, by name on PATH
+    or as a path; `~/.local/bin` is tried as well."""
+
+    code_timeout_seconds: int = Field(default=180, gt=0)
+    """The whole-run limit for one `claude -p`. Unlike the API's silence
+    budgets this is wall time, and it pays Claude Code's start-up too."""
+
     max_tokens: int = Field(default=16000, gt=0)
     timeout_seconds: int = Field(default=300, gt=0)
     """Silence budget for a call that can run web searches.
