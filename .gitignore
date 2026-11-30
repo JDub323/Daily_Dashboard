@@ -18,6 +18,7 @@ backups/
 
 # server log — rotated in place, never useful in a diff
 dashboard.log*
+wake.log
 
 .venv/
 __pycache__/

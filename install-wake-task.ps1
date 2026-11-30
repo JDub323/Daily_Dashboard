@@ -10,10 +10,12 @@
 # pings cover and pokes `POST /api/push/tick`, which sends whatever is due and
 # nothing else -- a poke while nothing is due is a no-op.
 #
-# **It only wakes the laptop on mains power.** This laptop is Modern Standby
-# (S0), and its "Allow wake timers" power setting is Enable on AC and Disable on
-# battery. That setting is yours to change (Power Options > Change advanced
-# power settings > Sleep > Allow wake timers > On battery), not this script's.
+# This laptop is Modern Standby (S0). Its "Allow wake timers" power setting was
+# Enable on AC and Disable on battery until 2026-11-30, when he asked for it on
+# battery too (`powercfg /setdcvalueindex SCHEME_CURRENT SUB_SLEEP RTCWAKE 1`).
+# This script does not change it. Even on AC, the 2026-11-30 audit found no
+# ping had ever gone out during standby, which is why the task now runs
+# wake.cmd, which logs each run.
 #
 # The tick is called rather than waited for: a laptop woken from standby goes
 # back to sleep within seconds, well inside the scheduler's one-minute period.
@@ -40,9 +42,10 @@ if ($Remove) {
     return
 }
 
-$curl = "curl.exe -sf -o NUL -m 30 --retry 6 --retry-delay 5 --retry-all-errors " +
-        "-X POST http://localhost:8502/api/push/tick"
-$action = New-ScheduledTaskAction -Execute "conhost.exe" -Argument "--headless $curl"
+# The poke is in wake.cmd beside this file, which also writes each run to
+# wake.log (see its head for why).
+$action = New-ScheduledTaskAction -Execute "conhost.exe" `
+    -Argument "--headless cmd.exe /c wake.cmd" -WorkingDirectory $PSScriptRoot
 
 # 8:30am to 10:30pm, every 15 minutes: the morning feel window opens at 9 and
 # a late dinner nudge can still be going out at 10pm.
@@ -67,4 +70,4 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
     -Principal $principal -Settings $settings -Force `
     -Description "Wakes the laptop every 15 minutes, 8:30am-10:30pm, so the dashboard can send the feel pings and meal nudges that are due." | Out-Null
 
-Write-Host "registered '$TaskName': every 15 min from 08:30 for 14 h, wakes the laptop (on AC)."
+Write-Host "registered '$TaskName': every 15 min from 08:30 for 14 h; each run is logged to wake.log."
