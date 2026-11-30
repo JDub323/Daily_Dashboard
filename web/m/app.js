@@ -119,7 +119,7 @@ import { recallBoxing, rememberBoxing, sparredYesterday } from "./rounds.js";
 // Test day: the weekly battery. The screen is `testscreen.js`, the arithmetic
 // `testday.js`; neither imports anything from `web/app`.
 import { testScreen } from "./testscreen.js";
-import { testWeekend, withQueued } from "./testday.js";
+import { testDayOn, withQueued } from "./testday.js";
 import {
   setMinute,
   clock,
@@ -432,8 +432,8 @@ const goTo = (() => {
 })();
 
 /**
- * `?test` opens on the test tab, whatever the day: the way in on a weekday
- * (Saturday and Sunday it is on the bar). Put back off the address like the
+ * `?test` opens on the test tab, whatever the day: the way in off test day
+ * (on testday.toml's weekday it is on the bar). Put back off the address like the
  * others.
  */
 const askedForTest = (() => {
@@ -5020,15 +5020,15 @@ const TABS = [
   { id: "bathroom", label: "visit", render: () => BATHROOM.render(), shown: () => !paused() },
   // The question the laptop comes and asks through the day.
   { id: "feel", label: "feel", render: feelScreen, shown: () => !paused() },
-  // The weekly test day. On the bar on Saturday and Sunday only, when it is
-  // done; any other day `?test` opens it. `bare`: no hour strip, since a test
+  // The weekly test day. On the bar only on testday.toml's `[day].weekday`
+  // (Monday since 2026-11-30); any other day `?test` opens it. `bare`: no hour strip, since a test
   // day is filed by its date and nothing on it is "at an hour".
   {
     id: "test",
     label: "test",
     render: testTab,
     bare: true,
-    shown: () => !paused() && (testWeekend(today()) || tab === "test"),
+    shown: () => !paused() && (testDayOn(today(), testPanel?.weekday) || tab === "test"),
   },
   // Bottom right, at his ask (2026-11-17): back in the corner it held before
   // the feel tab arrived.
@@ -5147,7 +5147,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v43";
+const BUILD = "log-v44";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -5739,6 +5739,7 @@ load().then((reached) => {
   // what the day is waiting on — which it cannot do out of a cache that is
   // never refilled.
   if (reached) loadDay();
-  // Opened straight onto test day (`?test`, or a weekend resume): the battery.
-  if (reached && tab === "test") loadTests();
+  // The battery, every time: it also carries testday.toml's weekday, which the
+  // bar needs before the tab is ever opened (a few kilobytes, a GET).
+  if (reached) loadTests();
 });

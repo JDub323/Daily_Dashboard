@@ -53,6 +53,15 @@ def test_the_tracked_battery_loads_and_covers_every_stat() -> None:
     assert found.spec("bridge").asymmetry == 15
     assert found.spec("bridge_pain").stat is None  # recorded, never scored
     assert set(found.untested) == {"craft", "recovery"}
+    assert found.day.weekday == "monday"  # his test day since 2026-11-30
+
+
+def test_a_weekday_that_is_not_one_refuses_to_load(tmp_path: Path) -> None:
+    text = (ROOT / "testday.toml").read_text(encoding="utf-8").replace('weekday = "monday"', 'weekday = "mon"')
+    path = tmp_path / "testday.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ValueError, match="weekday"):
+        testday.load(path)
 
 
 def test_a_stat_with_no_test_and_no_untested_line_refuses_to_load(tmp_path: Path) -> None:
@@ -195,6 +204,7 @@ def test_the_phone_enters_a_test_day_and_the_profile_draws_it(client) -> None:
         "id": "example_region", "health": 10.0, "file_health": 10.0, "source": "file", "rated": None,
     }]
     assert panel["rerate_drop"] == 2.0
+    assert panel["weekday"] == "monday"  # what puts the tab on the phone's bar
     assert panel["days"] == []
 
     post = lambda body: client.post("/api/testday", json={"date": "2026-11-29", **body})

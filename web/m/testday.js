@@ -137,8 +137,16 @@ export function parseValue(text, max = Infinity) {
   return value;
 }
 
-/** Whether today is a day the tab belongs on the bar: Saturday or Sunday. */
-export const testWeekend = (date) => {
+const WEEKDAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/**
+ * Whether `date` is the day the tab belongs on the bar: testday.toml's
+ * `[day].weekday`, as the last `TestPanel` carried it. A phone that has not
+ * heard one yet (or a panel from before 2026-11-30) keeps the old rule,
+ * Saturday and Sunday, rather than hiding the tab every day.
+ */
+export const testDayOn = (date, weekday) => {
   const day = new Date(`${date}T12:00:00`).getDay();
-  return day === 0 || day === 6;
+  const at = WEEKDAY_NAMES.indexOf(weekday ?? "");
+  return at < 0 ? day === 0 || day === 6 : day === at;
 };

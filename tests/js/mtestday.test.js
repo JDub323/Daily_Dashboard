@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  asymmetry, delta, deltaWords, history, hoursSinceEating, parseValue, resultOn, testWeekend,
+  asymmetry, delta, deltaWords, history, hoursSinceEating, parseValue, resultOn, testDayOn,
   withQueued,
 } from "../../web/m/testday.js";
 
@@ -97,9 +97,17 @@ describe("the rest", () => {
     assert.equal(parseValue("17", 16), null);
   });
 
-  it("puts the tab on the bar on Saturday and Sunday", () => {
-    assert.equal(testWeekend("2026-11-28"), true);
-    assert.equal(testWeekend("2026-11-29"), true);
-    assert.equal(testWeekend("2026-11-27"), false);
+  it("puts the tab on the bar on testday.toml's weekday only", () => {
+    assert.equal(testDayOn("2026-11-30", "monday"), true);
+    assert.equal(testDayOn("2026-11-29", "monday"), false);
+    assert.equal(testDayOn("2026-12-07", "monday"), true);
+    assert.equal(testDayOn("2026-11-29", "sunday"), true);
+  });
+
+  it("keeps Saturday and Sunday until a panel has named a weekday", () => {
+    assert.equal(testDayOn("2026-11-28", undefined), true);
+    assert.equal(testDayOn("2026-11-29", null), true);
+    assert.equal(testDayOn("2026-11-30", undefined), false);
+    assert.equal(testDayOn("2026-11-30", "someday"), false);
   });
 });

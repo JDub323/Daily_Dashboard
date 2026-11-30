@@ -99,7 +99,13 @@ class Rerate(Base):
     """A region down this many points from its last rating is flagged."""
 
 
+Weekday = Literal["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+
+
 class DaySpec(Base):
+    weekday: Weekday = "sunday"
+    """The day the test tab is on the phone's bar."""
+
     minutes: int = Field(default=30, ge=5, le=120)
 
 
@@ -384,6 +390,7 @@ def panel(cfg: Settings, repo: Repository, date: dt.date) -> t.TestPanel:
     return t.TestPanel(
         date=date,
         window=file.measuring.test_window if file else "",
+        weekday=test_file.day.weekday,
         minutes=test_file.day.minutes,
         protocol=[
             t.TestDef(**spec.model_dump(include={"id", "name", "stat", "unit", "better", "step", "sides", "how", "asymmetry"}))

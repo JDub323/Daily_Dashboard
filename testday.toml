@@ -5,8 +5,8 @@
 # the database (`test_result`, migration 49), dated, with the unit it was
 # taken in; this file says what each test *is*.
 #
-# Sunday in the test window (`athlete.toml [measuring]`), under about thirty
-# minutes, and only his own kit: the treadmill (not the bike), the head
+# Once a week on `[day].weekday`, in the test window (`athlete.toml
+# [measuring]`), under about thirty minutes, and only his own kit: the treadmill (not the bike), the head
 # harness, a med ball, a heavy bag, his phone and a tape measure.
 #
 # --- how a result becomes a spoke ---------------------------------------------
@@ -32,7 +32,10 @@
 # The order here is the order on the phone, which is the order to run them:
 # the heart check first, while fresh and before the heart rate is up.
 
+# weekday  the day the test tab sits on the phone's bar, lower case. Any other
+#          day it is still one tap away at /m?test. Monday since 2026-11-30.
 [day]
+weekday = "monday"
 minutes = 30
 
 [[test]]

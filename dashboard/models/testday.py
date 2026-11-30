@@ -86,6 +86,10 @@ class TestPanel(Base):
     window: str = ""
     """athlete.toml's `[measuring].test_window`, in its own words."""
 
+    weekday: str | None = None
+    """testday.toml's `[day].weekday`, lower case: the day the phone puts the
+    tab on its bar. None when the file does not load."""
+
     minutes: int = 30
     protocol: list[TestDef] = Field(default_factory=list)
     regions: list[RerateRegion] = Field(default_factory=list)

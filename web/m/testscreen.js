@@ -1,6 +1,6 @@
 // The test tab: a weekly test day, entered as it is done.
 //
-// Sunday in the test window, under thirty minutes, his own kit. One card per
+// On testday.toml's weekday, in the test window, under thirty minutes, his own kit. One card per
 // test in the order testday.toml lists them (the order to run them), then the
 // body map re-rated. Each card saves on its own, into the queue, so a test day
 // abandoned halfway keeps the half that was done and a resend is the same row
