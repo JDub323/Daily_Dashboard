@@ -97,7 +97,7 @@ import {
 // The camera button's shrink-to-1024px. Imports nothing.
 import { shrink } from "./photo.js";
 import {
-  amend, drop, enqueue, flush, isDay, isPanel, onQueueChange, pending, pendingOn,
+  amend, drop, enqueue, flush, holdsUntil, isDay, isPanel, onQueueChange, pending, pendingOn,
 } from "./queue.js";
 import { count, tallies } from "./tally.js";
 // The boxes under a workout's lifts — draft, validation, "as written". Imports
@@ -601,13 +601,10 @@ let badLifts = new Set();
  * twice a year on a phone in a basement, which is exactly when you find out it
  * was never right.
  *
- * This used to flush on the way out, so a write on a live connection landed
- * immediately and the queue was a fallback. It is not a fallback any more — see
- * `sendNow`. The reason is that "try the network on every write" makes every
- * tap in the app a thing that can hang: on a captive-portal wifi, or a tailnet
- * whose other end is asleep, the `fetch` sits open and the second question of
- * the meal you are logging waits on it. Logging is now entirely local and
- * entirely instant, and reaching the server is one deliberate button.
+ * Logging is entirely local and entirely instant: no tap waits on the network,
+ * which on a captive-portal wifi or a tailnet whose other end is asleep can
+ * hang for as long as it likes. The queue going to the laptop is a separate
+ * thing that follows a few seconds later, on its own — see `sendSoon`.
  */
 function send(path, body, label) {
   const entry = enqueue(path, { date: today(), ...body }, label);
@@ -1128,20 +1125,74 @@ function testTab() {
 }
 
 /**
- * The send button: everything in the queue, then a fresh panel.
+ * Everything in the queue, then a fresh panel. The send button, and the
+ * automatic send (`sendSoon`).
  *
- * The one place in the app that talks to the server, and it is pressed rather
- * than triggered. That is the whole design decision — see the note above `send`
- * — and what it buys is that the failure is *legible*. A flush that fires on
- * `visibilitychange` fails silently into a counter that does not go down; a
- * flush you asked for can say "the laptop is not answering", which is a
- * sentence you can do something about (wake it, check Tailscale) instead of a
- * number you learn to distrust.
+ * From 2026-08-29 to 2026-11-30 this was the only way anything left the phone,
+ * and it was pressed rather than triggered. The reason was that an automatic
+ * flush failed silently into a counter that did not go down. What it cost was
+ * a laptop that heard about the day in two or three batches, hours late (the
+ * 2026-11-29 audit: 10:02, 19:17, 23:54), and he had taken the app to be
+ * sending on its own all along. So it sends on its own now, and a failure is
+ * still legible: the button reads "not sent · N" until a send gets through.
+ * That is the sentence the old toast said, left standing where he will see it.
  *
  * `flush` stops at the first entry it cannot send and leaves the rest, so a
  * partial send is normal and is reported as one.
  */
 let sending = false;
+
+/**
+ * Why the last automatic send stopped, until a send gets through. Drawn on the
+ * button: the automatic send says nothing when it works and must not say
+ * nothing when it fails.
+ */
+let missed = null;
+
+/** The pause after a write before the queue goes, so a meal and the drinks a
+ *  one-tap brings with it travel together. */
+const QUIET_MS = 2_500;
+
+/**
+ * How long a write with a receipt card on screen stays on the phone.
+ *
+ * The card's undo, edit, drink × and modifier chips each work only on an entry
+ * that is still queued (`amend`, `drop`). Before the phone sent on its own, the
+ * card lasted until the send button was pressed. A minute covers noticing a
+ * wrong tap and adding the extra-cheese chip. Pressing send, or leaving the
+ * app, sends it at once.
+ */
+const HOLD_MS = 60_000;
+
+/** How soon a failed automatic send tries again, while the app is open. */
+const RETRY_MS = 60_000;
+
+let autoTimer = null;
+
+/** The entries a receipt card on screen can still take back or change. */
+const onCards = () => [
+  justLogged?.meal, ...(justLogged?.drinks ?? []), justPhoto, justJug?.entry,
+];
+
+/**
+ * Send the queue after `wait` ms, unless something is logged in the meantime
+ * (which starts the wait again).
+ *
+ * Called after every write, when the app comes back to the front, and at boot.
+ * Not on the `online` event, for the reason given where it would be bound.
+ */
+function sendSoon(wait = QUIET_MS) {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(sendWhenClear, wait);
+}
+
+function sendWhenClear() {
+  autoTimer = null;
+  if (document.hidden || sending || !pending().length) return;
+  const until = holdsUntil(onCards(), HOLD_MS);
+  if (until > Date.now()) return sendSoon(until - Date.now() + 50);
+  sendNow({ auto: true });
+}
 
 /**
  * Why the drain stopped, said to the person holding the phone.
@@ -1160,17 +1211,26 @@ const WHY = {
   busy: "already sending",
 };
 
-async function sendNow() {
+async function sendNow({ auto = false } = {}) {
   if (sending) return;
   if (!pending().length) return;
+  clearTimeout(autoTimer);
+  autoTimer = null;
   sending = true;
-  draw();
+  // The button and nothing else: an automatic send can start while a field
+  // has focus, and a full draw would rebuild the form under the thumb.
+  drawNet();
   const testsBefore = queuedTests();
+  let stopped = null;
   try {
-    const { panel: got, panelDate, sent, stopped } = await flush({
+    const result = await flush({
+      // Said either way: a refused entry is gone, and that is never silent.
       onRefused: (entry, status) =>
         toast(`the server refused “${entry.label}” (${status}) — it has been dropped`),
     });
+    const { panel: got, panelDate, sent } = result;
+    stopped = result.stopped;
+    missed = stopped && stopped !== "busy" ? stopped : null;
 
     // The panel a write hands back describes the day that write was *for*, and
     // the queue is not a view of a day — a flush on Wednesday morning may end
@@ -1197,9 +1257,9 @@ async function sendNow() {
       adoptTests(testPanel, testsBefore.filter((e) => !still.has(e.id)));
       await loadTests();
     }
-    // And which screens were opened, on the only trip to the laptop this app
-    // takes. After everything else and only if something went, so it is never
-    // what a meal waits behind and never a request to a laptop that just
+    // And which screens were opened, on a trip to the laptop that is already
+    // being made. After everything else and only if something went, so it is
+    // never what a meal waits behind and never a request to a laptop that just
     // failed to answer.
     if (sent) await sendTally();
 
@@ -1208,13 +1268,23 @@ async function sendNow() {
     // what happens on a slow tailnet, where the round trip is long enough to
     // go on using the app — and it reported a successful send as "nothing
     // sent". `sent` is what the dashboard actually took.
+    //
+    // Only for a press. The automatic send is quiet when it works, and when it
+    // fails the button says so (`missed`) rather than a toast that is gone in
+    // two seconds.
     const left = pending().length;
+    if (auto) return;
     if (!sent) toast(`${WHY[stopped] ?? "nothing sent"} — nothing sent`);
     else if (left) toast(`sent ${sent}, ${left} still waiting — ${WHY[stopped] ?? "stopped"}`);
     else toast(sent === 1 ? "sent" : `sent ${sent}`);
   } finally {
     sending = false;
     drawWhenFree();
+    // Something logged while this was in flight, or a laptop that did not
+    // answer: go again. The first after the usual pause, the second after a
+    // minute, so a sleeping laptop costs one request a minute while the app is
+    // open and nothing while it is not.
+    if (pending().length) sendSoon(stopped ? RETRY_MS : QUIET_MS);
   }
 }
 
@@ -1787,7 +1857,7 @@ function photoCard() {
     el("div.just-head", null,
       el("span.just-what", {
         text: `logged ${justPhoto.body.photo ? "a photo meal" : "a meal"} · ${at} · `
-          + "send it, and the laptop looks at it",
+          + "the laptop looks at it once it is sent",
       }),
       el("button.just-act", {
         text: "undo",
@@ -5077,7 +5147,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v42";
+const BUILD = "log-v43";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
@@ -5166,17 +5236,21 @@ function hourStrip() {
 function drawNet() {
   const waiting = pending().length;
   const node = $("#net");
-  node.className = `net${waiting ? " waiting" : ""}${sending ? " sending" : ""}`;
+  const late = Boolean(waiting && missed && !sending);
+  node.className = `net${waiting ? " waiting" : ""}${sending ? " sending" : ""}${late ? " missed" : ""}`;
   node.disabled = !waiting || sending;
   node.textContent = sending
     ? "sending…"
-    : waiting
-      ? `send ${waiting}`
-      : "nothing to send";
+    : late
+      ? `not sent · ${waiting}`
+      : waiting
+        ? `send ${waiting}`
+        : "nothing to send";
   node.setAttribute(
     "aria-label",
-    waiting ? `send ${waiting} queued ${waiting === 1 ? "entry" : "entries"} to the laptop`
-      : "nothing waiting to be sent",
+    late ? `${WHY[missed] ?? "not sent"}: ${waiting} waiting — press to try again`
+      : waiting ? `send ${waiting} queued ${waiting === 1 ? "entry" : "entries"} to the laptop`
+        : "nothing waiting to be sent",
   );
 }
 
@@ -5425,7 +5499,15 @@ function holdTheFoot() {
 
 onQueueChange(drawNet);
 
-$("#net").addEventListener("click", sendNow);
+// A write is the moment to send. Only when the queue grew: a send shrinks it,
+// an `amend` leaves it the same length, and neither is a reason to go again.
+let queuedCount = pending().length;
+onQueueChange((list) => {
+  if (list.length > queuedCount) sendSoon();
+  queuedCount = list.length;
+});
+
+$("#net").addEventListener("click", () => sendNow());
 
 // `#view` is the one node `draw` empties rather than replaces, so the listener
 // outlives every field it hears from. See `drawWhenFree`.
@@ -5436,14 +5518,21 @@ $("#view").addEventListener("focusout", payOwedDraw);
 // re-bind when the screen changes.
 holdTheFoot();
 
-// Coming back to the front means the hour has moved, and nothing else. It used
-// to also flush and reload, on the theory that a phone returning to the front
-// is a phone that may be reachable again — which is true, and is still not a
-// reason to touch the network. The queue is drained when you say so; a screen
-// that quietly tries every time you unlock your phone is the thing that made
-// "did that send?" unanswerable.
+// Going to the background sends whatever is queued, receipt cards or not:
+// nobody is looking at them any more, and the meal logged just before the
+// phone went back in the pocket is the one the laptop most needs to hear about.
+// iOS freezes the page within seconds, so this may not finish. Then it is
+// still queued and goes the next time the app is opened. If it froze after the
+// laptop wrote the row but before the reply arrived, the row lands twice
+// (the head of `queue.js` says why that is the accepted failure).
+//
+// Coming back to the front moves the hour, and sends what is still waiting.
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
+  if (document.hidden) {
+    if (pending().length) sendNow({ auto: true });
+    return;
+  }
+  sendSoon(0);
   hour = nowHour();
   // The other thing that moves while the app is in the background, and the one
   // the panel is not allowed to survive. A phone put down at eleven and picked
@@ -5519,8 +5608,9 @@ navigator.serviceWorker?.addEventListener("message", (event) => {
 // "this interface has a route", which on a phone means a coffee shop portal it
 // has not logged into and a tailnet whose other end is asleep both count. It
 // was never the question this app has — the question is whether one specific
-// laptop is awake — and the honest way to answer it is to press the button and
-// be told.
+// laptop is awake — and the honest way to answer it is to try, which the
+// automatic send already does on every write, every open and once a minute
+// after a miss.
 
 // The persistence request. `localStorage` is not durable storage: it is subject
 // to eviction under pressure, and on iOS to a seven-day cap on script-writable
@@ -5575,6 +5665,10 @@ count(tab);
 // time it was reachable is on screen first, with everything logged since
 // sitting in the same list.
 draw();
+
+// Whatever an earlier visit left queued — the app frozen mid-send, or a
+// laptop that was asleep then.
+sendSoon(0);
 
 // A round clock the phone killed mid-run reopens where it should be by now,
 // every round it passed already in the draft. See `ring.js`.

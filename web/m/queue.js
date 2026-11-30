@@ -3,7 +3,8 @@
 // The laptop is asleep about eighteen hours a day and the phone is in a
 // pocket in a gym with no wifi, so "post it and show the response" is not a
 // thing this client can be built on. Every write goes into this queue first
-// and is drained whenever the server is reachable; the screen is drawn from
+// and is drained whenever the server is reachable (on its own since
+// 2026-11-30; see `sendSoon` in `app.js`); the screen is drawn from
 // the server's answer *plus* whatever is still in here, so an entry logged on
 // a dead connection is on screen immediately and stays there.
 //
@@ -252,6 +253,18 @@ function proofFor(path) {
  * subtraction lie. `panelDate` is the day the panel describes, which is the day
  * of the entry that produced it and not necessarily today.
  */
+/**
+ * How long one write may wait for the laptop before the drain gives up on it.
+ *
+ * There was no limit while a person pressed send and watched the button. The
+ * phone sends on its own now (see `sendSoon` in `app.js`), and a fetch to a
+ * tailnet whose other end is asleep can stay open for minutes. While it is
+ * open, `amend` refuses every change. Thirty seconds is generous for one meal
+ * photo on cellular. A reply slower than that is the duplicate case described
+ * at the head of this file: the entry is kept and goes again.
+ */
+const SEND_MS = 30_000;
+
 export async function flush({ onRefused } = {}) {
   if (draining) return { panel: null, panelDate: null, sent: 0, refused: 0, stopped: "busy" };
   draining = true;
@@ -268,6 +281,7 @@ export async function flush({ onRefused } = {}) {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(entry.body),
+          signal: AbortSignal.timeout(SEND_MS),
         });
       } catch {
         stopped = "unreachable"; // everything behind this one would fail too
@@ -307,6 +321,21 @@ export async function flush({ onRefused } = {}) {
     draining = false;
   }
   return { panel, panelDate, sent, refused, stopped };
+}
+
+/**
+ * When the last of `entries` may go, if each is held `ms` from the moment it
+ * was logged. Entries already sent no longer hold anything. 0 when nothing
+ * holds.
+ *
+ * A receipt card's undo, edit and modifier chips only work on an entry that is
+ * still queued, so the automatic send waits for them. See `sendSoon`.
+ */
+export function holdsUntil(entries, ms) {
+  const queued = new Set(pending().map((e) => e.id));
+  return Math.max(0, ...entries
+    .filter((e) => e && queued.has(e.id))
+    .map((e) => Date.parse(e.at) + ms));
 }
 
 /**

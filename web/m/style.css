@@ -188,6 +188,14 @@ body.booting #shell, body.splash-up #shell { visibility: hidden; }
   background: none;
   box-shadow: none;
 }
+/* The automatic send tried and the laptop did not take it. Red rather than
+   gold, because "waiting" is normal for two seconds after every log and this
+   is not: it is the one state on the bar worth checking Tailscale over. */
+.net.missed {
+  color: var(--bad);
+  border-color: var(--bad);
+  background: none;
+}
 
 /* --- the hour strip -------------------------------------------------------
    Twenty-four caps on one scrolling row. A native <select> would be less markup

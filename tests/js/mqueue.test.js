@@ -27,7 +27,7 @@ globalThis.localStorage = {
   removeItem: (k) => store.delete(k),
 };
 
-const { amend, enqueue, flush, pending, pendingOn } = await import("../../web/m/queue.js");
+const { amend, enqueue, flush, holdsUntil, pending, pendingOn } = await import("../../web/m/queue.js");
 
 /** A reply from the dashboard. The body has to carry a panel key: `flush`
  *  treats a 2xx that is not the panel as somebody else answering. */
@@ -334,5 +334,36 @@ describe("changing a queued entry in place", () => {
     release();
     await sending;
     assert.equal(pending().length, 0);
+  });
+});
+
+describe("what a receipt card holds back from the automatic send", () => {
+  it("holds a queued entry until a fixed time after it was logged", () => {
+    const meal = enqueue("/api/meal", { date: "2026-11-30", hour: 12 }, "meal");
+    assert.equal(holdsUntil([meal], 60_000), Date.parse(meal.at) + 60_000);
+  });
+
+  it("holds nothing once the entry has gone, or when no card is up", async () => {
+    const meal = enqueue("/api/meal", { date: "2026-11-30", hour: 12 }, "meal");
+    globalThis.fetch = mock.fn(async () => reply(200));
+    await flush();
+    assert.equal(holdsUntil([meal, null, undefined], 60_000), 0);
+    assert.equal(holdsUntil([], 60_000), 0);
+  });
+});
+
+describe("a laptop that never answers", () => {
+  it("gives every write a time limit, and a timed-out write stays queued", async () => {
+    // The phone sends on its own now. A fetch with no limit to a sleeping
+    // tailnet would hold the drain open, and `amend` with it, indefinitely.
+    enqueue("/api/meal", { date: "2026-11-30", hour: 12 }, "meal");
+    let signal;
+    globalThis.fetch = mock.fn(async (_path, init) => {
+      signal = init.signal;
+      throw new DOMException("timed out", "TimeoutError");
+    });
+    assert.equal((await flush()).stopped, "unreachable");
+    assert.ok(signal instanceof AbortSignal);
+    assert.equal(pending().length, 1);
   });
 });

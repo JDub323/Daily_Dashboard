@@ -2,9 +2,9 @@
 rem The dashboard at sign-in, for the phone's benefit.
 rem
 rem `run.cmd` is the one you type; this is the one Task Scheduler runs. The
-rem difference is only the tab: the phone log queues writes locally and drains
-rem them when you press send, which needs the server to be up whenever you
-rem happen to press it -- and the failure mode of it not being up is silent
+rem difference is only the tab: the phone log queues writes locally and sends
+rem them seconds later, which needs the server to be up whenever you
+rem happen to log something -- and the failure mode of it not being up is silent
 rem until you are standing somewhere with fourteen entries waiting. Starting it
 rem at logon removes the one step that has to be remembered.
 rem
