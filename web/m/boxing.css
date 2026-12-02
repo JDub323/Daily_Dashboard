@@ -123,7 +123,8 @@ body.ring-up { overflow: hidden; }
   display: flex; flex-direction: column; align-items: center;
   gap: var(--s3);
   padding: calc(env(safe-area-inset-top) + var(--s3)) var(--s4) calc(env(safe-area-inset-bottom) + var(--s4));
-  background: var(--bg);
+  --ring-bg: var(--bg);
+  background: var(--ring-bg);
   color: var(--fg);
   text-align: center;
   user-select: none; -webkit-user-select: none;
@@ -164,10 +165,18 @@ body.ring-up { overflow: hidden; }
 .ring-done { display: flex; flex-direction: column; align-items: stretch; gap: var(--s2); align-self: stretch; }
 .ring-done:empty { display: none; }
 
-/* Phases. The round is white on black; the rest is cool; the count-in dim;
-   the last ten seconds of either go red; done is gold. */
-.ring[data-phase="rest"] .ring-digits { color: var(--accent); }
-.ring[data-phase="rest"] .ring-phase { color: var(--accent); }
+/* Phases. Asked for 2026-12-02: the phone lies on the floor, so the phase is
+   the whole screen's colour, readable from across the room -- the round
+   ("on") red, the rest ("off") green. On those two everything is white, and
+   the last ten seconds go yellow, since red digits would vanish on the round.
+   The count-in stays dim on black; done is gold on black. */
+.ring[data-phase="round"] { --ring-bg: #a5161c; }
+.ring[data-phase="rest"]  { --ring-bg: #11703a; }
+.ring[data-phase="round"], .ring[data-phase="rest"] {
+  --fg: #fff; --dim: rgba(255,255,255,.78); --faint: rgba(255,255,255,.6);
+  --border-soft: rgba(255,255,255,.4); --accent: #fff; --bad: #ffd84a;
+  --tab: #fff; --tab-text: #fff;
+}
 .ring[data-phase="ready"] .ring-digits { color: var(--dim); }
 .ring.warn .ring-digits { color: var(--bad); }
 .ring[data-phase="done"] .ring-digits, .ring[data-phase="done"] .ring-phase { color: var(--gold-text); }
@@ -176,8 +185,8 @@ body.ring-up { overflow: hidden; }
 
 /* Every bell flashes the whole screen: the bell you cannot hear over the pit
    is the one you see from the far side of the bag. */
-@keyframes ring-flash { from { background: color-mix(in srgb, var(--fg) 55%, var(--bg)); } to { background: var(--bg); } }
-@keyframes ring-flash-warn { from { background: color-mix(in srgb, var(--bad) 45%, var(--bg)); } to { background: var(--bg); } }
+@keyframes ring-flash { from { background: color-mix(in srgb, var(--fg) 55%, var(--ring-bg)); } to { background: var(--ring-bg); } }
+@keyframes ring-flash-warn { from { background: color-mix(in srgb, var(--bad) 45%, var(--ring-bg)); } to { background: var(--ring-bg); } }
 .ring.flash { animation: ring-flash .7s ease-out; }
 .ring.flash-warn { animation: ring-flash-warn .5s ease-out; }
 @media (prefers-reduced-motion: reduce) { .ring.flash, .ring.flash-warn { animation-duration: .25s; } }
