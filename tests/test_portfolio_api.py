@@ -242,9 +242,12 @@ def test_a_second_enrolment_requires_an_unlock(client, authenticator):
 def test_a_second_enrolment_succeeds_with_an_unlock(client, authenticator):
     enroll(client, authenticator)
     token = unlock(client, authenticator).json()["token"]
-    assert client.post(
-        "/api/portfolio/enroll/begin", json={}, headers={"authorization": f"Bearer {token}"}
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/portfolio/enroll/begin", json={}, headers={"authorization": f"Bearer {token}"}
+        ).status_code
+        == 200
+    )
 
 
 def test_unlocking_before_enrolling_is_a_404(client):

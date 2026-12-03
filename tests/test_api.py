@@ -844,9 +844,7 @@ def test_a_readiness_answer_outside_one_to_five_is_rejected(client, field):
 
 
 def test_two_sessions_in_a_day_both_stand_and_their_load_sums(client):
-    client.post(
-        "/api/session", json={"date": DATE, "kind": "roadwork", "rpe": 4, "minutes": 30}
-    )
+    client.post("/api/session", json={"date": DATE, "kind": "roadwork", "rpe": 4, "minutes": 30})
     body = client.post(
         "/api/session", json={"date": DATE, "kind": "sparring", "rpe": 9, "minutes": 45}
     ).json()
@@ -859,9 +857,7 @@ def test_deleting_a_session_removes_it_from_the_load(client):
         "/api/session", json={"date": DATE, "kind": "boxing", "rpe": 6, "minutes": 60}
     ).json()
     session_id = added["sessions_today"][0]["id"]
-    body = client.post(
-        "/api/session/delete", json={"date": DATE, "session_id": session_id}
-    ).json()
+    body = client.post("/api/session/delete", json={"date": DATE, "session_id": session_id}).json()
     assert body["sessions_today"] == []
     assert body["derived"]["week_load"] == 0
 
@@ -929,6 +925,7 @@ def test_the_daylog_round_trips(client):
 def test_the_piano_tick_round_trips_and_unticks(client):
     """Absence is the false, so the untick has to leave the day reading false
     rather than leaving a row behind that says it happened."""
+
     def state():
         return client.get("/api/state", params={"date": DATE}).json()["piano_practiced"]
 
@@ -1034,12 +1031,8 @@ def test_todo_writes_an_item_and_no_event(client, monkeypatch):
 def test_ticking_an_undated_item_asks_google_for_nothing(client, monkeypatch):
     _no_gcalcli(monkeypatch)
     called: list = []
-    monkeypatch.setattr(
-        feeds.Feeds, "delete_calendar_event", lambda self, **kw: called.append(kw)
-    )
-    client.post(
-        "/api/calendar/add", json={"text": "todo fix the coffee table", "today": DATE}
-    )
+    monkeypatch.setattr(feeds.Feeds, "delete_calendar_event", lambda self, **kw: called.append(kw))
+    client.post("/api/calendar/add", json={"text": "todo fix the coffee table", "today": DATE})
     item = client.get("/api/todo", params={"date": DATE}).json()["items"][0]
 
     body = client.post(
@@ -1058,9 +1051,7 @@ def test_the_good_lines_commit_and_the_bad_ones_come_back(client, monkeypatch):
     body = client.post(
         "/api/calendar/add",
         json={
-            "text": "fpm Thornhill Chapter 3 due thursday\n"
-                    "fix the printer\n"
-                    "read ch4 friday",
+            "text": "fpm Thornhill Chapter 3 due thursday\nfix the printer\nread ch4 friday",
             "today": DATE,
         },
     ).json()
@@ -1186,7 +1177,8 @@ def test_moving_an_item_writes_the_new_event_before_deleting_the_old(client, mon
     written = _no_gcalcli(monkeypatch)
     calls: list = []
     monkeypatch.setattr(
-        feeds.Feeds, "delete_calendar_event",
+        feeds.Feeds,
+        "delete_calendar_event",
         lambda self, **kw: calls.append(("delete", dict(written), kw)) or True,
     )
     client.post("/api/calendar/add", json={"text": "os read ch4 friday 2pm", "today": DATE})
@@ -1202,7 +1194,7 @@ def test_moving_an_item_writes_the_new_event_before_deleting_the_old(client, mon
     assert written["when"] == f"2026-08-24 {item['start'][:5]}"
     assert written["calendar"] == item["calendar"]
     # The delete saw the new event already written, and aimed at the old day.
-    (_, written_then, kw), = calls
+    ((_, written_then, kw),) = calls
     assert written_then["when"].startswith("2026-08-24")
     assert kw["date"] == dt.date.fromisoformat(item["due_date"])
     assert body["warning"] is None
@@ -1274,7 +1266,6 @@ def test_a_finished_item_cannot_be_moved(client, monkeypatch):
     assert response.status_code == 409
 
 
-
 # --- the day panel ---------------------------------------------------------
 #
 # One route for the phone's second screen. What is worth testing about it is
@@ -1304,11 +1295,15 @@ def test_day_carries_the_three_answers_at_once(client, monkeypatch):
     """
     tomorrow = TODAY + dt.timedelta(days=1)
     _no_gcalcli(monkeypatch)
-    _calendar(monkeypatch, [
-        api.CalendarEvent(date=TODAY, start="09:25", title="Database Concepts",
-                          calendar="Classes"),
-        api.CalendarEvent(date=tomorrow, title="Reading 3", calendar="Homework"),
-    ])
+    _calendar(
+        monkeypatch,
+        [
+            api.CalendarEvent(
+                date=TODAY, start="09:25", title="Database Concepts", calendar="Classes"
+            ),
+            api.CalendarEvent(date=tomorrow, title="Reading 3", calendar="Homework"),
+        ],
+    )
     client.post("/api/calendar/add", json={"text": "todo fix the coffee table", "today": DATE})
 
     body = client.get("/api/day", params={"date": DATE}).json()
@@ -1371,7 +1366,8 @@ def test_day_touches_nothing(client, monkeypatch):
     """
     synced: list = []
     monkeypatch.setattr(
-        garmin, "sync_in_background",
+        garmin,
+        "sync_in_background",
         lambda *a, **kw: synced.append(a),
     )
     _calendar(monkeypatch, [])
@@ -1475,8 +1471,9 @@ def test_a_quoted_calendar_reaches_one_made_after_boot(client, monkeypatch):
     monkeypatch.setattr(
         feeds.Feeds,
         "add_calendar_event",
-        lambda self, **kw: written.update(kw)
-        or feeds.WrittenEvent(event_id="ev1", url=None, output="created"),
+        lambda self, **kw: (
+            written.update(kw) or feeds.WrittenEvent(event_id="ev1", url=None, output="created")
+        ),
     )
     add = lambda: client.post(  # noqa: E731
         "/api/calendar/add", json={"text": 'draft ch2 "thesis" friday', "today": DATE}
@@ -1785,9 +1782,7 @@ def test_deleting_a_visit_removes_it(client):
         json={"date": DATE, "hour": 8, "kind": "urine", "color": "clear", "volume": "large"},
     ).json()
     entry_id = panel["bathroom_today"][0]["id"]
-    after = client.post(
-        "/api/bathroom/delete", json={"date": DATE, "entry_id": entry_id}
-    ).json()
+    after = client.post("/api/bathroom/delete", json={"date": DATE, "entry_id": entry_id}).json()
     assert after["bathroom_today"] == []
 
 
@@ -1837,8 +1832,7 @@ def test_the_watch_route_refuses_what_the_phone_route_refuses(client):
 
 def test_deleting_a_visit_that_is_gone_is_a_404(client):
     assert (
-        client.post("/api/bathroom/delete", json={"date": DATE, "entry_id": 999}).status_code
-        == 404
+        client.post("/api/bathroom/delete", json={"date": DATE, "entry_id": 999}).status_code == 404
     )
 
 
@@ -1922,16 +1916,12 @@ def test_deleting_a_drink_removes_it(client):
         "/api/drink", json={"date": DATE, "hour": 9, "tags": ["caffeine"], "amount": 1}
     ).json()
     entry_id = panel["drinks_today"][0]["id"]
-    after = client.post(
-        "/api/drink/delete", json={"date": DATE, "entry_id": entry_id}
-    ).json()
+    after = client.post("/api/drink/delete", json={"date": DATE, "entry_id": entry_id}).json()
     assert after["drinks_today"] == []
 
 
 def test_deleting_a_drink_that_is_gone_is_a_404(client):
-    assert (
-        client.post("/api/drink/delete", json={"date": DATE, "entry_id": 999}).status_code == 404
-    )
+    assert client.post("/api/drink/delete", json={"date": DATE, "entry_id": 999}).status_code == 404
 
 
 # --- one more level of detail, migration 33 ---------------------------------
@@ -1946,8 +1936,14 @@ def test_deleting_a_drink_that_is_gone_is_a_404(client):
 def test_a_meal_can_say_which_meal_it_was(client):
     panel = client.post(
         "/api/meal",
-        json={"date": DATE, "hour": 12, "size": "large", "quality": 5,
-              "preset": "chicken_broccoli_sweet_potato", "flags": ["protein"]},
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "large",
+            "quality": 5,
+            "preset": "chicken_broccoli_sweet_potato",
+            "flags": ["protein"],
+        },
     ).json()
     entry = panel["meals_today"][0]
     assert entry["preset"] == "chicken_broccoli_sweet_potato"
@@ -1983,8 +1979,13 @@ def test_the_server_does_not_expand_a_preset(client):
 def test_meal_flags_are_canonicalised_at_the_boundary(client):
     panel = client.post(
         "/api/meal",
-        json={"date": DATE, "hour": 12, "size": "small", "quality": 5,
-              "flags": ["snack", "protein", "snack"]},
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "small",
+            "quality": 5,
+            "flags": ["snack", "protein", "snack"],
+        },
     ).json()
     assert panel["meals_today"][0]["flags"] == ["protein", "snack"]
 
@@ -2014,15 +2015,23 @@ def test_the_jug_rides_the_panel_and_lands_as_plain_water(client, settings):
     assert jug == {"oz": settings.drinks.jug_oz, "amount": round(settings.drinks.jug_oz / 12, 2)}
     panel = client.post(
         "/api/drink",
-        json={"date": DATE, "hour": 10, "minute": 5, "tags": [], "name": None,
-              "amount": jug["amount"]},
+        json={
+            "date": DATE,
+            "hour": 10,
+            "minute": 5,
+            "tags": [],
+            "name": None,
+            "amount": jug["amount"],
+        },
     ).json()
     row = panel["drinks_today"][-1]
     assert (row["tags"], row["name"], row["amount"], row["minute"]) == ([], None, jug["amount"], 5)
 
 
 def test_no_jug_size_is_no_cap(settings, repo):
-    cfg = settings.model_copy(update={"drinks": settings.drinks.model_copy(update={"jug_oz": None})})
+    cfg = settings.model_copy(
+        update={"drinks": settings.drinks.model_copy(update={"jug_oz": None})}
+    )
     assert state.health_panel(cfg, repo, TODAY).jug is None
 
 
@@ -2036,8 +2045,14 @@ def test_a_meal_name_nobody_has_heard_of_joins_the_vocabulary(client):
     travels with the first meal that carries it."""
     panel = client.post(
         "/api/meal",
-        json={"date": DATE, "hour": 12, "size": "large", "quality": 3,
-              "preset": "sushi", "label": "sushi"},
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "large",
+            "quality": 3,
+            "preset": "sushi",
+            "label": "sushi",
+        },
     ).json()
     assert panel["meals_today"][0]["preset"] == "sushi"
     sushi = _menu(panel)["sushi"]
@@ -2048,8 +2063,14 @@ def test_a_meal_name_nobody_has_heard_of_joins_the_vocabulary(client):
 def test_a_variation_hangs_from_the_slug_before_its_dot(client):
     panel = client.post(
         "/api/meal",
-        json={"date": DATE, "hour": 12, "size": "large", "quality": 4,
-              "preset": "chicken_rice.salsa", "label": "salsa"},
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "large",
+            "quality": 4,
+            "preset": "chicken_rice.salsa",
+            "label": "salsa",
+        },
     ).json()
     salsa = _menu(panel)["chicken_rice.salsa"]
     assert (salsa["label"], salsa["parent"]) == ("salsa", "chicken_rice")
@@ -2061,8 +2082,14 @@ def test_a_name_keeps_the_words_it_arrived_with(client):
     for label in ("Sushi!", "sushi rolls"):
         panel = client.post(
             "/api/meal",
-            json={"date": DATE, "hour": 12, "size": "large", "quality": 3,
-                  "preset": "sushi", "label": label},
+            json={
+                "date": DATE,
+                "hour": 12,
+                "size": "large",
+                "quality": 3,
+                "preset": "sushi",
+                "label": label,
+            },
         ).json()
     assert _menu(panel)["sushi"]["label"] == "Sushi!"
 
@@ -2099,8 +2126,13 @@ def test_the_eight_old_presets_are_on_the_menu_from_the_start(client):
 def test_a_drink_can_say_which_drink_it_was(client):
     panel = client.post(
         "/api/drink",
-        json={"date": DATE, "hour": 20, "tags": ["alcohol", "carbonated"],
-              "amount": 2, "name": "beer"},
+        json={
+            "date": DATE,
+            "hour": 20,
+            "tags": ["alcohol", "carbonated"],
+            "amount": 2,
+            "name": "beer",
+        },
     ).json()
     entry = panel["drinks_today"][0]
     assert entry["name"] == "beer"
@@ -2114,8 +2146,8 @@ def test_a_drink_name_need_not_agree_with_its_tags(client):
     which is a reasonable body and a real drink. The tags are the scored half
     and they stand on their own."""
     panel = client.post(
-        "/api/drink", json={"date": DATE, "hour": 20, "tags": ["alcohol"],
-                            "amount": 1, "name": "beer"},
+        "/api/drink",
+        json={"date": DATE, "hour": 20, "tags": ["alcohol"], "amount": 1, "name": "beer"},
     ).json()
     assert panel["drinks_today"][0]["name"] == "beer"
 
@@ -2146,8 +2178,13 @@ def test_coffee_is_no_longer_a_tag(client):
 def test_a_session_can_say_what_it_was(client):
     panel = client.post(
         "/api/session",
-        json={"date": DATE, "kind": "roadwork", "rpe": 5, "minutes": 40,
-              "focus": "cardio.steady.stairmaster"},
+        json={
+            "date": DATE,
+            "kind": "roadwork",
+            "rpe": 5,
+            "minutes": 40,
+            "focus": "cardio.steady.stairmaster",
+        },
     ).json()
     assert panel["sessions_today"][0]["focus"] == "cardio.steady.stairmaster"
 
@@ -2158,8 +2195,13 @@ def test_a_session_focus_that_contradicts_its_kind_is_a_422(client):
     disagreement would be invisible -- nothing reads both."""
     response = client.post(
         "/api/session",
-        json={"date": DATE, "kind": "boxing", "rpe": 5, "minutes": 40,
-              "focus": "cardio.steady.run"},
+        json={
+            "date": DATE,
+            "kind": "boxing",
+            "rpe": 5,
+            "minutes": 40,
+            "focus": "cardio.steady.run",
+        },
     )
     assert response.status_code == 422
 
@@ -2170,8 +2212,13 @@ def test_a_session_focus_nobody_has_heard_of_is_a_422(client):
     and is never seen again."""
     response = client.post(
         "/api/session",
-        json={"date": DATE, "kind": "roadwork", "rpe": 5, "minutes": 40,
-              "focus": "cardio.steady.jetski"},
+        json={
+            "date": DATE,
+            "kind": "roadwork",
+            "rpe": 5,
+            "minutes": 40,
+            "focus": "cardio.steady.jetski",
+        },
     )
     assert response.status_code == 422
 
@@ -2190,8 +2237,14 @@ def test_a_session_can_say_how_well_it_went_as_well_as_how_hard(client):
     the programming is working."""
     panel = client.post(
         "/api/session",
-        json={"date": DATE, "kind": "strength", "rpe": 7, "minutes": 50,
-              "quality": 4, "note": "new shoes, tested before the lift"},
+        json={
+            "date": DATE,
+            "kind": "strength",
+            "rpe": 7,
+            "minutes": 50,
+            "quality": 4,
+            "note": "new shoes, tested before the lift",
+        },
     ).json()
     assert panel["sessions_today"][0]["quality"] == 4
     assert panel["sessions_today"][0]["note"] == "new shoes, tested before the lift"
@@ -2218,7 +2271,6 @@ def test_a_quality_outside_one_to_five_is_a_422(client):
             json={"date": DATE, "kind": "boxing", "rpe": 6, "minutes": 60, "quality": bad},
         )
         assert response.status_code == 422
-
 
 
 def test_the_quick_logs_are_quiet_until_they_have_history(client):
@@ -2418,8 +2470,11 @@ def test_a_start_that_is_not_a_clock_time_is_a_422(client, bad):
     [
         ("/api/meal", {"size": "small", "quality": 5}, "meals_today"),
         ("/api/drink", {"amount": 1}, "drinks_today"),
-        ("/api/bathroom", {"kind": "urine", "color": "light", "volume": "medium"},
-         "bathroom_today"),
+        (
+            "/api/bathroom",
+            {"kind": "urine", "color": "light", "volume": "medium"},
+            "bathroom_today",
+        ),
     ],
 )
 def test_a_quick_log_can_carry_the_exact_minute(client, path, body, key):
@@ -2430,15 +2485,19 @@ def test_a_quick_log_can_carry_the_exact_minute(client, path, body, key):
 def test_a_remembered_hour_has_no_minute_and_sorts_first_in_it(client):
     """The minute only ever adds precision to the same hour, so an hour-only
     row stays where it was and exact ones fall in order after it."""
-    client.post("/api/meal", json={"date": DATE, "hour": 8, "minute": 40, "size": "small",
-                                   "quality": 5})
-    client.post("/api/meal", json={"date": DATE, "hour": 8, "minute": 5, "size": "large",
-                                   "quality": 5})
+    client.post(
+        "/api/meal", json={"date": DATE, "hour": 8, "minute": 40, "size": "small", "quality": 5}
+    )
+    client.post(
+        "/api/meal", json={"date": DATE, "hour": 8, "minute": 5, "size": "large", "quality": 5}
+    )
     panel = client.post(
         "/api/meal", json={"date": DATE, "hour": 8, "size": "medium", "quality": 5}
     ).json()
     assert [(m["at"], m["minute"]) for m in panel["meals_today"]] == [
-        ("08:00", None), ("08:05", 5), ("08:40", 40),
+        ("08:00", None),
+        ("08:05", 5),
+        ("08:40", 40),
     ]
 
 
@@ -2452,7 +2511,12 @@ def test_a_minute_off_the_clock_is_a_422(client):
 # --- naps ---------------------------------------------------------------------
 
 NAP = {
-    "date": DATE, "hour": 14, "minute": 10, "minutes": 45, "planned": 30, "sleep": "asleep",
+    "date": DATE,
+    "hour": 14,
+    "minute": 10,
+    "minutes": 45,
+    "planned": 30,
+    "sleep": "asleep",
 }
 
 
@@ -2460,7 +2524,11 @@ def test_a_nap_from_the_watch_answers_with_its_row(client):
     """The row, not the panel -- the watch reads it back to prove delivery."""
     got = client.post("/api/watch/nap", json=NAP | {"after": "fresher"}).json()
     assert {k: got[k] for k in ("at", "minutes", "planned", "sleep", "after")} == {
-        "at": "14:10", "minutes": 45, "planned": 30, "sleep": "asleep", "after": "fresher",
+        "at": "14:10",
+        "minutes": 45,
+        "planned": 30,
+        "sleep": "asleep",
+        "after": "fresher",
     }
     assert isinstance(got["id"], int)
 
@@ -2485,8 +2553,12 @@ def test_a_resent_nap_is_the_same_nap(client):
 @pytest.mark.parametrize(
     "bad",
     [
-        {"minutes": 4}, {"minutes": 241}, {"planned": 4}, {"sleep": "unconscious"},
-        {"after": "great"}, {"minute": None},
+        {"minutes": 4},
+        {"minutes": 241},
+        {"planned": 4},
+        {"sleep": "unconscious"},
+        {"after": "great"},
+        {"minute": None},
     ],
 )
 def test_a_nap_the_table_would_refuse_is_a_422_first(client, bad):
@@ -2545,11 +2617,11 @@ def test_a_resave_with_a_new_night_replaces_it(client):
 @pytest.mark.parametrize(
     "night",
     [
-        {"bed": "23:40"},                      # half a night
+        {"bed": "23:40"},  # half a night
         {"woke": "07:10"},
-        {"bed": "07:00", "woke": "07:00"},     # no time at all
-        {"bed": "11:00", "woke": "07:00"},     # the am/pm slip: twenty hours
-        {"bed": "23:40", "woke": "7:10"},      # not how a time input writes it
+        {"bed": "07:00", "woke": "07:00"},  # no time at all
+        {"bed": "11:00", "woke": "07:00"},  # the am/pm slip: twenty hours
+        {"bed": "23:40", "woke": "7:10"},  # not how a time input writes it
     ],
 )
 def test_a_night_nobody_had_is_a_422(client, night):

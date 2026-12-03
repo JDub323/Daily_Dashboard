@@ -245,15 +245,15 @@ PROOF_BRIEF = (
     "Quote the statement exactly as printed. Then open the solutions pages and "
     "write the hints and the rubric FROM THE BOOK'S OWN SOLUTION, so that the "
     "hints unlock the intended argument rather than some other one.\n"
-    "`source` must be \"P&B <problem number>\" using the number the book prints, "
+    '`source` must be "P&B <problem number>" using the number the book prints, '
     "which runs once through the whole volume and is therefore unique. `location` "
-    "is the section number, its title and the printed page. `kind` is \"proof\". "
+    'is the section number, its title and the printed page. `kind` is "proof". '
     "`answer` is a three-to-six sentence sketch of the book's solution — not a "
     "final answer, because there is not one. `hints` is exactly TWO: the first a "
     "nudge, the observation you would have made after another twenty minutes; the "
     "second more or less hands over the argument. `rubric` is three or four short "
     "checkpoints a complete proof has to hit, each one checkable by reading a "
-    "write-up — \"showed the map is injective\", \"handled the n=1 case\"."
+    'write-up — "showed the map is injective", "handled the n=1 case".'
 )
 """What a proof day asks for that a compute day does not.
 
@@ -337,10 +337,10 @@ READING_BRIEF = (
     "NUMBERS and then a list of problem numbers to work, weighted to the easy "
     "end of the section. `why` is one line on what the segment buys, so choosing "
     "between them is a decision rather than a guess.\n"
-    "Write it as JSON: {{\"date\":\"the date in this payload\",\"topic\":\"the topic, "
-    "verbatim\",\"book\":\"the book you drew it from\",\"segments\":[{{\"title\":\"...\","
-    "\"reading\":\"section, pages, and where to stop\",\"problems\":[\"numbers as the "
-    "book prints them\"],\"minutes\":{minutes},\"why\":\"one line\"}}]}}"
+    'Write it as JSON: {{"date":"the date in this payload","topic":"the topic, '
+    'verbatim","book":"the book you drew it from","segments":[{{"title":"...",'
+    '"reading":"section, pages, and where to stop","problems":["numbers as the '
+    'book prints them"],"minutes":{minutes},"why":"one line"}}]}}'
 )
 
 
@@ -398,9 +398,7 @@ def reading_context(settings: Settings, repo: Repository, date: dt.date) -> dict
         "pdf": str((settings.root / settings.math.proof.pdf).resolve()),
         "sections": sections,
         "recent": history,
-        "instructions": READING_BRIEF.format(
-            segments=cfg.segments, minutes=cfg.segment_minutes
-        ),
+        "instructions": READING_BRIEF.format(segments=cfg.segments, minutes=cfg.segment_minutes),
         "schema": READING_SCHEMA,
     }
 
@@ -830,8 +828,7 @@ def validate(settings: Settings, raw: str) -> tuple[DailyBatch | None, list[str]
         where = f"problems[{i}] ({p.source})"
         if p.tier not in settings.math.anchors:
             errors.append(
-                f"{where}: unknown tier {p.tier!r}; "
-                f"expected one of {sorted(settings.math.anchors)}"
+                f"{where}: unknown tier {p.tier!r}; expected one of {sorted(settings.math.anchors)}"
             )
         if p.kind not in set(ProblemKind):
             errors.append(f"{where}: unknown kind {p.kind!r}")

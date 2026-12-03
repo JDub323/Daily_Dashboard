@@ -38,11 +38,22 @@ def test_a_windows_task_opens_the_picture_by_its_windows_path():
 
 
 def test_a_photo_meal_logs_now_and_waits(client, settings):
-    panel = client.post("/api/meal/photo", json={
-        "date": DATE, "hour": 13, "minute": 20, "photo": b64(JPEG),
-    }).json()
+    panel = client.post(
+        "/api/meal/photo",
+        json={
+            "date": DATE,
+            "hour": 13,
+            "minute": 20,
+            "photo": b64(JPEG),
+        },
+    ).json()
     meal = panel["meals_today"][0]
-    assert (meal["photo"], meal["size"], meal["quality"], meal["preset"]) == ("waiting", "medium", 3, None)
+    assert (meal["photo"], meal["size"], meal["quality"], meal["preset"]) == (
+        "waiting",
+        "medium",
+        3,
+        None,
+    )
     assert len(list(settings.path("photos").iterdir())) == 1
 
 
@@ -54,7 +65,9 @@ def test_a_picture_that_never_decoded_still_logs_the_meal(client, settings):
 
 
 def test_the_context_names_what_is_owed(settings, repo):
-    meal = repo.add_photo_meal(TODAY, 13, 20, photos.save(settings.path("photos"), b64(JPEG), TODAY))
+    meal = repo.add_photo_meal(
+        TODAY, 13, 20, photos.save(settings.path("photos"), b64(JPEG), TODAY)
+    )
     repo.add_meal(TODAY, 9, "small", 5, preset="uncrustable")
     repo.set_plate("banana", "banana", [plates.d.PlateItem(name="banana", kcal=105)])
     got = photos.context(settings, repo, TODAY)
@@ -69,29 +82,67 @@ def test_the_context_names_what_is_owed(settings, repo):
 
 def _estimate_file(meal_id, **photo):
     return {
-        "plates": [{"slug": "stir_fry_rice", "label": "stir fry + rice", "items": [
-            {"name": "white rice", "grams": 200, "kcal": 260, "protein": 5, "carbs": 57,
-             "fat": 1, "source": "estimate", "confidence": 0.5},
-            {"name": "stir fry", "grams": 250, "kcal": 400, "protein": 30, "carbs": 20,
-             "fat": 20, "source": "estimate", "confidence": 0.4},
-        ]}],
-        "photos": [{"meal_id": meal_id, "plate": "stir_fry_rice", "size": "medium",
-                    "quality": 3, "flags": ["protein"], **photo}],
+        "plates": [
+            {
+                "slug": "stir_fry_rice",
+                "label": "stir fry + rice",
+                "items": [
+                    {
+                        "name": "white rice",
+                        "grams": 200,
+                        "kcal": 260,
+                        "protein": 5,
+                        "carbs": 57,
+                        "fat": 1,
+                        "source": "estimate",
+                        "confidence": 0.5,
+                    },
+                    {
+                        "name": "stir fry",
+                        "grams": 250,
+                        "kcal": 400,
+                        "protein": 30,
+                        "carbs": 20,
+                        "fat": 20,
+                        "source": "estimate",
+                        "confidence": 0.4,
+                    },
+                ],
+            }
+        ],
+        "photos": [
+            {
+                "meal_id": meal_id,
+                "plate": "stir_fry_rice",
+                "size": "medium",
+                "quality": 3,
+                "flags": ["protein"],
+                **photo,
+            }
+        ],
     }
 
 
 def test_the_batch_turns_a_photo_into_a_plate(client, settings):
-    panel = client.post("/api/meal/photo", json={"date": DATE, "hour": 13, "photo": b64(JPEG)}).json()
+    panel = client.post(
+        "/api/meal/photo", json={"date": DATE, "hour": 13, "photo": b64(JPEG)}
+    ).json()
     meal_id = panel["meals_today"][0]["id"]
     folder = settings.path("batches")
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "plates-photo-1.json").write_text(json.dumps(_estimate_file(meal_id, quality=2)))
     meal = client.get("/api/health", params={"date": DATE}).json()["meals_today"][0]
     assert (meal["photo"], meal["preset"], meal["quality"], meal["flags"]) == (
-        "estimated", "stir_fry_rice", 2, ["protein"])
+        "estimated",
+        "stir_fry_rice",
+        2,
+        ["protein"],
+    )
     assert meal["macros"]["kcal"] == 660 and meal["macros"]["source"] == "estimate"
     # Running it back is one tap: it is a plate on the menu now.
-    menu = {n["slug"]: n for n in client.get("/api/health", params={"date": DATE}).json()["meal_menu"]}
+    menu = {
+        n["slug"]: n for n in client.get("/api/health", params={"date": DATE}).json()["meal_menu"]
+    }
     assert menu["stir_fry_rice"]["label"] == "stir fry + rice"
     assert menu["stir_fry_rice"]["live"], "on the menu after one meal: one tap, not a search"
 
@@ -117,7 +168,9 @@ def test_the_check_catches_what_the_schema_cannot(settings, repo, tmp_path):
     ]
     doc = {"plates": [{"slug": "chicken_salad", "replace": True, "items": []}]}
     path.write_text(json.dumps(doc))
-    assert photos.check(path, repo) == ["chicken_salad: replace is for his own edits, not the batch"]
+    assert photos.check(path, repo) == [
+        "chicken_salad: replace is for his own edits, not the batch"
+    ]
     assert photos.check(path, repo, batch=False) == []
 
 

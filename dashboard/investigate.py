@@ -368,8 +368,10 @@ def build_prompt(topic: str, write_up: str, folders: list[str]) -> str:
         add(f'    {{"key": "{c.key}", "score": 0, "note": "one line, why"}}{comma}')
     add("  ],")
     add('  "corrections": [')
-    add('    {"claim": "what I said", "correction": "what is actually so", '
-        '"source": "where you checked"}')
+    add(
+        '    {"claim": "what I said", "correction": "what is actually so", '
+        '"source": "where you checked"}'
+    )
     add("  ],")
     add('  "feedback": "Prose, addressed to me. The part worth reading twice.",')
     add('  "patterns": ["named reasoning moves worth learning, at most three"],')

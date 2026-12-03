@@ -52,9 +52,7 @@ RHR = {
     "statisticsEndDate": "2026-09-01",
     "allMetrics": {
         "metricsMap": {
-            "WELLNESS_RESTING_HEART_RATE": [
-                {"value": 48.0, "calendarDate": "2026-09-01"}
-            ]
+            "WELLNESS_RESTING_HEART_RATE": [{"value": 48.0, "calendarDate": "2026-09-01"}]
         }
     },
     "groupedMetrics": None,
@@ -183,12 +181,16 @@ def test_resting_hr_still_reads_a_flat_key_if_one_ever_appears():
 def test_resting_hr_yields_nothing_rather_than_a_zero_row():
     assert garmin.rhr_metrics({"restingHeartRate": None}) == {}
     assert garmin.rhr_metrics({}) == {}
-    assert garmin.rhr_metrics(
-        {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": []}}}
-    ) == {}
-    assert garmin.rhr_metrics(
-        {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value": 0}]}}}
-    ) == {}
+    assert (
+        garmin.rhr_metrics({"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": []}}})
+        == {}
+    )
+    assert (
+        garmin.rhr_metrics(
+            {"allMetrics": {"metricsMap": {"WELLNESS_RESTING_HEART_RATE": [{"value": 0}]}}}
+        )
+        == {}
+    )
 
 
 def test_the_daily_summary_also_offers_resting_hr():
@@ -341,9 +343,7 @@ def test_sync_walks_the_window_backwards_from_today(settings, repo):
     watch = FakeWatch()
     garmin.sync(settings, repo, TODAY, days=3, client=watch)
     dates = {iso for _, iso in watch.calls}
-    assert dates == {
-        (TODAY - dt.timedelta(days=n)).isoformat() for n in range(3)
-    }
+    assert dates == {(TODAY - dt.timedelta(days=n)).isoformat() for n in range(3)}
 
 
 def test_sync_writes_garmin_rows(settings, repo):
@@ -476,9 +476,7 @@ def test_connect_names_the_command_that_fixes_it(settings, tmp_path):
     that has silently stopped updating and says so in stack-trace.
     """
     cfg = settings.model_copy(
-        update={
-            "garmin": settings.garmin.model_copy(update={"token_dir": str(tmp_path / "nope")})
-        }
+        update={"garmin": settings.garmin.model_copy(update={"token_dir": str(tmp_path / "nope")})}
     )
     with pytest.raises(garmin.GarminError) as caught:
         garmin.connect(cfg)

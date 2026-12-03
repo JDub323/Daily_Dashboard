@@ -178,18 +178,31 @@ def _claude_code(
     if found is None:
         raise LlmError("Claude Code is not installed in WSL")
     cmd = [
-        found, "-p", "--output-format", "json",
-        "--system-prompt", system,
-        "--tools", "",
+        found,
+        "-p",
+        "--output-format",
+        "json",
+        "--system-prompt",
+        system,
+        "--tools",
+        "",
         "--strict-mcp-config",
         "--no-session-persistence",
-        "--max-turns", "1",
-        "--model", model or settings.model,
+        "--max-turns",
+        "1",
+        "--model",
+        model or settings.model,
     ]
     try:
         done = subprocess.run(
-            cmd, input=user, cwd=tempfile.gettempdir(), env=claude_env(),
-            capture_output=True, text=True, timeout=settings.code_timeout_seconds, check=False,
+            cmd,
+            input=user,
+            cwd=tempfile.gettempdir(),
+            env=claude_env(),
+            capture_output=True,
+            text=True,
+            timeout=settings.code_timeout_seconds,
+            check=False,
         )
     except subprocess.TimeoutExpired as e:
         raise LlmError("Claude Code took too long") from e
@@ -648,8 +661,10 @@ def record(
         # A Claude Code run is on the plan's monthly usage: tokens are still
         # logged, but no money changed hands, and the spend panel must say so.
         est_cost_usd=(
-            None if metrics is None
-            else 0.0 if settings.backend == "claude-code"
+            None
+            if metrics is None
+            else 0.0
+            if settings.backend == "claude-code"
             else est_cost(settings, model, m)
         ),
         **extra,

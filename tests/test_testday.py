@@ -57,7 +57,11 @@ def test_the_tracked_battery_loads_and_covers_every_stat() -> None:
 
 
 def test_a_weekday_that_is_not_one_refuses_to_load(tmp_path: Path) -> None:
-    text = (ROOT / "testday.toml").read_text(encoding="utf-8").replace('weekday = "monday"', 'weekday = "mon"')
+    text = (
+        (ROOT / "testday.toml")
+        .read_text(encoding="utf-8")
+        .replace('weekday = "monday"', 'weekday = "mon"')
+    )
     path = tmp_path / "testday.toml"
     path.write_text(text, encoding="utf-8")
     with pytest.raises(ValueError, match="weekday"):
@@ -96,9 +100,18 @@ def test_no_test_day_is_absences_never_zeros() -> None:
 
 
 def test_the_first_test_day_is_fifty_on_every_tested_spoke() -> None:
-    hexed = testday.capacity(battery(), feeds(), [
-        day(SUN, ("jump", "", 24.0, "in"), ("heart", "", 150.0, "bpm"), ("body", "example_region", 9.0, "0-10")),
-    ])
+    hexed = testday.capacity(
+        battery(),
+        feeds(),
+        [
+            day(
+                SUN,
+                ("jump", "", 24.0, "in"),
+                ("heart", "", 150.0, "bpm"),
+                ("body", "example_region", 9.0, "0-10"),
+            ),
+        ],
+    )
     found = axes(hexed)
     assert found["power"].value == 50.0
     assert found["engine"].value == 50.0
@@ -108,11 +121,15 @@ def test_the_first_test_day_is_fifty_on_every_tested_spoke() -> None:
 
 
 def test_each_spoke_is_against_his_own_first_result_and_lower_can_be_better() -> None:
-    hexed = testday.capacity(battery(), feeds(), [
-        day(SUN, ("jump", "", 24.0, "in"), ("heart", "", 150.0, "bpm")),
-        # Jump +4% of an 8% step: 75. Heart 141 is 6% lower, a full step: 100.
-        day(NEXT, ("jump", "", 24.96, "in"), ("heart", "", 141.0, "bpm")),
-    ])
+    hexed = testday.capacity(
+        battery(),
+        feeds(),
+        [
+            day(SUN, ("jump", "", 24.0, "in"), ("heart", "", 150.0, "bpm")),
+            # Jump +4% of an 8% step: 75. Heart 141 is 6% lower, a full step: 100.
+            day(NEXT, ("jump", "", 24.96, "in"), ("heart", "", 141.0, "bpm")),
+        ],
+    )
     found = axes(hexed)
     assert found["power"].value == 75.0
     assert found["engine"].value == 100.0
@@ -121,27 +138,39 @@ def test_each_spoke_is_against_his_own_first_result_and_lower_can_be_better() ->
 
 
 def test_a_stat_is_the_plain_mean_of_its_inputs_and_sides_are_two() -> None:
-    hexed = testday.capacity(battery(), feeds(), [
-        day(SUN, ("throw", "left", 30.0, "ft"), ("throw", "right", 30.0, "ft")),
-        # Left up a full 10% step (100), right unchanged (50).
-        day(NEXT, ("throw", "left", 33.0, "ft"), ("throw", "right", 30.0, "ft")),
-    ])
+    hexed = testday.capacity(
+        battery(),
+        feeds(),
+        [
+            day(SUN, ("throw", "left", 30.0, "ft"), ("throw", "right", 30.0, "ft")),
+            # Left up a full 10% step (100), right unchanged (50).
+            day(NEXT, ("throw", "left", 33.0, "ft"), ("throw", "right", 30.0, "ft")),
+        ],
+    )
     assert axes(hexed)["power"].value == 75.0
 
 
 def test_a_changed_unit_starts_a_new_baseline_rather_than_comparing_across_it() -> None:
-    hexed = testday.capacity(battery(), feeds(), [
-        day(SUN, ("jump", "", 60.0, "cm")),
-        day(NEXT, ("jump", "", 24.0, "in")),
-    ])
+    hexed = testday.capacity(
+        battery(),
+        feeds(),
+        [
+            day(SUN, ("jump", "", 60.0, "cm")),
+            day(NEXT, ("jump", "", 24.0, "in")),
+        ],
+    )
     assert axes(hexed)["power"].value == 50.0
 
 
 def test_the_body_map_is_its_mean_against_the_first_rerate_in_points() -> None:
-    hexed = testday.capacity(battery(), feeds(), [
-        day(SUN, ("body", "example_region", 8.0, "0-10")),
-        day(NEXT, ("body", "example_region", 7.0, "0-10")),
-    ])
+    hexed = testday.capacity(
+        battery(),
+        feeds(),
+        [
+            day(SUN, ("body", "example_region", 8.0, "0-10")),
+            day(NEXT, ("body", "example_region", 7.0, "0-10")),
+        ],
+    )
     # Down one point on a one-point step: 0.
     assert axes(hexed)["armor"].value == 0.0
 
@@ -155,12 +184,18 @@ def example() -> athlete.AthleteFile:
 
 def test_a_rerate_two_under_the_files_rating_is_flagged() -> None:
     flags = testday.flags(battery(), example(), [day(SUN, ("body", "example_region", 8.0, "0-10"))])
-    assert [(f.kind, f.key, f.text) for f in flags] == [("region", "example_region", "example region 10 → 8")]
+    assert [(f.kind, f.key, f.text) for f in flags] == [
+        ("region", "example_region", "example region 10 → 8")
+    ]
     # And the next re-rate compares with this one, not with the file.
-    calm = testday.flags(battery(), example(), [
-        day(SUN, ("body", "example_region", 8.0, "0-10")),
-        day(NEXT, ("body", "example_region", 7.0, "0-10")),
-    ])
+    calm = testday.flags(
+        battery(),
+        example(),
+        [
+            day(SUN, ("body", "example_region", 8.0, "0-10")),
+            day(NEXT, ("body", "example_region", 7.0, "0-10")),
+        ],
+    )
     assert calm == []
 
 
@@ -200,18 +235,35 @@ def test_the_phone_enters_a_test_day_and_the_profile_draws_it(client) -> None:
     panel = client.get("/api/testday", params={"date": "2026-11-29"}).json()
     assert panel["error"] is None
     assert panel["protocol"][0]["id"] == "heart"
-    assert panel["regions"] == [{
-        "id": "example_region", "health": 10.0, "file_health": 10.0, "source": "file", "rated": None,
-    }]
+    assert panel["regions"] == [
+        {
+            "id": "example_region",
+            "health": 10.0,
+            "file_health": 10.0,
+            "source": "file",
+            "rated": None,
+        }
+    ]
     assert panel["rerate_drop"] == 2.0
     assert panel["weekday"] == "monday"  # what puts the tab on the phone's bar
     assert panel["days"] == []
 
-    post = lambda body: client.post("/api/testday", json={"date": "2026-11-29", **body})
+    def post(body):
+        return client.post("/api/testday", json={"date": "2026-11-29", **body})
+
     assert post({"sleep_h": 7.0, "fed_h": 2.5}).status_code == 200
     assert post({"results": [{"test": "jump", "value": 24}]}).status_code == 200
-    assert post({"results": [{"test": "bridge", "part": "left", "value": 12},
-                             {"test": "bridge", "part": "right", "value": 16}]}).status_code == 200
+    assert (
+        post(
+            {
+                "results": [
+                    {"test": "bridge", "part": "left", "value": 12},
+                    {"test": "bridge", "part": "right", "value": 16},
+                ]
+            }
+        ).status_code
+        == 200
+    )
     body = post({"results": [{"test": "body", "part": "example_region", "value": 7}]}).json()
     (only,) = body["days"]
     assert (only["sleep_h"], only["fed_h"]) == (7.0, 2.5)
@@ -235,7 +287,9 @@ def test_the_phone_enters_a_test_day_and_the_profile_draws_it(client) -> None:
 
 
 def test_a_test_or_side_the_battery_does_not_have_is_refused(client) -> None:
-    post = lambda result: client.post("/api/testday", json={"date": "2026-11-29", "results": [result]})
+    def post(result):
+        return client.post("/api/testday", json={"date": "2026-11-29", "results": [result]})
+
     assert post({"test": "plank", "value": 60}).status_code == 409
     assert post({"test": "jump", "part": "left", "value": 24}).status_code == 409
     assert post({"test": "throw", "value": 30}).status_code == 409

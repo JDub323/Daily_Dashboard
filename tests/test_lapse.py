@@ -9,6 +9,7 @@ how a week of finals stays free.
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import sqlite3
 
 import pytest
@@ -100,7 +101,7 @@ def test_a_gap_costs_one_result_per_drawn_day(repo, problem):
     events = repo.reconcile_math_lapses(TODAY)
 
     assert [e.date for e in events] == days
-    for earlier, later in zip(events, events[1:]):
+    for earlier, later in itertools.pairwise(events):
         assert later.rating_before == earlier.rating_after
 
 

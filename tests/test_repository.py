@@ -766,8 +766,7 @@ def test_a_meal_is_appended_and_deleted_by_id(repo):
 def test_a_meal_quality_outside_one_to_five_is_refused(db):
     with pytest.raises(sqlite3.IntegrityError):
         db.conn.execute(
-            "INSERT INTO meal_log (date, hour, size, quality) "
-            "VALUES ('2026-07-26', 12, 'large', 6)"
+            "INSERT INTO meal_log (date, hour, size, quality) VALUES ('2026-07-26', 12, 'large', 6)"
         )
 
 
@@ -836,9 +835,7 @@ def test_a_meal_carries_a_preset_and_a_set_of_flags(repo):
     """The meal log's half of migration 33. `preset` is identity, `flags` are
     composition, and the two are stored the way the drink log stores the same
     distinction -- a column and a table."""
-    repo.add_meal(
-        TODAY, 12, "large", 5, preset="chicken_broccoli_sweet_potato", flags=["protein"]
-    )
+    repo.add_meal(TODAY, 12, "large", 5, preset="chicken_broccoli_sweet_potato", flags=["protein"])
     entry = repo.meals_on(TODAY)[0]
     assert entry.preset == "chicken_broccoli_sweet_potato"
     assert entry.flags == ["protein"]

@@ -1034,9 +1034,15 @@ class Symptom(StrEnum):
     foggy = "foggy"
 
 
-SICK = frozenset({
-    Symptom.sore_throat, Symptom.stuffy, Symptom.cough, Symptom.feverish, Symptom.achy,
-})
+SICK = frozenset(
+    {
+        Symptom.sore_throat,
+        Symptom.stuffy,
+        Symptom.cough,
+        Symptom.feverish,
+        Symptom.achy,
+    }
+)
 """The symptoms that say "a cold" rather than "a bad day". Read by the flag
 line, together with `Tired.malaise`, to decide whether to say so."""
 

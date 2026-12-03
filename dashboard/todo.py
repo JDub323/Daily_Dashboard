@@ -148,9 +148,29 @@ MAX_LINES = 40
 RESERVED = (
     set(calparse.WEEKDAYS)
     | set(calparse.MONTHS)
-    | {"today", "tonight", "tomorrow", "tmrw", "overmorrow", "every", "other",
-       "until", "due", "by", "weekly", "week", "day", "days", "weeks", "at",
-       "from", "on", "in", "all", "todo"}
+    | {
+        "today",
+        "tonight",
+        "tomorrow",
+        "tmrw",
+        "overmorrow",
+        "every",
+        "other",
+        "until",
+        "due",
+        "by",
+        "weekly",
+        "week",
+        "day",
+        "days",
+        "weeks",
+        "at",
+        "from",
+        "on",
+        "in",
+        "all",
+        "todo",
+    }
 )
 
 # `every other tuesday`, `every tuesday`, `every 2 weeks`, `weekly`.
@@ -403,8 +423,10 @@ def route(
         # either match several calendars or the wrong one.
         match = next((w for w in writable if w.lower() == line.quoted.lower()), None)
         if match is None and writable:
-            return None, "quoted", (
-                f"no calendar called “{line.quoted}” — yours are {', '.join(writable)}"
+            return (
+                None,
+                "quoted",
+                (f"no calendar called “{line.quoted}” — yours are {', '.join(writable)}"),
             )
         return match or line.quoted, "quoted", None
     elif line.gym:
@@ -489,7 +511,10 @@ def resolve(
     if undated:
         if interval is not None:
             return Resolved(
-                raw, None, tuple(hits), None,
+                raw,
+                None,
+                tuple(hits),
+                None,
                 "“todo” and a repeat contradict each other — a thing with no "
                 "day cannot happen every week",
             )
@@ -501,7 +526,10 @@ def resolve(
 
     if not parsed.date_explicit:
         return Resolved(
-            raw, None, tuple(hits), None,
+            raw,
+            None,
+            tuple(hits),
+            None,
             "needs a day — add one, e.g. “thursday”, “oct 3”, “tomorrow” — "
             "or start the line with “todo” if it has none",
         )

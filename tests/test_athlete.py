@@ -101,13 +101,16 @@ def test_bouts_run_in_order(tmp_path: Path) -> None:
 
 def test_lift_numbers_are_open_ended_but_must_read_as_a_lift(tmp_path: Path) -> None:
     path = example_with(
-        tmp_path, "[training.numbers]\nas_of = 2026-01-01",
+        tmp_path,
+        "[training.numbers]\nas_of = 2026-01-01",
         "[training.numbers]\nas_of = 2026-01-01\nohp_5 = 115\nsquat_best = 405",
     )
     assert athlete.load_athlete(path).training.numbers.lifts == {"ohp_5": 115, "squat_best": 405}
 
     typo = example_with(
-        tmp_path, "[training.numbers]\nas_of = 2026-01-01", "[training.numbers]\nas_of = 2026-01-01\nsquat5 = 1",
+        tmp_path,
+        "[training.numbers]\nas_of = 2026-01-01",
+        "[training.numbers]\nas_of = 2026-01-01\nsquat5 = 1",
     )
     with pytest.raises(ValueError, match="squat5"):
         athlete.load_athlete(typo)
@@ -165,14 +168,16 @@ def test_a_feed_names_a_declared_stat_and_a_split_sums_to_one(tmp_path: Path) ->
         athlete.load_stats(lopsided)
 
     leafless = write(tmp_path, STATS + '"boxing.nope" = "craft"\n', "c.toml")
-    with pytest.raises(ValueError, match="boxing.nope"):
+    with pytest.raises(ValueError, match=r"boxing\.nope"):
         athlete.load_stats(leafless)
 
 
 # --- the hexes ----------------------------------------------------------------
 
 
-def session(date: dt.date, kind: SessionKind, minutes: int, focus: str | None = None) -> d.TrainingSession:
+def session(
+    date: dt.date, kind: SessionKind, minutes: int, focus: str | None = None
+) -> d.TrainingSession:
     return d.TrainingSession(id=1, date=date, kind=kind, rpe=5, minutes=minutes, focus=focus)
 
 
@@ -200,7 +205,9 @@ def test_investment_is_the_share_of_minutes_and_a_leaf_beats_its_kind(tmp_path: 
 def test_an_unfed_stat_is_absent_and_a_fed_one_with_no_minutes_is_zero(tmp_path: Path) -> None:
     """Opposite facts: nothing feeds recovery, while craft was simply not
     trained this month."""
-    hexed = athlete.investment([session(TODAY, SessionKind.roadwork, 30)], stats_for(tmp_path), TODAY)
+    hexed = athlete.investment(
+        [session(TODAY, SessionKind.roadwork, 30)], stats_for(tmp_path), TODAY
+    )
     axes = {a.id: a for a in hexed.axes}
     assert axes["recovery"].value is None and axes["recovery"].absent == "paid in sleep"
     assert axes["craft"].value == 0.0
@@ -208,7 +215,9 @@ def test_an_unfed_stat_is_absent_and_a_fed_one_with_no_minutes_is_zero(tmp_path:
 
 def test_a_month_with_no_sessions_slides_back_to_the_last_one_and_says_so(tmp_path: Path) -> None:
     last = dt.date(2026, 9, 25)
-    hexed = athlete.investment([session(last, SessionKind.strength, 45)], stats_for(tmp_path), TODAY)
+    hexed = athlete.investment(
+        [session(last, SessionKind.strength, 45)], stats_for(tmp_path), TODAY
+    )
     assert hexed.end == last
     assert hexed.start == last - dt.timedelta(days=27)
     assert "Nothing logged since 25 Sep" in hexed.note
@@ -226,7 +235,9 @@ def test_no_session_ever_is_an_empty_hex_not_zeros(tmp_path: Path) -> None:
 
 def weigh(days_ago: int, lb: float) -> d.HealthEntry:
     return d.HealthEntry(
-        metric=HealthMetric.weight, date=TODAY - dt.timedelta(days=days_ago), value=lb,
+        metric=HealthMetric.weight,
+        date=TODAY - dt.timedelta(days=days_ago),
+        value=lb,
         source=EntrySource.manual,
     )
 
@@ -249,9 +260,13 @@ def test_the_walk_around_defaults_to_the_class_plus_a_cut_a_week_before_bout_one
 
 def test_a_named_walk_around_wins_and_a_future_weighing_is_not_drawn(tmp_path: Path) -> None:
     path = example_with(
-        tmp_path, "class_lb = 0", "class_lb = 175\nwalk_around_lb = 179\nwalk_around_by = 2027-01-20",
+        tmp_path,
+        "class_lb = 0",
+        "class_lb = 175\nwalk_around_lb = 179\nwalk_around_by = 2027-01-20",
     )
-    view = athlete._weight(athlete.load_athlete(path), [weigh(n, 183.0) for n in range(-2, 14)], TODAY)
+    view = athlete._weight(
+        athlete.load_athlete(path), [weigh(n, 183.0) for n in range(-2, 14)], TODAY
+    )
     assert (view.walk_around_lb, view.walk_around_source) == (179.0, "file")
     assert view.walk_around_by == dt.date(2027, 1, 20)
     assert max(point.date for point in view.points) == TODAY
@@ -270,7 +285,12 @@ def test_the_profile_reaches_the_browser(client) -> None:
     assert body["weight"]["walk_around_lb"] is None
     assert body["weight"]["walk_around_by"] is None
     assert [a["id"] for a in body["fuel"]["axes"]] == [
-        "energy", "protein", "carbs", "hydration", "quality", "gut",
+        "energy",
+        "protein",
+        "carbs",
+        "hydration",
+        "quality",
+        "gut",
     ]
     assert body["fuel"]["axes"][1]["absent"] == "no grams on a meal yet"
     # Test day is tests/test_testday.py; with no rows it is every spoke's

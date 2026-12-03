@@ -148,9 +148,7 @@ async def lifespan(app: FastAPI):
     # Both stores are per-process and in memory, so a restart re-locks the
     # portfolio. That is the intent, not a limitation: nothing about a
     # five-minute unlock should outlive the process that granted it.
-    app.state.rp = webauthn.for_settings(
-        cfg.server.host, cfg.server.port, cfg.portfolio.rp_id
-    )
+    app.state.rp = webauthn.for_settings(cfg.server.host, cfg.server.port, cfg.portfolio.rp_id)
     app.state.challenges = webauthn.Challenges()
     app.state.unlocks = webauthn.Unlocks(cfg.portfolio.unlock_seconds)
     # The feel pings. The one thread here that runs on the laptop's clock rather
@@ -275,9 +273,7 @@ def _calendars(cfg: Settings) -> todo.Calendars:
     )
 
 
-def _resolve_line(
-    cfg: Settings, resolved: todo.Resolved, writable: list[str]
-) -> api.ResolvedEvent:
+def _resolve_line(cfg: Settings, resolved: todo.Resolved, writable: list[str]) -> api.ResolvedEvent:
     """One read line -> what the box draws, and what the write will do."""
     parsed = resolved.parsed
 
@@ -546,8 +542,10 @@ def _register(app: FastAPI) -> None:
         server = getattr(request.app.state, "server", None)
         if server is None:
             return JSONResponse(
-                {"error": "this server was not started by `python -m dashboard`, "
-                          "so it has no way to start itself again"},
+                {
+                    "error": "this server was not started by `python -m dashboard`, "
+                    "so it has no way to start itself again"
+                },
                 status_code=409,
             )
         request.app.state.restart = True
@@ -574,9 +572,7 @@ def _register(app: FastAPI) -> None:
         )
 
     @app.get("/api/state")
-    def dashboard_state(
-        request: Request, cfg: Cfg, repo: Repo, date: Today
-    ) -> api.DashboardState:
+    def dashboard_state(request: Request, cfg: Cfg, repo: Repo, date: Today) -> api.DashboardState:
         # A GET with a side effect, deliberately. Closing out yesterday's
         # unmarked problem needs to know what "yesterday" is, and [Invariant 1]
         # says only the browser knows that -- so the reconciliation happens on
@@ -948,8 +944,9 @@ def _register(app: FastAPI) -> None:
                 continue
             written.append(line)
 
-        log.info("calendar add: %d lines -> %d events, %d refused",
-                 len(written), events, len(failed))
+        log.info(
+            "calendar add: %d lines -> %d events, %d refused", len(written), events, len(failed)
+        )
         return api.CalendarWrite(written=written, failed=failed, events=events)
 
     # -- the todo list -----------------------------------------------------
@@ -1035,7 +1032,11 @@ def _register(app: FastAPI) -> None:
             duration, all_day = max(int(span.total_seconds() // 60), 1), False
         # A FeedError here is the 503 handler's: nothing has changed yet.
         event = fetch.add_calendar_event(
-            calendar=calendar, title=item.title, when=when, duration=duration, all_day=all_day,
+            calendar=calendar,
+            title=item.title,
+            when=when,
+            duration=duration,
+            all_day=all_day,
         )
         repo.move_todo(
             item.id,
@@ -1301,9 +1302,7 @@ def _register(app: FastAPI) -> None:
         repo.clear_investigation(body.investigation_id, body.date)
         return _investigate_panel(cfg, repo, body.date)
 
-    def _investigate_panel(
-        cfg: Settings, repo: Repository, date: dt.date
-    ) -> api.InvestigatePanel:
+    def _investigate_panel(cfg: Settings, repo: Repository, date: dt.date) -> api.InvestigatePanel:
         """The panel, with the four config values it needs. Written once here
         rather than spelled out at each of the six endpoints that return it."""
         return state.investigate_panel(
@@ -1708,9 +1707,7 @@ def _register(app: FastAPI) -> None:
         return scratch.file_for(cfg.path("scratch"), "theorem", date), card
 
     @app.post("/api/theorem/open")
-    def theorem_open(
-        cfg: Cfg, repo: Repo, body: api.TheoremOpenRequest
-    ) -> api.TheoremScratch:
+    def theorem_open(cfg: Cfg, repo: Repo, body: api.TheoremOpenRequest) -> api.TheoremScratch:
         """Seed the file from the boxes, before the terminal attaches to it.
 
         Separate from the websocket for the same reason the investigation's
@@ -2417,12 +2414,16 @@ def _register(app: FastAPI) -> None:
     @app.post("/api/push/test")
     def push_test(cfg: Cfg, repo: Repo, body: api.PushTestRequest) -> api.PushStatus:
         """A ping now, to see that one arrives."""
-        reached = feel.send_all(cfg, repo, {
-            "title": "pings are on",
-            "body": "this is what one looks like — tap it to open the feel log",
-            "tag": "feel-test",
-            "url": "./?ping=test",
-        })
+        reached = feel.send_all(
+            cfg,
+            repo,
+            {
+                "title": "pings are on",
+                "body": "this is what one looks like — tap it to open the feel log",
+                "tag": "feel-test",
+                "url": "./?ping=test",
+            },
+        )
         # Unreachable is still nobody reached, as far as the button is told.
         return feel.status(cfg, repo).model_copy(update={"sent": max(reached, 0)})
 
@@ -2587,7 +2588,6 @@ async def _serve_editor(
         log.info("editor %d closed", session.pid)
         with contextlib.suppress(RuntimeError):
             await ws.close()
-
 
 
 def _feed_meta(got: feeds.Cached[Any]) -> api.FeedMeta:

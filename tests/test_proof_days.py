@@ -285,7 +285,7 @@ def test_every_day_of_the_week_carries_the_schema_it_must_write(settings, repo):
             continue
         assert day["schema"], f"{day['weekday']} carries no schema"
     shapes = {d["mode"]: d["schema"] for d in week["days"] if d["generate"]}
-    assert "kind\":\"proof\"" in shapes["proof"]
+    assert 'kind":"proof"' in shapes["proof"]
     assert "verified_url" in shapes["compute"]
     assert "segments" in shapes["reading"]
 

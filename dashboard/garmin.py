@@ -283,9 +283,7 @@ def vo2max_metrics(payload: Any) -> dict[HealthMetric, float]:
     entries = payload if isinstance(payload, list) else [payload]
     for entry in entries:
         generic = _dig(entry, "generic")
-        value = _num(_dig(generic, "vo2MaxPreciseValue")) or _num(
-            _dig(generic, "vo2MaxValue")
-        )
+        value = _num(_dig(generic, "vo2MaxPreciseValue")) or _num(_dig(generic, "vo2MaxValue"))
         if value:
             return {HealthMetric.vo2max: round(value, 1)}
     return {}
@@ -360,7 +358,9 @@ def read_day(client: Any, date: dt.date) -> Iterator[tuple[HealthMetric, float]]
             if metric in seen:
                 log.debug(
                     "garmin %s also offered %s for %s; keeping the earlier answer",
-                    endpoint.name, metric.value, iso,
+                    endpoint.name,
+                    metric.value,
+                    iso,
                 )
                 continue
             seen.add(metric)
@@ -463,14 +463,16 @@ def laps_of(splits: Any) -> list[d.WatchLap] | None:
         if seconds is None:
             continue
         intensity = lap.get("intensityType")
-        out.append(d.WatchLap(
-            seconds=round(seconds, 1),
-            meters=(round(m, 1) if (m := _real(lap.get("distance"), 0, 500_000)) else None),
-            avg_hr=_whole(lap.get("averageHR"), 20, 250),
-            max_hr=_whole(lap.get("maxHR"), 20, 250),
-            speed=(round(v, 3) if (v := _real(lap.get("averageSpeed"), 0, 50)) else None),
-            intensity=intensity[:16] if isinstance(intensity, str) and intensity else None,
-        ))
+        out.append(
+            d.WatchLap(
+                seconds=round(seconds, 1),
+                meters=(round(m, 1) if (m := _real(lap.get("distance"), 0, 500_000)) else None),
+                avg_hr=_whole(lap.get("averageHR"), 20, 250),
+                max_hr=_whole(lap.get("maxHR"), 20, 250),
+                speed=(round(v, 3) if (v := _real(lap.get("averageSpeed"), 0, 50)) else None),
+                intensity=intensity[:16] if isinstance(intensity, str) and intensity else None,
+            )
+        )
     return out if len(out) >= 2 else None
 
 
@@ -635,7 +637,7 @@ def connect(cfg: Any) -> Any:
         import garminconnect
     except Exception:
         raise GarminError(
-            "garminconnect is not installed -- run: . ./venv.sh && \"$PY\" -m pip "
+            'garminconnect is not installed -- run: . ./venv.sh && "$PY" -m pip '
             "install -e '.[garmin]'"
         ) from None
 
@@ -649,8 +651,7 @@ def connect(cfg: Any) -> Any:
         client.login(str(tokens))
     except Exception as error:
         raise GarminError(
-            f"garmin login from {tokens} failed ({error}) -- "
-            "run: $PY -m dashboard.garmin login"
+            f"garmin login from {tokens} failed ({error}) -- run: $PY -m dashboard.garmin login"
         ) from None
     return client
 
@@ -833,7 +834,10 @@ def sync_in_background(
             # The background sync is the one that pushes: the beat that found
             # a new activity is the moment to ask about it.
             wrote = sync(
-                cfg, repo, today, cfg.garmin.days,
+                cfg,
+                repo,
+                today,
+                cfg.garmin.days,
                 notify=lambda body: feel.send_all(cfg, repo, body),
             )
         except GarminError as error:

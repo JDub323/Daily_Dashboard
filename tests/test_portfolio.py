@@ -26,10 +26,20 @@ from dashboard import portfolio
 # makes it impossible to see which value is in which column -- which is the one
 # thing a fixture for a column-matching parser has to make obvious.
 HEADER = [
-    "Symbol", "Description", "Quantity", "Last price", "Last price change",
-    "Current value", "Today's gain/loss dollar", "Today's gain/loss percent",
-    "Total gain/loss dollar", "Total gain/loss percent", "Percent of account",
-    "Cost basis total", "Average cost basis", "Type",
+    "Symbol",
+    "Description",
+    "Quantity",
+    "Last price",
+    "Last price change",
+    "Current value",
+    "Today's gain/loss dollar",
+    "Today's gain/loss percent",
+    "Total gain/loss dollar",
+    "Total gain/loss percent",
+    "Percent of account",
+    "Cost basis total",
+    "Average cost basis",
+    "Type",
 ]
 
 
@@ -37,21 +47,76 @@ def csv_row(*cells) -> str:
     return ",".join(str(c) for c in cells) + "\n"
 
 
-TRIMMED = csv_row(*HEADER) + "".join([
-    csv_row("AAPL", "APPLE INC", "10.000", "$220.00", "+$1.50", "$2200.00",
-            "+$15.00", "+0.69%", "+$700.00", "+46.67%", "44.00%",
-            "$1500.00", "$150.00", "Cash"),
-    csv_row("NVDA", "NVIDIA CORP", "5.000", "$120.00", "-$2.00", "$600.00",
-            "-$10.00", "-1.64%", "-$150.00", "-20.00%", "12.00%",
-            "$750.00", "$150.00", "Cash"),
-    csv_row("BRK.B", "BERKSHIRE HATHAWAY INC CL B", "2.000", "$470.00", "$0.00", "$940.00",
-            "$0.00", "0.00%", "+$40.00", "+4.44%", "18.80%",
-            "$900.00", "$450.00", "Cash"),
-    # A money market fund: quantity and value, but no cost basis and no total
-    # gain. The `**` is Fidelity's footnote marker, not part of the symbol.
-    csv_row("SPAXX**", "FIDELITY GOVERNMENT MONEY MARKET", "1260.00", "$1.00", "$0.00",
-            "$1260.00", "$0.00", "0.00%", "--", "--", "25.20%", "--", "--", "Cash"),
-])
+TRIMMED = csv_row(*HEADER) + "".join(
+    [
+        csv_row(
+            "AAPL",
+            "APPLE INC",
+            "10.000",
+            "$220.00",
+            "+$1.50",
+            "$2200.00",
+            "+$15.00",
+            "+0.69%",
+            "+$700.00",
+            "+46.67%",
+            "44.00%",
+            "$1500.00",
+            "$150.00",
+            "Cash",
+        ),
+        csv_row(
+            "NVDA",
+            "NVIDIA CORP",
+            "5.000",
+            "$120.00",
+            "-$2.00",
+            "$600.00",
+            "-$10.00",
+            "-1.64%",
+            "-$150.00",
+            "-20.00%",
+            "12.00%",
+            "$750.00",
+            "$150.00",
+            "Cash",
+        ),
+        csv_row(
+            "BRK.B",
+            "BERKSHIRE HATHAWAY INC CL B",
+            "2.000",
+            "$470.00",
+            "$0.00",
+            "$940.00",
+            "$0.00",
+            "0.00%",
+            "+$40.00",
+            "+4.44%",
+            "18.80%",
+            "$900.00",
+            "$450.00",
+            "Cash",
+        ),
+        # A money market fund: quantity and value, but no cost basis and no total
+        # gain. The `**` is Fidelity's footnote marker, not part of the symbol.
+        csv_row(
+            "SPAXX**",
+            "FIDELITY GOVERNMENT MONEY MARKET",
+            "1260.00",
+            "$1.00",
+            "$0.00",
+            "$1260.00",
+            "$0.00",
+            "0.00%",
+            "--",
+            "--",
+            "25.20%",
+            "--",
+            "--",
+            "Cash",
+        ),
+    ]
+)
 
 # The same file as downloaded: two extra leading columns, and the block of
 # prose Fidelity appends after a blank line.
@@ -60,12 +125,43 @@ RAW = (
     # Fidelity has changed the capitalisation of these headers before, and
     # matching on the exact string is how that becomes a silently empty column.
     csv_row("Account Number", "Account Name", *[h.title() for h in HEADER])
-    + csv_row("Z00-000000", "Individual", "AAPL", "APPLE INC", "10.000", "$220.00",
-              "+$1.50", "$2200.00", "+$15.00", "+0.69%", "+$700.00", "+46.67%",
-              "44.00%", "$1500.00", "$150.00", "Cash")
+    + csv_row(
+        "Z00-000000",
+        "Individual",
+        "AAPL",
+        "APPLE INC",
+        "10.000",
+        "$220.00",
+        "+$1.50",
+        "$2200.00",
+        "+$15.00",
+        "+0.69%",
+        "+$700.00",
+        "+46.67%",
+        "44.00%",
+        "$1500.00",
+        "$150.00",
+        "Cash",
+    )
     # A settled-but-unposted trade: a value and nothing else, and not a security.
-    + csv_row("Z00-000000", "Individual", "Pending Activity", "", "", "", "",
-              "$25.00", "", "", "", "", "0.50%", "", "", "")
+    + csv_row(
+        "Z00-000000",
+        "Individual",
+        "Pending Activity",
+        "",
+        "",
+        "",
+        "",
+        "$25.00",
+        "",
+        "",
+        "",
+        "",
+        "0.50%",
+        "",
+        "",
+        "",
+    )
     # The disclaimer block, after the blank line that ends the data.
     + "\n"
     + '"The data and information in this spreadsheet is provided for your use."\n'
@@ -122,9 +218,22 @@ def test_negatives_in_either_notation(tmp_path):
 
 
 def test_accounting_parentheses_are_negative(tmp_path):
-    row = csv_row("XOM", "EXXON MOBIL", "1.000", "$100.00", "($1.00)", "$100.00",
-                  "($1.00)", "(0.99%)", "($5.00)", "(4.76%)", "1.00%",
-                  "$105.00", "$105.00", "Cash")
+    row = csv_row(
+        "XOM",
+        "EXXON MOBIL",
+        "1.000",
+        "$100.00",
+        "($1.00)",
+        "$100.00",
+        "($1.00)",
+        "(0.99%)",
+        "($5.00)",
+        "(4.76%)",
+        "1.00%",
+        "$105.00",
+        "$105.00",
+        "Cash",
+    )
     held = portfolio.load(write(tmp_path, TRIMMED + row))
     exxon = held.positions[-1]
     assert exxon.last_change == -1.0
@@ -221,7 +330,7 @@ def test_as_of_is_the_file_mtime(tmp_path):
         ("AAPL", "AAPL"),
         ("BRK.B", "BRK.B"),
         ("RDS-A", "RDS-A"),
-        ("SPAXX**", "SPAXX"),   # the footnote is annotation, not the symbol
+        ("SPAXX**", "SPAXX"),  # the footnote is annotation, not the symbol
         ("Pending Activity", None),
         ("Cash", None),
         (" -AAPL250117C150", None),  # an option contract, not a ticker
@@ -234,9 +343,22 @@ def test_quotable_symbols(symbol, expected):
 
 def test_tickers_are_deduplicated_in_file_order(tmp_path):
     """The same holding in two accounts is one row in the movements list."""
-    duplicate = csv_row("AAPL", "APPLE INC", "4.000", "$220.00", "$0.00", "$880.00",
-                        "$0.00", "0.00%", "$0.00", "0.00%", "1.00%",
-                        "$880.00", "$220.00", "Margin")
+    duplicate = csv_row(
+        "AAPL",
+        "APPLE INC",
+        "4.000",
+        "$220.00",
+        "$0.00",
+        "$880.00",
+        "$0.00",
+        "0.00%",
+        "$0.00",
+        "0.00%",
+        "1.00%",
+        "$880.00",
+        "$220.00",
+        "Margin",
+    )
     held = portfolio.load(write(tmp_path, TRIMMED + duplicate))
     assert held.tickers() == ["AAPL", "NVDA", "BRK.B", "SPAXX"]
 
@@ -272,9 +394,7 @@ def test_holdings_can_be_switched_off(settings, tmp_path):
 
     cfg = settings.model_copy(
         update={
-            "paths": settings.paths.model_copy(
-                update={"positions": str(write(tmp_path, TRIMMED))}
-            ),
+            "paths": settings.paths.model_copy(update={"positions": str(write(tmp_path, TRIMMED))}),
             "markets": settings.markets.model_copy(update={"include_holdings": False}),
         }
     )
@@ -287,9 +407,7 @@ def test_a_missing_positions_file_leaves_the_movements_list_alone(settings, tmp_
 
     cfg = settings.model_copy(
         update={
-            "paths": settings.paths.model_copy(
-                update={"positions": str(tmp_path / "absent.csv")}
-            )
+            "paths": settings.paths.model_copy(update={"positions": str(tmp_path / "absent.csv")})
         }
     )
     assert Feeds(cfg)._market_tickers() == cfg.markets.tickers
@@ -311,9 +429,22 @@ def test_the_cache_key_follows_the_ticker_set(settings, tmp_path):
     )
     feeds = Feeds(cfg)
     before = feeds._market_tickers()
-    added = csv_row("TSLA", "TESLA INC", "1.000", "$300.00", "$0.00", "$300.00",
-                    "$0.00", "0.00%", "$0.00", "0.00%", "1.00%",
-                    "$300.00", "$300.00", "Cash")
+    added = csv_row(
+        "TSLA",
+        "TESLA INC",
+        "1.000",
+        "$300.00",
+        "$0.00",
+        "$300.00",
+        "$0.00",
+        "0.00%",
+        "$0.00",
+        "0.00%",
+        "1.00%",
+        "$300.00",
+        "$300.00",
+        "Cash",
+    )
     path.write_text(TRIMMED + added, encoding="utf-8")
     assert feeds._market_tickers() == [*before, "TSLA"]
 

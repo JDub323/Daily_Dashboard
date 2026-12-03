@@ -116,8 +116,14 @@ def claude(cfg: Settings, prompt: str, cwd: Path) -> str:
         cmd += ["--model", cfg.ask.model]
     try:
         done = subprocess.run(
-            cmd, input=prompt, cwd=cwd, env=llm.claude_env(), capture_output=True, text=True,
-            timeout=cfg.ask.timeout_seconds, check=False,
+            cmd,
+            input=prompt,
+            cwd=cwd,
+            env=llm.claude_env(),
+            capture_output=True,
+            text=True,
+            timeout=cfg.ask.timeout_seconds,
+            check=False,
         )
     except subprocess.TimeoutExpired as e:
         raise AskError("Claude Code took too long") from e
@@ -223,16 +229,25 @@ def context(cfg: Settings, repo: Repository, meal: dict[str, Any]) -> dict[str, 
     menus = photos._menus(cfg, {date})
     labels = {slug: label for slug, label, _ in repo.meal_names()}
     recent = [
-        {"plate": m.preset, "label": labels.get(m.preset, m.preset),
-         "date": m.date.isoformat(), "weekday": m.date.strftime("%A"), "hour": m.hour}
+        {
+            "plate": m.preset,
+            "label": labels.get(m.preset, m.preset),
+            "date": m.date.isoformat(),
+            "weekday": m.date.strftime("%A"),
+            "hour": m.hour,
+        }
         for m in reversed(repo.named_meals(date + dt.timedelta(days=1)))
         if m.date >= date - dt.timedelta(days=28) and abs(m.hour - meal["hour"]) <= 3
     ][:15]
     return {
         "meal": {
-            "meal_id": meal["meal_id"], "date": date.isoformat(), "weekday": date.strftime("%A"),
-            "at": f"{meal['hour']:02d}:{meal['minute'] or 0:02d}", "slot": slot,
-            "words": meal["note"], "rough": meal["rough"],
+            "meal_id": meal["meal_id"],
+            "date": date.isoformat(),
+            "weekday": date.strftime("%A"),
+            "at": f"{meal['hour']:02d}:{meal['minute'] or 0:02d}",
+            "slot": slot,
+            "words": meal["note"],
+            "rough": meal["rough"],
         },
         "recent": recent,
         "plates": photos.plate_list(repo),
@@ -284,7 +299,9 @@ def round_one(cfg: Settings, repo: Repository, meal_id: int, run: Runner) -> Ask
     if meal is None:
         return AskState.failed
     prompt = ROUND_ONE.format(
-        look=_look(meal), meal_id=meal_id, rough=ROUGH if meal["rough"] else "",
+        look=_look(meal),
+        meal_id=meal_id,
+        rough=ROUGH if meal["rough"] else "",
         context=json.dumps(context(cfg, repo, meal), indent=1, default=str),
     )
     try:
@@ -299,13 +316,16 @@ def round_one(cfg: Settings, repo: Repository, meal_id: int, run: Runner) -> Ask
         return _settle(repo, meal_id, got.estimate, meal["date"])
     asked = Asked(
         same_as=api.AskSame(plate=same.plate, label=names[same.plate][:50], when=same.when)
-        if same else None,
+        if same
+        else None,
         questions=got.questions,
         same_items=same.items if same else [],
     )
     repo.set_ask(
-        meal_id, AskState.asked,
-        questions=asked.model_dump_json(), draft=got.estimate.model_dump_json(),
+        meal_id,
+        AskState.asked,
+        questions=asked.model_dump_json(),
+        draft=got.estimate.model_dump_json(),
     )
     return AskState.asked
 
@@ -337,20 +357,23 @@ def answer(
 
 
 def same_file(asked: Asked, draft: plates.PlateFile, meal_id: int) -> plates.PlateFile:
-    """"Yes, the same": the meal becomes that plate, with the first estimate's
+    """ "Yes, the same": the meal becomes that plate, with the first estimate's
     size, quality and flags, and the plate's portions as the photo showed
     them -- a refine, which never touches an item he typed."""
     assert asked.same_as is not None
     slug = asked.same_as.plate
     seen = next((p for p in draft.photos if p.meal_id == meal_id), None)
     photo = plates.PhotoEstimate(
-        meal_id=meal_id, plate=slug,
-        size=seen.size if seen else "medium", quality=seen.quality if seen else 3,
+        meal_id=meal_id,
+        plate=slug,
+        size=seen.size if seen else "medium",
+        quality=seen.quality if seen else 3,
         flags=seen.flags if seen else [],
     )
     entries = (
         [plates.PlateEntry(slug=slug, refine=True, items=asked.same_items)]
-        if asked.same_items else []
+        if asked.same_items
+        else []
     )
     return plates.PlateFile(plates=entries, photos=[photo])
 
@@ -368,8 +391,10 @@ def round_two(cfg: Settings, repo: Repository, meal_id: int, run: Runner) -> Ask
     if asked.same_as is not None:
         said.insert(0, {"question": f"Same as your {asked.same_as.label}?", "answer": "no"})
     prompt = ROUND_TWO.format(
-        look=_look(meal), meal_id=meal_id,
-        answers=json.dumps(said, indent=1), draft=row["draft"],
+        look=_look(meal),
+        meal_id=meal_id,
+        answers=json.dumps(said, indent=1),
+        draft=row["draft"],
         context=json.dumps(context(cfg, repo, meal), indent=1, default=str),
     )
     draft = plates.PlateFile.model_validate_json(row["draft"])
@@ -469,11 +494,13 @@ def panel(repo: Repository, today: dt.date) -> list[api.MealAsk]:
         if state is AskState.failed and row["photo"] != PhotoState.waiting.value:
             continue
         asked = Asked.model_validate_json(row["questions"]) if row["questions"] else Asked()
-        out.append(api.MealAsk(
-            meal_id=row["meal_id"],
-            state=state,
-            same_as=asked.same_as if state is AskState.asked else None,
-            questions=asked.questions if state is AskState.asked else [],
-            said=row["said"],
-        ))
+        out.append(
+            api.MealAsk(
+                meal_id=row["meal_id"],
+                state=state,
+                same_as=asked.same_as if state is AskState.asked else None,
+                questions=asked.questions if state is AskState.asked else [],
+                said=row["said"],
+            )
+        )
     return out

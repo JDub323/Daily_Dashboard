@@ -21,14 +21,26 @@ DATE = TODAY.isoformat()
 _ids = itertools.count(1)
 
 
-def item(name, kcal=100.0, protein=10.0, carbs=10.0, fat=5.0, source="estimate", conf=0.6, grams=100.0):
+def item(
+    name, kcal=100.0, protein=10.0, carbs=10.0, fat=5.0, source="estimate", conf=0.6, grams=100.0
+):
     return d.PlateItem(
-        name=name, grams=grams, kcal=kcal, protein=protein, carbs=carbs, fat=fat,
-        source=source, confidence=conf if source == "estimate" else None,
+        name=name,
+        grams=grams,
+        kcal=kcal,
+        protein=protein,
+        carbs=carbs,
+        fat=fat,
+        source=source,
+        confidence=conf if source == "estimate" else None,
     )
 
 
-SALAD = [item("spinach", 20, 2, 3, 0), item("chicken breast", 600, 110, 0, 14), item("ranch", 140, 0, 2, 15)]
+SALAD = [
+    item("spinach", 20, 2, 3, 0),
+    item("chicken breast", 600, 110, 0, 14),
+    item("ranch", 140, 0, 2, 15),
+]
 ITEMS = {
     "chicken_salad": SALAD,
     "sweet_potato": [item("sweet potato", 180, 4, 41, 0, grams=200)],
@@ -41,8 +53,13 @@ def mod(kind, target):
 
 def meal(slug, days_ago=0, mods=(), hour=12):
     return d.MealLog(
-        id=next(_ids), date=TODAY - dt.timedelta(days=days_ago), hour=hour, size="large",
-        quality=4, preset=slug, mods=list(mods),
+        id=next(_ids),
+        date=TODAY - dt.timedelta(days=days_ago),
+        hour=hour,
+        size="large",
+        quality=4,
+        preset=slug,
+        mods=list(mods),
     )
 
 
@@ -65,7 +82,10 @@ def test_the_total_is_as_trusted_as_its_least_trusted_item():
     got = plates.total([item("a", source="typed"), item("b", source="label"), item("c", conf=0.4)])
     assert got.source is ItemSource.estimate
     assert got.confidence == 0.4
-    assert plates.total([item("a", source="typed"), item("b", source="label")]).source is ItemSource.label
+    assert (
+        plates.total([item("a", source="typed"), item("b", source="label")]).source
+        is ItemSource.label
+    )
 
 
 def test_a_variation_with_no_items_borrows_its_parents():
@@ -120,8 +140,11 @@ def test_the_energy_balance_takes_a_known_plate_over_its_size_bucket():
 
 
 def offered(meals, given=(), slug="chicken_salad", kept=None):
-    names = [("chicken_salad", "chicken salad", None), ("sweet_potato", "sweet potato", None),
-             ("doughnut", "doughnut", None)]
+    names = [
+        ("chicken_salad", "chicken salad", None),
+        ("sweet_potato", "sweet potato", None),
+        ("doughnut", "doughnut", None),
+    ]
     got = menu.meal_menu(names, meals, TODAY, kept=kept, items=ITEMS, given_mods=given)
     return {n.slug: n for n in got}[slug].mods
 
@@ -146,13 +169,18 @@ def test_thirty_kept_days_unused_and_the_chip_goes():
 
 def test_a_listed_modifier_is_a_chip_before_it_is_ever_used():
     given = [("chicken_salad", ModKind.add, "doughnut", TODAY - dt.timedelta(days=5))]
-    assert [(m.label, m.uses) for m in offered([meal("chicken_salad")], given)] == [("+ doughnut", 0)]
+    assert [(m.label, m.uses) for m in offered([meal("chicken_salad")], given)] == [
+        ("+ doughnut", 0)
+    ]
     stale = [("chicken_salad", ModKind.add, "doughnut", TODAY - dt.timedelta(days=40))]
     assert offered([meal("chicken_salad")], stale) == []
 
 
 def test_a_variation_offers_what_its_family_uses():
-    meals = [meal("chicken_salad", 1, [mod(ModKind.drop, "ranch")]), meal("chicken_salad.extra_chicken")]
+    meals = [
+        meal("chicken_salad", 1, [mod(ModKind.drop, "ranch")]),
+        meal("chicken_salad.extra_chicken"),
+    ]
     assert [m.label for m in offered(meals, slug="chicken_salad.extra_chicken")] == ["no ranch"]
 
 
@@ -162,10 +190,15 @@ def test_dropping_an_item_the_plate_no_longer_has_is_not_offered():
 
 
 def test_the_menu_carries_the_plate_and_its_numbers():
-    got = {n.slug: n for n in menu.meal_menu(
-        [("chicken_salad", "chicken salad", None)], [meal("chicken_salad.extra_chicken")], TODAY,
-        items=ITEMS,
-    )}
+    got = {
+        n.slug: n
+        for n in menu.meal_menu(
+            [("chicken_salad", "chicken salad", None)],
+            [meal("chicken_salad.extra_chicken")],
+            TODAY,
+            items=ITEMS,
+        )
+    }
     assert got["chicken_salad"].macros.kcal == 760
     assert got["chicken_salad.extra_chicken"].borrowed
     assert len(got["chicken_salad.extra_chicken"].items) == 3
@@ -183,7 +216,11 @@ def test_an_add_on_is_held_to_the_slug_pattern_and_a_drop_to_an_item_name():
 
 def test_a_repeated_modifier_collapses():
     body = api.MealRequest(
-        date=TODAY, hour=12, size="large", quality=4, preset="chicken_salad",
+        date=TODAY,
+        hour=12,
+        size="large",
+        quality=4,
+        preset="chicken_salad",
         mods=[{"kind": "drop", "target": "ranch"}, {"kind": "drop", "target": "ranch"}],
     )
     assert len(body.mods) == 1
@@ -197,21 +234,41 @@ def test_correcting_a_plate_corrects_every_meal_of_it(repo):
     repo.set_plate("chicken_salad", "chicken salad", SALAD)
     old = repo.add_meal(TODAY - dt.timedelta(days=9), 12, "large", 4, preset="chicken_salad")
     assert old.macros.kcal == 760
-    repo.write_plate_item(api.PlateItemRequest(
-        date=TODAY, plate="chicken_salad", name="chicken breast", grams=510,
-        kcal=840, protein=158, carbs=0, fat=18,
-    ))
+    repo.write_plate_item(
+        api.PlateItemRequest(
+            date=TODAY,
+            plate="chicken_salad",
+            name="chicken breast",
+            grams=510,
+            kcal=840,
+            protein=158,
+            carbs=0,
+            fat=18,
+        )
+    )
     again = repo.meals_on(TODAY - dt.timedelta(days=9))[0]
     assert again.macros.kcal == 1000 and again.macros.protein == 160
 
 
 def test_renaming_an_item_keeps_a_meal_that_dropped_it_dropping_it(repo):
     repo.set_plate("chicken_salad", "chicken salad", SALAD)
-    repo.add_meal(TODAY, 12, "large", 4, preset="chicken_salad",
-                  mods=[api.MealModRequest(kind="drop", target="ranch")])
-    repo.write_plate_item(api.PlateItemRequest(
-        date=TODAY, plate="chicken_salad", name="ranch dressing", was="ranch", kcal=140,
-    ))
+    repo.add_meal(
+        TODAY,
+        12,
+        "large",
+        4,
+        preset="chicken_salad",
+        mods=[api.MealModRequest(kind="drop", target="ranch")],
+    )
+    repo.write_plate_item(
+        api.PlateItemRequest(
+            date=TODAY,
+            plate="chicken_salad",
+            name="ranch dressing",
+            was="ranch",
+            kcal=140,
+        )
+    )
     got = repo.meals_on(TODAY)[0]
     assert got.mods == [d.MealMod(kind="drop", target="ranch dressing")]
     assert got.macros.kcal == 620
@@ -227,14 +284,26 @@ def test_an_estimate_never_writes_over_items_he_has(repo):
 
 
 def test_a_meal_with_modifiers_through_the_route(client):
-    panel = client.post("/api/meal", json={
-        "date": DATE, "hour": 12, "size": "large", "quality": 4, "preset": "chicken_salad",
-        "label": "chicken salad",
-        "mods": [{"kind": "add", "target": "doughnut", "label": "a doughnut"},
-                 {"kind": "drop", "target": "ranch"}],
-    }).json()
+    panel = client.post(
+        "/api/meal",
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "large",
+            "quality": 4,
+            "preset": "chicken_salad",
+            "label": "chicken salad",
+            "mods": [
+                {"kind": "add", "target": "doughnut", "label": "a doughnut"},
+                {"kind": "drop", "target": "ranch"},
+            ],
+        },
+    ).json()
     row = panel["meals_today"][0]
-    assert {(m["kind"], m["target"]) for m in row["mods"]} == {("add", "doughnut"), ("drop", "ranch")}
+    assert {(m["kind"], m["target"]) for m in row["mods"]} == {
+        ("add", "doughnut"),
+        ("drop", "ranch"),
+    }
     assert row["macros"] is None, "no plate has numbers yet"
     by = {n["slug"]: n for n in panel["meal_menu"]}
     assert by["doughnut"]["label"] == "a doughnut", "the add-on joined the menu with its words"
@@ -242,38 +311,79 @@ def test_a_meal_with_modifiers_through_the_route(client):
 
 
 def test_typing_an_item_from_the_phone(client):
-    client.post("/api/meal", json={
-        "date": DATE, "hour": 12, "size": "large", "quality": 4, "preset": "uncrustable",
-    })
-    panel = client.post("/api/plate/item", json={
-        "date": DATE, "plate": "uncrustable", "name": "uncrustable", "grams": 59,
-        "kcal": 210, "protein": 6, "carbs": 26, "fat": 9,
-    }).json()
+    client.post(
+        "/api/meal",
+        json={
+            "date": DATE,
+            "hour": 12,
+            "size": "large",
+            "quality": 4,
+            "preset": "uncrustable",
+        },
+    )
+    panel = client.post(
+        "/api/plate/item",
+        json={
+            "date": DATE,
+            "plate": "uncrustable",
+            "name": "uncrustable",
+            "grams": 59,
+            "kcal": 210,
+            "protein": 6,
+            "carbs": 26,
+            "fat": 9,
+        },
+    ).json()
     row = panel["meals_today"][0]
     assert row["macros"]["kcal"] == 210 and row["macros"]["source"] == "typed"
-    panel = client.post("/api/plate/item/delete", json={
-        "date": DATE, "plate": "uncrustable", "name": "uncrustable",
-    }).json()
+    panel = client.post(
+        "/api/plate/item/delete",
+        json={
+            "date": DATE,
+            "plate": "uncrustable",
+            "name": "uncrustable",
+        },
+    ).json()
     assert panel["meals_today"][0]["macros"] is None
-    assert client.post("/api/plate/item/delete", json={
-        "date": DATE, "plate": "uncrustable", "name": "uncrustable",
-    }).status_code == 404
+    assert (
+        client.post(
+            "/api/plate/item/delete",
+            json={
+                "date": DATE,
+                "plate": "uncrustable",
+                "name": "uncrustable",
+            },
+        ).status_code
+        == 404
+    )
 
 
 # --- the import file ----------------------------------------------------------------
 
 
 def _file(**plate):
-    return {"plates": [{"slug": "chicken_salad", "label": "chicken salad",
-                        "items": [i.model_dump() for i in SALAD], **plate}]}
+    return {
+        "plates": [
+            {
+                "slug": "chicken_salad",
+                "label": "chicken salad",
+                "items": [i.model_dump() for i in SALAD],
+                **plate,
+            }
+        ]
+    }
 
 
 def test_a_waiting_file_is_taken_in_on_the_next_read(client, settings):
     folder = settings.path("batches")
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "plates-doc.json").write_text(json.dumps(_file(
-        mods=[{"kind": "add", "target": "sweet_potato", "label": "sweet potato"}],
-    )))
+    (folder / "plates-doc.json").write_text(
+        json.dumps(
+            _file(
+                mods=[{"kind": "add", "target": "sweet_potato", "label": "sweet potato"}],
+            )
+        )
+    )
     panel = client.get("/api/health", params={"date": DATE}).json()
     salad = {n["slug"]: n for n in panel["meal_menu"]}["chicken_salad"]
     assert salad["macros"]["kcal"] == 760
@@ -293,9 +403,13 @@ def test_a_file_that_does_not_parse_is_set_aside_not_retried(settings, repo):
 
 def test_the_checks_a_model_can_fail_without_the_schema_noticing():
     file = plates.PlateFile.model_validate(_file(mods=[{"kind": "drop", "target": "croutons"}]))
-    assert plates.problems(file) == ["chicken_salad: drops 'croutons', which is not one of its items"]
+    assert plates.problems(file) == [
+        "chicken_salad: drops 'croutons', which is not one of its items"
+    ]
     with pytest.raises(ValidationError):
-        plates.PlateFile.model_validate(_file(items=[item("a").model_dump(), item("a").model_dump()]))
+        plates.PlateFile.model_validate(
+            _file(items=[item("a").model_dump(), item("a").model_dump()])
+        )
 
 
 def test_the_panel_of_a_day_with_plates(settings, repo):
@@ -307,13 +421,23 @@ def test_the_panel_of_a_day_with_plates(settings, repo):
 
 def test_correcting_a_borrowed_item_makes_the_variation_its_own(repo):
     repo.set_plate("chicken_salad", "chicken salad", SALAD)
-    repo.write_plate_item(api.PlateItemRequest(
-        date=TODAY, plate="chicken_salad.extra_chicken", name="chicken breast", grams=800,
-        kcal=1300, protein=240, carbs=0, fat=28,
-    ))
+    repo.write_plate_item(
+        api.PlateItemRequest(
+            date=TODAY,
+            plate="chicken_salad.extra_chicken",
+            name="chicken breast",
+            grams=800,
+            kcal=1300,
+            protein=240,
+            carbs=0,
+            fat=28,
+        )
+    )
     items = repo.plate_items()
     assert [i.kcal for i in items["chicken_salad"]] == [20, 600, 140], "the parent is untouched"
     assert [i.kcal for i in items["chicken_salad.extra_chicken"]] == [20, 1300, 140]
     repo.delete_plate_item("chicken_salad.no_dressing", "ranch")
     assert [i.name for i in repo.plate_items()["chicken_salad.no_dressing"]] == [
-        "spinach", "chicken breast"]
+        "spinach",
+        "chicken breast",
+    ]

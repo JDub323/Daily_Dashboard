@@ -58,9 +58,7 @@ class Authenticator:
         return self.key.sign(message, padding.PKCS1v15(), hashes.SHA256())
 
     def client_data(self, challenge: str, *, type_: str, origin: str) -> str:
-        return b64(
-            json.dumps({"type": type_, "challenge": challenge, "origin": origin}).encode()
-        )
+        return b64(json.dumps({"type": type_, "challenge": challenge, "origin": origin}).encode())
 
     def auth_data(self, *, rp_id: str = "localhost", flags: int = 0x05, count: int = 0) -> bytes:
         # rpIdHash(32) || flags(1) || signCount(4). 0x05 is UP|UV, which is what
@@ -68,8 +66,13 @@ class Authenticator:
         return hashlib.sha256(rp_id.encode()).digest() + bytes([flags]) + count.to_bytes(4, "big")
 
     def assertion(
-        self, challenge: str, *, origin: str = "http://localhost:8502",
-        rp_id: str = "localhost", flags: int = 0x05, count: int = 0,
+        self,
+        challenge: str,
+        *,
+        origin: str = "http://localhost:8502",
+        rp_id: str = "localhost",
+        flags: int = 0x05,
+        count: int = 0,
     ) -> dict:
         client_data = self.client_data(challenge, type_="webauthn.get", origin=origin)
         auth_data = self.auth_data(rp_id=rp_id, flags=flags, count=count)
@@ -84,7 +87,11 @@ class Authenticator:
 def verify(auth: Authenticator, challenge: str, *, stored: int = 0, **kwargs) -> int:
     body = auth.assertion(challenge, **kwargs)
     return wa.verify_assertion(
-        **body, public_key=auth.public_key, alg=auth.alg, challenge=challenge, rp=RP,
+        **body,
+        public_key=auth.public_key,
+        alg=auth.alg,
+        challenge=challenge,
+        rp=RP,
         stored_sign_count=stored,
     )
 
@@ -164,7 +171,10 @@ def test_a_registration_assertion_cannot_be_spent_as_an_unlock():
             client_data_json=client_data,
             authenticator_data=b64(auth_data),
             signature=b64(auth._sign(signed)),
-            public_key=auth.public_key, alg=auth.alg, challenge="challenge-one", rp=RP,
+            public_key=auth.public_key,
+            alg=auth.alg,
+            challenge="challenge-one",
+            rp=RP,
         )
 
 
@@ -212,7 +222,10 @@ def test_a_short_authenticator_data_is_rejected_before_the_crypto():
             ),
             authenticator_data=b64(b"tooshort"),
             signature=b64(b"x"),
-            public_key=auth.public_key, alg=auth.alg, challenge="c", rp=RP,
+            public_key=auth.public_key,
+            alg=auth.alg,
+            challenge="c",
+            rp=RP,
         )
 
 

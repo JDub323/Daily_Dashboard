@@ -117,8 +117,8 @@ answer that is neither of the usual two.
 LEVEL_SYSTEM = (
     "You rate the difficulty of competition mathematics problems. You are given "
     "one problem and a list of tier names with the rating each is worth. Reply "
-    "with JSON: {\"tier\":\"one of the tiers given\",\"note\":\"one short sentence "
-    "on what makes it that level\"}. Judge the problem in front of you on the "
+    'with JSON: {"tier":"one of the tiers given","note":"one short sentence '
+    'on what makes it that level"}. Judge the problem in front of you on the '
     "ingenuity it demands, not on the area it is from or on how it is worded. If "
     "it is clearly below the easiest tier offered, say so by choosing that tier "
     "and saying why in the note — do not invent a tier that was not listed."
@@ -216,9 +216,7 @@ def import_study_plan(settings: Settings, repo: Repository, date: dt.date) -> d.
     except (OSError, json.JSONDecodeError) as e:
         raise ContentError(f"unusable reading plan at {path}: {e}") from e
 
-    plan = d.StudyPlan(
-        **{**raw, "model": BATCHED, "generated_at": dt.datetime.now()}
-    )
+    plan = d.StudyPlan(**{**raw, "model": BATCHED, "generated_at": dt.datetime.now()})
     log.info("serving %s's reading plan from the weekly batch (no LLM call)", date)
     return repo.add_study_plan(plan)
 
@@ -367,8 +365,10 @@ def next_problem(settings: Settings, repo: Repository, date: dt.date) -> d.MathP
                 problem = to_problem(raw, settings, HAND_CURATED, date)
                 return _store(repo, problem, date)
 
-    where = "the curated pool has nothing for a proof day" if mode.is_proof else (
-        "every problem in the curated pool has been served"
+    where = (
+        "the curated pool has nothing for a proof day"
+        if mode.is_proof
+        else ("every problem in the curated pool has been served")
     )
     raise ContentError(
         f"no problem for {date.isoformat()} ({mode.value}): the batch has not landed and "
@@ -921,8 +921,7 @@ def trick_instructions(
     `batch.trick_context` puts this in its payload.
     """
     lines = [
-        f"Topic of the week: {topic}. Give me today's trick from this topic, and its "
-        f"practice set.",
+        f"Topic of the week: {topic}. Give me today's trick from this topic, and its practice set.",
         # The technique route, and the reason the coupling to the rotation is
         # survivable. Stated as a fallback rather than an alternative so the
         # model reaches for it only when it has to.
@@ -1176,9 +1175,7 @@ def next_trick(settings: Settings, repo: Repository, date: dt.date) -> d.TrickRo
     # different one.
     resolved = repo.trick_named(name) if name else None
     if name and resolved is None:
-        log.warning(
-            "the batch's callback trick %r is not in the deck; leaving it unlabelled", name
-        )
+        log.warning("the batch's callback trick %r is not in the deck; leaving it unlabelled", name)
     return _store_trick(repo, date, trick, problems, resolved)
 
 
@@ -1200,9 +1197,7 @@ def _store_trick(
             f"regenerate it — `--trick-context` lists what has been taught"
         ) from e
     assert stored.id is not None
-    return repo.open_trick_round(
-        date, stored.id, problems, callback.id if callback else None
-    )
+    return repo.open_trick_round(date, stored.id, problems, callback.id if callback else None)
 
 
 def grade_challenge(

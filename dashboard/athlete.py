@@ -567,18 +567,22 @@ def investment(
     axes = []
     for stat in feeds.stat:
         if stat.id not in fed:
-            axes.append(p.HexAxis(id=stat.id, label=stat.name, absent=stat.unfed or "no training feeds it"))
+            axes.append(
+                p.HexAxis(id=stat.id, label=stat.name, absent=stat.unfed or "no training feeds it")
+            )
             continue
         if not total:
             axes.append(p.HexAxis(id=stat.id, label=stat.name, absent="nothing logged"))
             continue
-        axes.append(p.HexAxis(
-            id=stat.id,
-            label=stat.name,
-            value=round(minutes[stat.id] / total * 100.0, 1),
-            reading=f"{minutes[stat.id]:,.0f} min"
-            + (f" · {', '.join(sorted(kinds[stat.id]))}" if kinds[stat.id] else ""),
-        ))
+        axes.append(
+            p.HexAxis(
+                id=stat.id,
+                label=stat.name,
+                value=round(minutes[stat.id] / total * 100.0, 1),
+                reading=f"{minutes[stat.id]:,.0f} min"
+                + (f" · {', '.join(sorted(kinds[stat.id]))}" if kinds[stat.id] else ""),
+            )
+        )
 
     if not past:
         note = "no session logged yet"
@@ -661,7 +665,9 @@ def fuel(
 
     def axis(id: str, label: str, item) -> p.HexAxis:
         if item.value is None:
-            return p.HexAxis(id=id, label=label, absent=health.ABSENT_WORDS.get(item.state, "no input"))
+            return p.HexAxis(
+                id=id, label=label, absent=health.ABSENT_WORDS.get(item.state, "no input")
+            )
         return p.HexAxis(id=id, label=label, value=item.value, reading=item.reading)
 
     # Hydration is what went in and what came out: the fluid and the urine,
@@ -699,9 +705,7 @@ def fuel(
 # --- the rest of the profile ---------------------------------------------------
 
 
-def _weight(
-    file: AthleteFile, entries: Sequence[d.HealthEntry], today: dt.date
-) -> p.WeightView:
+def _weight(file: AthleteFile, entries: Sequence[d.HealthEntry], today: dt.date) -> p.WeightView:
     points = [e for e in entries if e.date <= today]
     trend = health.weight_trend([(e.date, e.value) for e in points])
     shown = [e for e in points if e.date > today - dt.timedelta(days=WEIGHT_DAYS)]
@@ -765,7 +769,9 @@ def _watch(repo: Repository, today: dt.date) -> p.Watch:
     return p.Watch(
         resting_hr=mean(HealthMetric.resting_hr, health.ACUTE_DAYS, 3),
         sleep_hours=mean(HealthMetric.sleep_hours, health.CHRONIC_DAYS, health.ACUTE_DAYS),
-        vo2max=p.Figure(value=vo2[-1].value, source=source(vo2), date=vo2[-1].date) if vo2 else None,
+        vo2max=p.Figure(value=vo2[-1].value, source=source(vo2), date=vo2[-1].date)
+        if vo2
+        else None,
     )
 
 
@@ -859,8 +865,12 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
         capacity=capacity(cfg, feeds, days),
         investment=investment(repo.sessions(), feeds, today),
         fuel=fuel(
-            meals, drinks, visits,
-            points(HealthMetric.calories_out), points(HealthMetric.sweat_loss_ml), today,
+            meals,
+            drinks,
+            visits,
+            points(HealthMetric.calories_out),
+            points(HealthMetric.sweat_loss_ml),
+            today,
         ),
         stats=defs,
     )

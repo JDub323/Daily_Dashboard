@@ -189,9 +189,7 @@ def math_archive(cfg: Settings, repo: Repository, today: dt.date) -> api.MathArc
                 # offering a speed bonus on one would price the thing the
                 # proof days exist to not price.
                 par_minutes=(
-                    None
-                    if problem.kind is ProblemKind.proof
-                    else cfg.math.par_for(problem.tier)
+                    None if problem.kind is ProblemKind.proof else cfg.math.par_for(problem.tier)
                 ),
                 delta=deltas.get(attempt.date),
                 late_eligible=attempt.date in eligible,
@@ -226,7 +224,6 @@ def chess_panel(repo: Repository, today: dt.date) -> api.ChessPanel:
         status=attempt.status.value,
         score=attempt.score,
     )
-
 
 
 def spelling_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.SpellingPanel:
@@ -589,9 +586,7 @@ def investigate_panel(
         scrollback=scrollback,
         file_body=investigate.body(on_disk),
         prompt=prompt,
-        rubric=[
-            api.RubricLine(key=c.key, label=c.label, asks=c.asks) for c in investigate.RUBRIC
-        ],
+        rubric=[api.RubricLine(key=c.key, label=c.label, asks=c.asks) for c in investigate.RUBRIC],
         summary=track_summary(repo, Track.investigate),
         delta=repo.rating_delta(Track.investigate, today),
         folders=sorted(
@@ -705,9 +700,7 @@ def _as_if_resumed(
     return [resumed if b.id == entry.id else b for b in breaks]
 
 
-def training_plan(
-    cfg: Settings, repo: Repository, today: dt.date
-) -> api.TrainingPlan | None:
+def training_plan(cfg: Settings, repo: Repository, today: dt.date) -> api.TrainingPlan | None:
     """The camp, as the panel needs it. None when there is no plan file.
 
     Note what is *not* here: anything comparing the plan to the log. The
@@ -880,9 +873,18 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
         repo,
         today,
         feel.Context(
-            sessions=sessions, readiness=entries, hrv=hrv, rhr=rhr, sleep=sleep,
-            sleep_score=sleep_score, battery=battery, stress=stress, sweat=sweat,
-            meals=meals, drinks=drinks, visits=visits,
+            sessions=sessions,
+            readiness=entries,
+            hrv=hrv,
+            rhr=rhr,
+            sleep=sleep,
+            sleep_score=sleep_score,
+            battery=battery,
+            stress=stress,
+            sweat=sweat,
+            meals=meals,
+            drinks=drinks,
+            visits=visits,
         ),
         feels_today,
         week=week,
@@ -933,14 +935,19 @@ def health_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.HealthP
             # so the zoom can draw them -- see the section head in `health.py`
             # for why a panel that refused composites now ships four.
             recovery=health.recovery_score(
-                hrv, rhr, sleep_score, battery, stress, entries, today, feels,
+                hrv,
+                rhr,
+                sleep_score,
+                battery,
+                stress,
+                entries,
+                today,
+                feels,
                 naps=repo.naps_on(today - dt.timedelta(days=1)),
             ),
             load=health.load_score(sessions, plan_open, len(owed), jump, today),
             fuel=health.fuel_score(meals, balance, today, gaps),
-            hydration=health.hydration_score(
-                fluid, sweat_week, visits, caffeine, alcohol, today
-            ),
+            hydration=health.hydration_score(fluid, sweat_week, visits, caffeine, alcohol, today),
             weight_ema=trend[0] if trend else None,
             weight_per_week=trend[1] if trend else None,
             readiness_week=health.readiness_mean(entries, today, health.ACUTE_DAYS),
@@ -1010,8 +1017,7 @@ def todo_panel(cfg: Settings, repo: Repository, today: dt.date) -> api.TodoPanel
     return api.TodoPanel(
         items=repo.todos(include_done_since=today - dt.timedelta(days=14)),
         aliases=[
-            api.TodoAlias(key=key, name=s.name)
-            for key, s in sorted(cfg.todo.subjects.items())
+            api.TodoAlias(key=key, name=s.name) for key, s in sorted(cfg.todo.subjects.items())
         ],
         default_calendar=cfg.todo.class_calendar,
         exam_calendar=cfg.todo.exam_calendar,

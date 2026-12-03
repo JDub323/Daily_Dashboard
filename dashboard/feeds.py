@@ -520,10 +520,14 @@ class Feeds:
         """
         args = [
             "add",
-            "--calendar", calendar,
-            "--title", title,
-            "--when", when,
-            "--details", "url",
+            "--calendar",
+            calendar,
+            "--title",
+            title,
+            "--when",
+            when,
+            "--details",
+            "url",
             "--noprompt",  # belt and braces: stdin is closed anyway
         ]
         if all_day:
@@ -564,8 +568,15 @@ class Feeds:
         """
         end = date + dt.timedelta(days=1)
         tsv = self.gcalcli(
-            "search", title, str(date), str(end),
-            "--tsv", "--details", "id", "--calendar", calendar,
+            "search",
+            title,
+            str(date),
+            str(end),
+            "--tsv",
+            "--details",
+            "id",
+            "--calendar",
+            calendar,
             timeout=self.settings.calendar.write_timeout_seconds,
         )
         rows = _parse_search(tsv)
@@ -592,8 +603,13 @@ class Feeds:
             )
 
         self.gcalcli(
-            "delete", title, str(date), str(end),
-            "--calendar", calendar, "--iamaexpert",
+            "delete",
+            title,
+            str(date),
+            str(end),
+            "--calendar",
+            calendar,
+            "--iamaexpert",
             timeout=self.settings.calendar.write_timeout_seconds,
         )
         self.invalidate("calendar")
@@ -788,9 +804,7 @@ def _parse_search(tsv: str) -> list[SearchRow]:
         parts = line.split("\t")
         if max(index["id"], index["title"]) >= len(parts):
             continue
-        rows.append(
-            SearchRow(id=parts[index["id"]].strip(), title=parts[index["title"]].strip())
-        )
+        rows.append(SearchRow(id=parts[index["id"]].strip(), title=parts[index["title"]].strip()))
     return rows
 
 

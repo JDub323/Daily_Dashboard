@@ -182,8 +182,9 @@ def test_the_quality_row_offers_exactly_what_the_server_takes(tables: dict) -> N
     that looked logged.
     """
     field = api.SessionRequest.model_fields["quality"]
-    bounds = {type(m).__name__: getattr(m, "ge", None) or getattr(m, "le", None)
-              for m in field.metadata}
+    bounds = {
+        type(m).__name__: getattr(m, "ge", None) or getattr(m, "le", None) for m in field.metadata
+    }
     assert tables["quality"] == [1, 2, 3, 4, 5]
     assert bounds == {"Ge": 1, "Le": 5}
 

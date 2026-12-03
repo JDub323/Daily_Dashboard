@@ -28,20 +28,51 @@ import re
 from typing import NamedTuple
 
 WEEKDAYS = {
-    "monday": 0, "mon": 0,
-    "tuesday": 1, "tue": 1, "tues": 1,
-    "wednesday": 2, "wed": 2, "weds": 2,
-    "thursday": 3, "thu": 3, "thur": 3, "thurs": 3,
-    "friday": 4, "fri": 4,
-    "saturday": 5, "sat": 5,
-    "sunday": 6, "sun": 6,
+    "monday": 0,
+    "mon": 0,
+    "tuesday": 1,
+    "tue": 1,
+    "tues": 1,
+    "wednesday": 2,
+    "wed": 2,
+    "weds": 2,
+    "thursday": 3,
+    "thu": 3,
+    "thur": 3,
+    "thurs": 3,
+    "friday": 4,
+    "fri": 4,
+    "saturday": 5,
+    "sat": 5,
+    "sunday": 6,
+    "sun": 6,
 }
 
 MONTHS = {
-    "january": 1, "jan": 1, "february": 2, "feb": 2, "march": 3, "mar": 3,
-    "april": 4, "apr": 4, "may": 5, "june": 6, "jun": 6, "july": 7, "jul": 7,
-    "august": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
-    "october": 10, "oct": 10, "november": 11, "nov": 11, "december": 12, "dec": 12,
+    "january": 1,
+    "jan": 1,
+    "february": 2,
+    "feb": 2,
+    "march": 3,
+    "mar": 3,
+    "april": 4,
+    "apr": 4,
+    "may": 5,
+    "june": 6,
+    "jun": 6,
+    "july": 7,
+    "jul": 7,
+    "august": 8,
+    "aug": 8,
+    "september": 9,
+    "sep": 9,
+    "sept": 9,
+    "october": 10,
+    "oct": 10,
+    "november": 11,
+    "nov": 11,
+    "december": 12,
+    "dec": 12,
 }
 
 # Words that only ever glued the date to the title. Stripped from the edges of
@@ -53,8 +84,17 @@ MONTHS = {
 # trailing noise -- "Thornhill Chapter 3 due thursday" wants to be filed as
 # "Thornhill Chapter 3", not as "Thornhill Chapter 3 due".
 FILLERS = (
-    "on", "at", "from", "this", "the", "for", "of", "starting", "starts",
-    "due", "by",
+    "on",
+    "at",
+    "from",
+    "this",
+    "the",
+    "for",
+    "of",
+    "starting",
+    "starts",
+    "due",
+    "by",
 )
 
 # A leading verb. "add" is the one the box is documented with; the others cost
@@ -74,9 +114,7 @@ TIME_ONE = re.compile(rf"\b(?:at\s+)?{_T}\b", re.I)
 
 ISO_DATE = re.compile(r"\b(\d{4})-(\d{1,2})-(\d{1,2})\b")
 NUM_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\b")
-MONTH_DATE = re.compile(
-    rf"\b({'|'.join(MONTHS)})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.I
-)
+MONTH_DATE = re.compile(rf"\b({'|'.join(MONTHS)})\.?\s+(\d{{1,2}})(?:st|nd|rd|th)?\b", re.I)
 DATE_MONTH = re.compile(
     rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?({'|'.join(MONTHS)})\.?\b", re.I
 )
@@ -227,8 +265,10 @@ def _extract_date(text: str, today: dt.date) -> tuple[str, dt.date, bool]:
 
     for pattern, order in ((MONTH_DATE, "md"), (DATE_MONTH, "dm")):
         if match := pattern.search(text):
-            name, day = (match.group(1), match.group(2)) if order == "md" else (
-                match.group(2), match.group(1)
+            name, day = (
+                (match.group(1), match.group(2))
+                if order == "md"
+                else (match.group(2), match.group(1))
             )
             if (date := _safe_date(today.year, MONTHS[name.lower()], int(day))) is not None:
                 if date < today:

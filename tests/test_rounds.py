@@ -30,8 +30,15 @@ DATE = TODAY.isoformat()
 YESTERDAY = TODAY - dt.timedelta(days=1)
 
 SPAR = {
-    "opponent": "Sam", "strength": 3, "rounds": 3, "round_s": 120, "offense": 4,
-    "defense": 3, "cardio": 2, "head": "1-2", "film": "https://youtu.be/abc123xyz",
+    "opponent": "Sam",
+    "strength": 3,
+    "rounds": 3,
+    "round_s": 120,
+    "offense": 4,
+    "defense": 3,
+    "cardio": 2,
+    "head": "1-2",
+    "film": "https://youtu.be/abc123xyz",
     "note": "kept my range in round one",
 }
 
@@ -42,8 +49,14 @@ def session(**fields) -> dict:
 
 def clocked(mode: str = "mitts", n: int = 1, seconds: int = 120) -> list[dict]:
     return [
-        {"mode": mode, "seconds": seconds, "planned": 120, "started": "17:0" + str(i),
-         "card": "mitts_range", "source": "clock"}
+        {
+            "mode": mode,
+            "seconds": seconds,
+            "planned": 120,
+            "started": "17:0" + str(i),
+            "card": "mitts_range",
+            "source": "clock",
+        }
         for i in range(n)
     ]
 
@@ -104,29 +117,41 @@ def _migrate_and_check(conn: sqlite3.Connection) -> None:
         if version > 41:
             break
         conn.executescript(f"BEGIN;\n{sql}\nPRAGMA user_version = {version};\nCOMMIT;")
-    conn.execute("INSERT INTO feel_log (id, date, hour, energy, mood) VALUES (1, ?, 9, 2, 3)", (DATE,))
+    conn.execute(
+        "INSERT INTO feel_log (id, date, hour, energy, mood) VALUES (1, ?, 9, 2, 3)", (DATE,)
+    )
     conn.execute("INSERT INTO feel_tag VALUES (1, 'drained', NULL), (1, 'headache', 2)")
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO feel_tag VALUES (1, 'neck', 1)")
 
     assert schema.migrate(conn) >= 1
     assert sorted(conn.execute("SELECT tag, severity FROM feel_tag").fetchall()) == [
-        ("drained", None), ("headache", 2),
+        ("drained", None),
+        ("headache", 2),
     ]
     conn.execute("INSERT INTO feel_tag VALUES (1, 'neck', 1)")
     with pytest.raises(sqlite3.IntegrityError):
-        conn.execute("INSERT INTO round_log (session_id, n, mode, seconds, source) "
-                     "VALUES (1, 1, 'uppercut', 60, 'clock')")
+        conn.execute(
+            "INSERT INTO round_log (session_id, n, mode, seconds, source) "
+            "VALUES (1, 1, 'uppercut', 60, 'clock')"
+        )
 
 
 def test_rounds_and_spars_go_with_their_session(client, repo) -> None:
-    panel = client.post("/api/session", json=session(
-        kind="sparring", rounds=clocked("spar", 3), spars=[SPAR],
-    )).json()
+    panel = client.post(
+        "/api/session",
+        json=session(
+            kind="sparring",
+            rounds=clocked("spar", 3),
+            spars=[SPAR],
+        ),
+    ).json()
     session_id = panel["sessions_today"][0]["id"]
     box = panel["boxing"]
     assert [(r["n"], r["mode"], r["session_id"]) for r in box["rounds_today"]] == [
-        (1, "spar", session_id), (2, "spar", session_id), (3, "spar", session_id),
+        (1, "spar", session_id),
+        (2, "spar", session_id),
+        (3, "spar", session_id),
     ]
     assert box["rounds_by_day"] == {DATE: {"spar": 3}}
     assert [(s["opponent"], s["head"], s["film"]) for s in box["spars_recent"]] == [
@@ -175,8 +200,16 @@ def test_the_film_link_comes_later(client) -> None:
     assert got.json()["boxing"]["spars_recent"][0]["film"] == link
     cleared = client.post("/api/spar/film", json={"date": DATE, "spar_id": spar_id, "film": ""})
     assert cleared.json()["boxing"]["spars_recent"][0]["film"] is None
-    assert client.post("/api/spar/film", json={"date": DATE, "spar_id": 999, "film": link}).status_code == 404
-    assert client.post("/api/spar/film", json={"date": DATE, "spar_id": spar_id, "film": "nope"}).status_code == 422
+    assert (
+        client.post("/api/spar/film", json={"date": DATE, "spar_id": 999, "film": link}).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            "/api/spar/film", json={"date": DATE, "spar_id": spar_id, "film": "nope"}
+        ).status_code
+        == 422
+    )
 
 
 def test_a_touch_spar_is_not_a_spar_but_a_spar_card_always_is(repo) -> None:
@@ -186,7 +219,8 @@ def test_a_touch_spar_is_not_a_spar_but_a_spar_card_always_is(repo) -> None:
     repo.add_session(TODAY - dt.timedelta(days=3), "sparring", 8, 20, focus="sparring.full")
     repo.add_session(TODAY - dt.timedelta(days=4), "sparring", 8, 20)
     assert repo.spar_days(TODAY - dt.timedelta(days=6), TODAY) == [
-        TODAY - dt.timedelta(days=4), TODAY - dt.timedelta(days=3),
+        TODAY - dt.timedelta(days=4),
+        TODAY - dt.timedelta(days=3),
     ]
     from dashboard.models.boxing import SparEntry
 
@@ -237,13 +271,18 @@ def test_a_broken_cards_file_is_said_on_the_panel_not_raised(settings, repo, tmp
     not stop a meal being logged."""
     bad = tmp_path / "rounds.toml"
     bad.write_text('[[card]]\nid = "x"\nname = "X"\nmode = "bag"\n', encoding="utf-8")
-    cfg = settings.model_copy(update={"paths": settings.paths.model_copy(update={"rounds": str(bad)})})
+    cfg = settings.model_copy(
+        update={"paths": settings.paths.model_copy(update={"rounds": str(bad)})}
+    )
     panel = rounds.panel(cfg, repo, TODAY)
     assert panel.cards == [] and panel.cards_error and "rounds.toml" in panel.cards_error
 
 
 def test_two_cards_cannot_share_an_id(tmp_path) -> None:
-    card = '[[card]]\nid = "same"\nname = "One"\nmode = "bag"\nrounds = 1\nround_s = 60\nrest_s = 0\nevery = "go"\n'
+    card = (
+        '[[card]]\nid = "same"\nname = "One"\nmode = "bag"\n'
+        'rounds = 1\nround_s = 60\nrest_s = 0\nevery = "go"\n'
+    )
     path = tmp_path / "rounds.toml"
     path.write_text(card + card, encoding="utf-8")
     with pytest.raises(ValueError, match="used twice"):
@@ -266,7 +305,9 @@ def test_the_presets_are_the_bouts_then_the_circuit_then_the_file(settings, repo
     assert panel.spar_max == 3
 
 
-def test_no_athlete_file_means_no_bout_presets_and_the_clubs_rule(settings, repo, tmp_path, monkeypatch) -> None:
+def test_no_athlete_file_means_no_bout_presets_and_the_clubs_rule(
+    settings, repo, tmp_path, monkeypatch
+) -> None:
     monkeypatch.setattr(rounds, "athlete_path", lambda cfg: tmp_path / "absent.toml")
     panel = rounds.panel(settings, repo, TODAY)
     assert all(p.source == "cards" for p in panel.presets)
@@ -283,7 +324,9 @@ def test_the_first_ping_after_a_spar_asks_about_headache_and_neck(settings, repo
     repo.draw_pings(TODAY, ["12:00", "17:30"])
     noon = dt.datetime.combine(TODAY, dt.time(12, 0))
     feel.tick(cfg, repo, noon, lambda _c, _r, body: sent.append(body) or 1)
-    feel.tick(cfg, repo, noon.replace(hour=17, minute=30), lambda _c, _r, body: sent.append(body) or 1)
+    feel.tick(
+        cfg, repo, noon.replace(hour=17, minute=30), lambda _c, _r, body: sent.append(body) or 1
+    )
     assert "headache" in sent[0]["body"] and "neck" in sent[0]["body"]
     assert "headache" not in sent[1]["body"]
 
@@ -314,8 +357,11 @@ def phone() -> dict:
     if node is None:  # pragma: no cover - a machine without Node
         pytest.skip("node is not on PATH")
     done = subprocess.run(
-        [node, "--input-type=module", "-e", SCRIPT], cwd=ROOT, capture_output=True,
-        text=True, check=False,
+        [node, "--input-type=module", "-e", SCRIPT],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)

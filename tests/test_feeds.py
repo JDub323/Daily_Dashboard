@@ -577,9 +577,7 @@ def test_search_rows_are_read_when_id_leads_the_header():
 def test_search_rows_are_read_whatever_the_column_order():
     """Header-driven means header-driven. The point of reading the names is
     that a gcalcli release may reorder the columns and this still works."""
-    rows = feeds._parse_search(
-        "title\tid\tstart_date\n" "Chapter 3\tabc123\t2026-08-25\n"
-    )
+    rows = feeds._parse_search("title\tid\tstart_date\nChapter 3\tabc123\t2026-08-25\n")
     assert [(r.id, r.title) for r in rows] == [("abc123", "Chapter 3")]
 
 
@@ -601,9 +599,7 @@ def test_a_delete_is_refused_when_the_search_matches_more_than_its_event(fetcher
 
     def run(self, args, *, timeout=None):
         calls.append(tuple(args))
-        out = SEARCH_TSV + (
-            "zz9\t2027-08-25\t\t2027-08-26\t\tReading 01 — Operating Systems\n"
-        )
+        out = SEARCH_TSV + ("zz9\t2027-08-25\t\t2027-08-26\t\tReading 01 — Operating Systems\n")
         return subprocess.CompletedProcess(args=list(args), returncode=0, stdout=out, stderr="")
 
     monkeypatch.setattr(feeds.Feeds, "_run_gcalcli", run)

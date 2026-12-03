@@ -198,9 +198,7 @@ a time.
 """
 
 
-def render_pages(
-    pdf: Path, first: int, last: int, out: Path, dpi: int = RENDER_DPI
-) -> list[Path]:
+def render_pages(pdf: Path, first: int, last: int, out: Path, dpi: int = RENDER_DPI) -> list[Path]:
     """Render 1-based PDF pages to PNGs and return the files written.
 
     This exists because reading the book is the one step of the proof days that

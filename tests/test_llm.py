@@ -507,12 +507,21 @@ def test_claude_code_runs_without_the_api_key(monkeypatch):
     variable is set, and the server has it from .env."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-live")
     seen: dict = {}
-    _code_run(monkeypatch, {"subtype": "success", "result": '{"ok": true}',
-                            "usage": {"input_tokens": 500, "output_tokens": 40}}, seen)
+    _code_run(
+        monkeypatch,
+        {
+            "subtype": "success",
+            "result": '{"ok": true}',
+            "usage": {"input_tokens": 500, "output_tokens": 40},
+        },
+        seen,
+    )
     cfg = settings(backend="claude-code")
     m = llm.Metrics()
 
-    assert llm.json_call(cfg, "be terse", "grade", model="claude-haiku-4-5", metrics=m) == {"ok": True}
+    assert llm.json_call(cfg, "be terse", "grade", model="claude-haiku-4-5", metrics=m) == {
+        "ok": True
+    }
     assert "ANTHROPIC_API_KEY" not in seen["env"]
     assert seen["input"] == "grade"
     assert seen["cmd"][seen["cmd"].index("--system-prompt") + 1] == "be terse"
@@ -522,14 +531,24 @@ def test_claude_code_runs_without_the_api_key(monkeypatch):
 
 def test_a_claude_code_run_costs_no_money_but_keeps_its_tokens():
     m = llm.Metrics(input_tokens=1000, output_tokens=100)
-    rec = llm.record(kind="word", date=dt.date(2026, 11, 29), model="claude-sonnet-5",
-                     started=0.0, settings=settings(backend="claude-code"), metrics=m, ok=True)
+    rec = llm.record(
+        kind="word",
+        date=dt.date(2026, 11, 29),
+        model="claude-sonnet-5",
+        started=0.0,
+        settings=settings(backend="claude-code"),
+        metrics=m,
+        ok=True,
+    )
     assert rec.est_cost_usd == 0.0
     assert rec.metrics.input_tokens == 1000
 
 
 def test_a_failed_claude_code_run_is_an_llm_error(monkeypatch):
-    _code_run(monkeypatch, {"subtype": "error_max_turns", "is_error": True,
-                            "result": "usage limit reached"}, {})
+    _code_run(
+        monkeypatch,
+        {"subtype": "error_max_turns", "is_error": True, "result": "usage limit reached"},
+        {},
+    )
     with pytest.raises(llm.LlmError, match="usage limit"):
         llm.call(settings(backend="claude-code"), "sys", "user")

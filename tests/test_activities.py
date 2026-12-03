@@ -29,9 +29,7 @@ from dashboard.db import Database, Repository
 from dashboard.models import domain as d
 from dashboard.models.common import SessionKind, ValueSource
 
-FIXTURE = json.loads(
-    (Path(__file__).parent / "fixtures" / "garmin_activities.json").read_text()
-)
+FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "garmin_activities.json").read_text())
 LISTED = FIXTURE["list"]
 DETAIL = FIXTURE["detail"]
 
@@ -82,9 +80,7 @@ class FakeConnect:
 def test_an_activity_reads_its_clock_its_heart_and_its_effect():
     record = garmin.activity_record(entry(RUN))
     assert record is not None
-    assert (record.id, record.date, record.started, record.type) == (
-        RUN, NOV10, "07:45", "running"
-    )
+    assert (record.id, record.date, record.started, record.type) == (RUN, NOV10, "07:45", "running")
     assert record.seconds == 694
     assert record.minutes == 12  # 11m34s rounds to the nearest minute
     assert (record.avg_hr, record.max_hr, record.calories) == (139, 171, 143)
@@ -227,7 +223,9 @@ def test_the_daily_sync_pulls_activities_over_the_same_window(settings, repo):
     wrote = garmin.sync(settings, repo, NOV17, days=3, client=FakeConnect())
     assert wrote == 5
     assert {a.date for a in repo.activities_between(dt.date(2026, 11, 1), NOV17)} == {
-        dt.date(2026, 11, 15), NOV16, NOV17
+        dt.date(2026, 11, 15),
+        NOV16,
+        NOV17,
     }
 
 
@@ -255,30 +253,29 @@ def session(
     linked: int | None = None,
 ) -> d.TrainingSession:
     return d.TrainingSession(
-        id=sid, date=date, kind=kind, rpe=6, minutes=minutes, started=started,
+        id=sid,
+        date=date,
+        kind=kind,
+        rpe=6,
+        minutes=minutes,
+        started=started,
         garmin_activity_id=linked,
     )
 
 
 def test_a_session_overlapping_its_activity_is_that_activity():
     # The lift started at 19:13; he logged the session from after the warm-up.
-    pairs = activities.pairs(
-        [watch(LIFT)], [session(1, NOV16, SessionKind.strength, "19:20", 20)]
-    )
+    pairs = activities.pairs([watch(LIFT)], [session(1, NOV16, SessionKind.strength, "19:20", 20)])
     assert pairs == [(LIFT, 1)]
 
 
 def test_the_wrong_kind_is_never_matched():
-    pairs = activities.pairs(
-        [watch(LIFT)], [session(1, NOV16, SessionKind.roadwork, "19:20", 20)]
-    )
+    pairs = activities.pairs([watch(LIFT)], [session(1, NOV16, SessionKind.roadwork, "19:20", 20)])
     assert pairs == []
 
 
 def test_the_morning_session_does_not_claim_the_evening_activity():
-    pairs = activities.pairs(
-        [watch(LIFT)], [session(1, NOV16, SessionKind.strength, "07:00", 60)]
-    )
+    pairs = activities.pairs([watch(LIFT)], [session(1, NOV16, SessionKind.strength, "07:00", 60)])
     assert pairs == []
 
 
@@ -298,13 +295,16 @@ def test_a_session_with_no_clock_is_matched_only_when_nothing_else_could_be():
     day with one strength activity is plainly that activity; one cardio
     session on a day with two cardio activities is a coin toss, and a coin
     toss is not a link."""
-    assert activities.pairs(
-        [watch(LIFT)], [session(1, NOV16, SessionKind.strength, None)]
-    ) == [(LIFT, 1)]
-    assert activities.pairs(
-        [watch(CARDIO_AM), watch(CARDIO_PM)],
-        [session(1, NOV17, SessionKind.conditioning, None)],
-    ) == []
+    assert activities.pairs([watch(LIFT)], [session(1, NOV16, SessionKind.strength, None)]) == [
+        (LIFT, 1)
+    ]
+    assert (
+        activities.pairs(
+            [watch(CARDIO_AM), watch(CARDIO_PM)],
+            [session(1, NOV17, SessionKind.conditioning, None)],
+        )
+        == []
+    )
 
 
 def test_a_link_is_never_stolen():
@@ -351,8 +351,12 @@ def test_the_panel_lists_todays_activities_with_their_claims(client, recorded):
 def test_a_claim_is_one_tap_when_the_watch_asked(client, recorded):
     panel = client.post(
         "/api/session/claim",
-        json={"date": "2026-11-10", "activity_id": RUN, "kind": "roadwork",
-              "focus": "cardio.steady.run"},
+        json={
+            "date": "2026-11-10",
+            "activity_id": RUN,
+            "kind": "roadwork",
+            "focus": "cardio.steady.run",
+        },
     ).json()
     [made] = panel["sessions_today"]
     assert (made["minutes"], made["rpe"], made["started"]) == (12, 3, "07:45")
@@ -397,8 +401,12 @@ def test_claiming_an_activity_that_is_not_there_is_a_404(client, recorded):
 def test_a_claim_focus_that_contradicts_its_kind_is_a_422(client, recorded):
     response = client.post(
         "/api/session/claim",
-        json={"date": "2026-11-10", "activity_id": RUN, "kind": "boxing",
-              "focus": "cardio.steady.run"},
+        json={
+            "date": "2026-11-10",
+            "activity_id": RUN,
+            "kind": "boxing",
+            "focus": "cardio.steady.run",
+        },
     )
     assert response.status_code == 422
 
@@ -408,8 +416,13 @@ def test_a_hand_logged_session_joins_the_activity_it_was(client, recorded):
     minutes and RPE stand, and the link brings the heart rate."""
     panel = client.post(
         "/api/session",
-        json={"date": "2026-11-10", "kind": "conditioning", "rpe": 7, "minutes": 22,
-              "started": "17:20"},
+        json={
+            "date": "2026-11-10",
+            "kind": "conditioning",
+            "rpe": 7,
+            "minutes": 22,
+            "started": "17:20",
+        },
     ).json()
     [made] = panel["sessions_today"]
     assert made["garmin_activity_id"] == HIIT

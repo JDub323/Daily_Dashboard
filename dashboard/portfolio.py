@@ -56,8 +56,15 @@ COLUMNS: dict[str, str] = {
     "type": "account_type",
 }
 
-MONEY_FIELDS = ("last_price", "last_change", "value", "day_gain", "total_gain",
-                "cost_basis", "avg_cost")
+MONEY_FIELDS = (
+    "last_price",
+    "last_change",
+    "value",
+    "day_gain",
+    "total_gain",
+    "cost_basis",
+    "avg_cost",
+)
 PERCENT_FIELDS = ("day_gain_pct", "total_gain_pct", "pct_of_account")
 
 # Rows that are real lines in the export but not securities. Matched on the
@@ -238,8 +245,9 @@ def load(path: Path) -> Portfolio:
     as_of = dt.datetime.fromtimestamp(path.stat().st_mtime)
     header_at = _find_header(rows)
     if header_at is None:
-        return Portfolio(warnings=["no header row: expected a line with Symbol and Quantity"],
-                         as_of=as_of)
+        return Portfolio(
+            warnings=["no header row: expected a line with Symbol and Quantity"], as_of=as_of
+        )
 
     columns = [COLUMNS.get(_key(cell)) for cell in rows[header_at]]
     if "symbol" not in columns:
@@ -247,7 +255,7 @@ def load(path: Path) -> Portfolio:
 
     positions: list[Position] = []
     warnings: list[str] = []
-    for offset, row in enumerate(rows[header_at + 1:], start=header_at + 2):
+    for offset, row in enumerate(rows[header_at + 1 :], start=header_at + 2):
         # The disclaimer block: a blank line, then prose in a single field.
         # Stopping on it rather than trying to parse it is what lets a raw
         # export work unedited.

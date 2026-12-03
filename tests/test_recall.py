@@ -22,8 +22,15 @@ _ids = itertools.count(1)
 
 def meal(slug, date=DAY, hour=12, minute=None, flags=(), recalled=False, size="medium", quality=4):
     return d.MealLog(
-        id=next(_ids), date=date, hour=hour, minute=minute, size=size, quality=quality,
-        preset=slug, flags=list(flags), recalled=recalled,
+        id=next(_ids),
+        date=date,
+        hour=hour,
+        minute=minute,
+        size=size,
+        quality=quality,
+        preset=slug,
+        flags=list(flags),
+        recalled=recalled,
     )
 
 
@@ -56,11 +63,11 @@ def test_a_remembered_hour_is_read_at_its_half():
 
 def test_choices_lean_to_the_weekday_and_break_ties_on_the_latest():
     history = [
-        meal("salad", ago(7), hour=13),      # a Tuesday: counts twice
+        meal("salad", ago(7), hour=13),  # a Tuesday: counts twice
         meal("tso", ago(2), hour=13),
         meal("tso", ago(3), hour=13),
         meal("chicken_sp", ago(1), hour=13),
-        meal("eggs", ago(1), hour=9),        # breakfast's, not lunch's
+        meal("eggs", ago(1), hour=9),  # breakfast's, not lunch's
     ]
     slots = recall.spans(NUDGES)
     got = recall.choices(history, slots, "lunch", DAY, {"tso": "tso’s chicken"})
@@ -70,8 +77,13 @@ def test_choices_lean_to_the_weekday_and_break_ties_on_the_latest():
 
 def test_a_variation_is_named_with_its_parent():
     slots = recall.spans(NUDGES)
-    got = recall.choices([meal("tso.no_sp", ago(1), hour=19)], slots, "dinner", DAY,
-                         {"tso": "tso’s chicken", "tso.no_sp": "no sp"})
+    got = recall.choices(
+        [meal("tso.no_sp", ago(1), hour=19)],
+        slots,
+        "dinner",
+        DAY,
+        {"tso": "tso’s chicken", "tso.no_sp": "no sp"},
+    )
     assert got[0].label == "tso’s chicken · no sp"
 
 
@@ -92,11 +104,17 @@ def test_the_usual_hour_ignores_recalled_meals():
 def test_an_ate_takes_the_plates_learned_fills_or_a_plain_plate():
     named = [meal("salad", ago(i), size="large", quality=5, flags=["protein"]) for i in (1, 2)]
     assert recall.meal_for("salad", named) == {
-        "preset": "salad", "size": "large", "quality": 5, "flags": ["protein"],
+        "preset": "salad",
+        "size": "large",
+        "quality": 5,
+        "flags": ["protein"],
     }
     assert recall.meal_for("salad.extra", named)["size"] == "large"  # borrows its parent's
     assert recall.meal_for("new", named) == {
-        "preset": "new", "size": "medium", "quality": 3, "flags": [],
+        "preset": "new",
+        "size": "medium",
+        "quality": 3,
+        "flags": [],
     }
 
 
@@ -117,6 +135,7 @@ def test_a_skipped_slot_counts_toward_meals_logged():
     meals = [meal("eggs", DAY, hour=9)]
     plain = health.fuel_score(meals, None, DAY)
     answered = health.fuel_score(meals, None, DAY, {DAY: {"lunch": GapAnswer.skipped}})
+
     def said(zone):
         return {i.key: i.reading for i in zone.inputs}["meals"]
 
@@ -138,30 +157,47 @@ def test_answering_again_replaces_and_a_resend_changes_nothing(repo):
 
 
 def test_deleting_the_meal_reopens_the_slot(repo):
-    repo.answer_gap(DAY, "dinner", GapAnswer.ate,
-                    {"preset": "tso", "hour": 19, "size": "medium", "quality": 3, "flags": []})
+    repo.answer_gap(
+        DAY,
+        "dinner",
+        GapAnswer.ate,
+        {"preset": "tso", "hour": 19, "size": "medium", "quality": 3, "flags": []},
+    )
     repo.delete_meal(repo.meals_on(DAY)[0].id)
     assert repo.meal_gaps(DAY, DAY) == {}
 
 
 def test_the_route_logs_yesterdays_plate_and_drops_its_row(client):
     today = DAY + dt.timedelta(days=1)
-    client.post("/api/meal", json={"date": DAY.isoformat(), "hour": 9, "size": "small",
-                                   "quality": 5, "preset": "eggs"})
+    client.post(
+        "/api/meal",
+        json={"date": DAY.isoformat(), "hour": 9, "size": "small", "quality": 5, "preset": "eggs"},
+    )
     before = client.get("/api/health", params={"date": today.isoformat()}).json()
     assert [gap["slot"] for gap in before["yesterday"]] == ["lunch", "dinner"]
 
-    panel = client.post("/api/meal/recall", json={
-        "date": DAY.isoformat(), "slot": "lunch", "answer": "ate", "preset": "eggs",
-    }).json()
+    panel = client.post(
+        "/api/meal/recall",
+        json={
+            "date": DAY.isoformat(),
+            "slot": "lunch",
+            "answer": "ate",
+            "preset": "eggs",
+        },
+    ).json()
     assert [gap["slot"] for gap in panel["yesterday"]] == ["dinner"]
     # Logged at the hour the row said it usually is.
     said = next(gap["hour"] for gap in before["yesterday"] if gap["slot"] == "lunch")
     logged = client.get("/api/health", params={"date": DAY.isoformat()}).json()["meals_today"]
     assert [m["hour"] for m in logged if m["recalled"]] == [said]
-    panel = client.post("/api/meal/recall", json={
-        "date": DAY.isoformat(), "slot": "dinner", "answer": "unknown",
-    }).json()
+    panel = client.post(
+        "/api/meal/recall",
+        json={
+            "date": DAY.isoformat(),
+            "slot": "dinner",
+            "answer": "unknown",
+        },
+    ).json()
     assert panel["yesterday"] == []
 
 

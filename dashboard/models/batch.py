@@ -139,5 +139,3 @@ class TrickSet(Base):
 
     problems: list[BatchTrickProblem] = Field(min_length=2, max_length=20)
     generated_at: dt.datetime | None = None
-
-

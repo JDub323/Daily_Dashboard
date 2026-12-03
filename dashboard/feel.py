@@ -136,8 +136,12 @@ def ping_states(
             state = "missed"
         out.append(
             api.FeelPing(
-                slot=slot, name=window.name, start=window.start, end=window.end,
-                state=state, sent=sent,
+                slot=slot,
+                name=window.name,
+                start=window.start,
+                end=window.end,
+                state=state,
+                sent=sent,
             )
         )
     return out
@@ -213,9 +217,7 @@ def _tick(cfg: Any, repo: Any, now: dt.datetime, send: Sender | None = None) -> 
             continue
         if clock_minutes(due) <= minute <= end:
             sparred = slot == 0 and rounds.sparred_on(repo, today - dt.timedelta(days=1))
-            reached = (send or send_all)(
-                cfg, repo, message(window, today, slot, sparred=sparred)
-            )
+            reached = (send or send_all)(cfg, repo, message(window, today, slot, sparred=sparred))
             if reached == UNREACHABLE:
                 log.warning("feel ping %s: no phone reached, will retry", window.name)
                 continue
@@ -249,8 +251,9 @@ def ate_since(meals: Sequence[d.MealLog], since: int, until: int) -> bool:
     return False
 
 
-def meal_message(nudge: Any, date: dt.date, slot: int,
-                 named: tuple[str, str, Any] | None = None) -> dict[str, str]:
+def meal_message(
+    nudge: Any, date: dt.date, slot: int, named: tuple[str, str, Any] | None = None
+) -> dict[str, str]:
     """What a meal nudge says. Tapping it opens the eat tab on the meals.
 
     `named` is `(slug, label, menu item)` when his usual plate for this meal
@@ -316,8 +319,9 @@ nudge goes at the `at` in config.toml."""
 MIN_ANY = 3
 
 
-def usual_minutes(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
-                  weekday: int | None) -> list[int]:
+def usual_minutes(
+    meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int, weekday: int | None
+) -> list[int]:
     """When this meal was first eaten on each past day (of `weekday`, if
     given). A meal is this nudge's if it falls between its `since` and the
     next nudge's; a remembered hour is taken at its half; a snack is not one."""
@@ -335,8 +339,7 @@ def usual_minutes(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
     return list(first.values())
 
 
-def meal_due(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
-             date: dt.date) -> int:
+def meal_due(meals: Sequence[d.MealLog], nudges: Sequence[Any], slot: int, date: dt.date) -> int:
     """The minute a nudge goes on `date`: `AFTER_MIN` past the median time
     this meal is first eaten on that weekday, else on any day, else the
     config's `at`. Never before its window opens."""
@@ -546,12 +549,27 @@ def _tone(dev: float) -> str:
     return "hi" if dev >= 2 else "mid" if dev >= OFF_DEV else "lo"
 
 
-def _signal(key: str, label: str, value: str, normal: str | None, tag: str, dev: float,
-            note: str | None = None, *, check: bool = False) -> api.FeelSignal:
+def _signal(
+    key: str,
+    label: str,
+    value: str,
+    normal: str | None,
+    tag: str,
+    dev: float,
+    note: str | None = None,
+    *,
+    check: bool = False,
+) -> api.FeelSignal:
     dev = round(max(0.0, dev), 2)
     return api.FeelSignal(
-        key=key, label=label, value=value, normal=normal, tag=tag, dev=dev,
-        tone="check" if check and dev >= OFF_DEV / 2 else _tone(dev), note=note,
+        key=key,
+        label=label,
+        value=value,
+        normal=normal,
+        tag=tag,
+        dev=dev,
+        tone="check" if check and dev >= OFF_DEV / 2 else _tone(dev),
+        note=note,
     )
 
 
@@ -618,9 +636,12 @@ def _load_pair(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     ]
     heaviest = sum(pair) > 0 and sum(pair) >= max(pairs)
     return _signal(
-        "load2", "training, last two days",
+        "load2",
+        "training, last two days",
         f"{_day(two)} {pair[0]:.0f} · {_day(one)} {pair[1]:.0f}",
-        f"{normal:.0f} a day", tag, ratio - 1.0,
+        f"{normal:.0f} a day",
+        tag,
+        ratio - 1.0,
         "the heaviest two days in four weeks" if heaviest else None,
     )
 
@@ -640,8 +661,15 @@ def _week(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
         else None
     )
     tag = f"{ratio:.1f}×" if ratio >= 1.2 else "lighter" if ratio < 0.8 else "level"
-    return _signal("week", "this week vs last", f"{week:,.0f}", f"{prev:,.0f} last week",
-                   tag, ratio - 1.0, note)
+    return _signal(
+        "week",
+        "this week vs last",
+        f"{week:,.0f}",
+        f"{prev:,.0f} last week",
+        tag,
+        ratio - 1.0,
+        note,
+    )
 
 
 def _heart(ctx: Context, entry: d.FeelLog, *, rhr: bool) -> api.FeelSignal | None:
@@ -667,12 +695,20 @@ def _heart(ctx: Context, entry: d.FeelLog, *, rhr: bool) -> api.FeelSignal | Non
         if rhr and run >= 2
         else None
     )
-    return _signal("rhr" if rhr else "hrv", "resting HR" if rhr else "overnight HRV", value,
-                   _num(mean), tag, dev, note)
+    return _signal(
+        "rhr" if rhr else "hrv",
+        "resting HR" if rhr else "overnight HRV",
+        value,
+        _num(mean),
+        tag,
+        dev,
+        note,
+    )
 
 
-def _scalar_low(ctx: Context, entry: d.FeelLog, key: str, label: str, unit: str,
-                fallback_sd: float) -> api.FeelSignal | None:
+def _scalar_low(
+    ctx: Context, entry: d.FeelLog, key: str, label: str, unit: str, fallback_sd: float
+) -> api.FeelSignal | None:
     """Sleep and Body Battery: the lower of the last two readings against your
     own normal, or against the week with a fixed spread while the series is
     too young for one."""
@@ -713,11 +749,15 @@ def _felt(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
         note = f"you said you slept badly; the watch scored it {score:.0f}"
     else:
         tag = "slept badly" if said <= 2 else "fine"
-    recent = [r.sleep_quality for r in ctx.readiness
-              if entry.date - dt.timedelta(days=14) <= r.date < entry.date]
+    recent = [
+        r.sleep_quality
+        for r in ctx.readiness
+        if entry.date - dt.timedelta(days=14) <= r.date < entry.date
+    ]
     normal = f"{statistics.fmean(recent):.1f} usually" if recent else None
-    return _signal("felt", "sleep, as you rated it", f"{said} / 5 this morning", normal,
-                   tag, dev, note)
+    return _signal(
+        "felt", "sleep, as you rated it", f"{said} / 5 this morning", normal, tag, dev, note
+    )
 
 
 def _stress(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
@@ -733,8 +773,14 @@ def _stress(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     mean, spread = baseline
     high = max(value for _, value in two)
     dev = (high - mean) / spread
-    return _signal("stress", "watch stress", " · ".join(f"{_day(k)} {_num(v)}" for k, v in two),
-                   _num(mean), "was high" if dev >= OFF_DEV else "normal", dev)
+    return _signal(
+        "stress",
+        "watch stress",
+        " · ".join(f"{_day(k)} {_num(v)}" for k, v in two),
+        _num(mean),
+        "was high" if dev >= OFF_DEV else "normal",
+        dev,
+    )
 
 
 def _fluid(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
@@ -753,25 +799,49 @@ def _fluid(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     sweat = dict(ctx.sweat).get(entry.date - dt.timedelta(days=1))
     note = f"after {sweat / 1000:.1f} L of sweat yesterday" if sweat and sweat >= 800 else None
     tag = f"{gap:.1f} h dry" if gap >= 3 else "recent"
-    return _signal("fluid", "fluid", value, f"{usual / 1000:.1f} L a day" if usual else None,
-                   tag, (gap - 3) / 2, note, check=True)
+    return _signal(
+        "fluid",
+        "fluid",
+        value,
+        f"{usual / 1000:.1f} L a day" if usual else None,
+        tag,
+        (gap - 3) / 2,
+        note,
+        check=True,
+    )
 
 
 def _urine(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     if not _kept(ctx.visits, entry.date):
         return None
-    voids = [row for row in _before(ctx.visits, entry.date, entry.minute_of_day)
-             if row.kind == "urine" and row.color is not None]
+    voids = [
+        row
+        for row in _before(ctx.visits, entry.date, entry.minute_of_day)
+        if row.kind == "urine" and row.color is not None
+    ]
     counted = voids[1:]
     if not counted:
         value = f"{voids[0].color}, {voids[0].at}" if voids else "none today"
-        return _signal("urine", "urine colour", value, None, "none that counts", 0.5,
-                       "the first of the day is left out — overnight is dark on everyone",
-                       check=True)
+        return _signal(
+            "urine",
+            "urine colour",
+            value,
+            None,
+            "none that counts",
+            0.5,
+            "the first of the day is left out — overnight is dark on everyone",
+            check=True,
+        )
     last = counted[-1]
     darkness = health.URINE_DARKNESS[str(last.color)]
-    return _signal("urine", "urine colour", f"{last.color}, {last.at}", "light",
-                   str(last.color) if darkness >= 3 else "fine", darkness - 2)
+    return _signal(
+        "urine",
+        "urine colour",
+        f"{last.color}, {last.at}",
+        "light",
+        str(last.color) if darkness >= 3 else "fine",
+        darkness - 2,
+    )
 
 
 def _meal(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
@@ -788,8 +858,9 @@ def _meal(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
         value = "nothing yet today"
     square = sum(1 for meal in eaten if not meal.is_snack)
     note = f"{square} meal{'s' if square != 1 else ''} so far today"
-    return _signal("meal", "last meal", value, "three a day", f"{gap:.1f} h ago",
-                   (gap - 4) / 1.5, note)
+    return _signal(
+        "meal", "last meal", value, "three a day", f"{gap:.1f} h ago", (gap - 4) / 1.5, note
+    )
 
 
 def _quality(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
@@ -801,16 +872,25 @@ def _quality(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     dev = (week - today) if week is not None else (3 - today)
     fried = sum(1 for meal in eaten if "fried" in meal.flags)
     note = f"{fried} fried" if fried else None
-    return _signal("quality", "what you ate", " · ".join(f"q{m.quality}" for m in eaten),
-                   f"{week:.1f} this week" if week is not None else None,
-                   "worse than usual" if dev >= OFF_DEV else "fine", dev, note)
+    return _signal(
+        "quality",
+        "what you ate",
+        " · ".join(f"q{m.quality}" for m in eaten),
+        f"{week:.1f} this week" if week is not None else None,
+        "worse than usual" if dev >= OFF_DEV else "fine",
+        dev,
+        note,
+    )
 
 
 def _caffeine(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
     if not _kept(ctx.drinks, entry.date):
         return None
-    had = sum(row.amount for row in _before(ctx.drinks, entry.date, entry.minute_of_day)
-              if "caffeine" in row.tags)
+    had = sum(
+        row.amount
+        for row in _before(ctx.drinks, entry.date, entry.minute_of_day)
+        if "caffeine" in row.tags
+    )
     habit = health.caffeine_mean(ctx.drinks, entry.date - dt.timedelta(days=1))
     if had >= 3:
         tag, dev, note = f"{_num(had)} today", had - 2, None
@@ -819,8 +899,15 @@ def _caffeine(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
         note = f"against {habit:.1f} a day this week"
     else:
         tag, dev, note = ("clear" if had == 0 else f"{_num(had)} today"), 0.0, None
-    return _signal("caffeine", "caffeine", f"{_num(had)} today" if had else "none today",
-                   f"{habit:.1f} a day" if habit is not None else None, tag, dev, note)
+    return _signal(
+        "caffeine",
+        "caffeine",
+        f"{_num(had)} today" if had else "none today",
+        f"{habit:.1f} a day" if habit is not None else None,
+        tag,
+        dev,
+        note,
+    )
 
 
 def _alcohol(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
@@ -828,12 +915,20 @@ def _alcohol(ctx: Context, entry: d.FeelLog) -> api.FeelSignal | None:
         return None
     start = entry.date - dt.timedelta(days=2)
     total = sum(
-        row.amount for row in ctx.drinks
-        if "alcohol" in row.tags and start <= row.date <= entry.date
+        row.amount
+        for row in ctx.drinks
+        if "alcohol" in row.tags
+        and start <= row.date <= entry.date
         and (row.date < entry.date or _mod(row.hour, row.minute) <= entry.minute_of_day)
     )
-    return _signal("alcohol", "alcohol", f"{_num(total)} in three days", "none",
-                   "clear" if total == 0 else f"{_num(total)} drinks", min(3.0, total))
+    return _signal(
+        "alcohol",
+        "alcohol",
+        f"{_num(total)} in three days",
+        "none",
+        "clear" if total == 0 else f"{_num(total)} drinks",
+        min(3.0, total),
+    )
 
 
 SIGNALS: tuple[Callable[[Context, d.FeelLog], api.FeelSignal | None], ...] = (
@@ -854,8 +949,20 @@ SIGNALS: tuple[Callable[[Context, d.FeelLog], api.FeelSignal | None], ...] = (
 )
 
 ALL_KEYS = [
-    "load2", "week", "rhr", "hrv", "sleep", "felt", "battery", "stress",
-    "fluid", "urine", "meal", "quality", "caffeine", "alcohol",
+    "load2",
+    "week",
+    "rhr",
+    "hrv",
+    "sleep",
+    "felt",
+    "battery",
+    "stress",
+    "fluid",
+    "urine",
+    "meal",
+    "quality",
+    "caffeine",
+    "alcohol",
 ]
 """Every signal's key, in `SIGNALS` order -- what `other` is ranked on."""
 
@@ -914,9 +1021,9 @@ def signals(ctx: Context, entry: d.FeelLog) -> list[api.FeelSignal]:
     return sorted(out, key=lambda signal: -signal.dev)
 
 
-def _counts(ctx: Context, history: Sequence[d.FeelLog], words: Sequence[str]) -> tuple[
-    dict[str, int], dict[str, list[api.FeelCount]]
-]:
+def _counts(
+    ctx: Context, history: Sequence[d.FeelLog], words: Sequence[str]
+) -> tuple[dict[str, int], dict[str, list[api.FeelCount]]]:
     tagged = {entry.id: set(lookback_words(entry)) for entry in history}
     flags = {word: sum(1 for ws in tagged.values() if word in ws) for word in words}
     counts: dict[str, list[api.FeelCount]] = {}
@@ -934,19 +1041,22 @@ def _counts(ctx: Context, history: Sequence[d.FeelLog], words: Sequence[str]) ->
             other = [measured[i][key] for i in without if key in measured[i]]
             if not had:
                 continue
-            rows.append(api.FeelCount(
-                key=key,
-                flagged=sum(1 for dev in had if dev >= OFF_DEV),
-                of=len(had),
-                otherwise=sum(1 for dev in other if dev >= OFF_DEV),
-                of_other=len(other),
-            ))
+            rows.append(
+                api.FeelCount(
+                    key=key,
+                    flagged=sum(1 for dev in had if dev >= OFF_DEV),
+                    of=len(had),
+                    otherwise=sum(1 for dev in other if dev >= OFF_DEV),
+                    of_other=len(other),
+                )
+            )
         counts[word] = rows
     return flags, counts
 
 
-def lookback(ctx: Context, feels_today: Sequence[d.FeelLog],
-             history: Sequence[d.FeelLog] = ()) -> api.FeelLookback | None:
+def lookback(
+    ctx: Context, feels_today: Sequence[d.FeelLog], history: Sequence[d.FeelLog] = ()
+) -> api.FeelLookback | None:
     """What came before the day's latest flagged feel, or None if none is."""
     flagged = [entry for entry in feels_today if entry.flagged]
     if not flagged:
@@ -991,8 +1101,10 @@ def flag_line(look: api.FeelLookback | None, rhr_run: int) -> str | None:
     sickish = Tired.malaise in entry.tired or any(Symptom(s) in SICK for s in entry.symptoms)
     if sickish and rhr_run >= 1:
         mornings = f"{rhr_run} morning{'s' if rhr_run > 1 else ''}"
-        return (f"{what}, with resting HR up {mornings} running — the shape a cold "
-                f"starts with. Worth watching tomorrow morning.")
+        return (
+            f"{what}, with resting HR up {mornings} running — the shape a cold "
+            f"starts with. Worth watching tomorrow morning."
+        )
     keys = set().union(*(look.suspects.get(w, []) for w in lookback_words(entry))) or None
     loud = [s for s in look.signals if s.dev >= OFF_DEV and (keys is None or s.key in keys)]
     if loud:
@@ -1012,8 +1124,7 @@ def landing_line(feels_today: Sequence[d.FeelLog], week: float, prev: float) -> 
         return None
     energy = statistics.fmean(entry.energy for entry in feels_today)
     verdict = "landing hard" if energy <= 2 else "landing well" if energy >= 4 else "landing ok"
-    load = (f"this week is {week / prev:.1f}× last" if prev > 0
-            else f"{week:,.0f} load this week")
+    load = f"this week is {week / prev:.1f}× last" if prev > 0 else f"{week:,.0f} load this week"
     return f"{load} · energy {_num(energy)}/5 today → {verdict}"
 
 

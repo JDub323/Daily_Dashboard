@@ -28,8 +28,14 @@ def block(token: str, date: dt.date = MONDAY) -> PrescribedBlock:
     return PrescribedBlock(key=f"{date}:{token}", token=token, name=token, label=token)
 
 
-SQUAT = {"tag": "1", "name": "Back squat", "sets": 3, "reps": "5", "load": "180 (65%)",
-         "lift": "back_squat"}
+SQUAT = {
+    "tag": "1",
+    "name": "Back squat",
+    "sets": 3,
+    "reps": "5",
+    "load": "180 (65%)",
+    "lift": "back_squat",
+}
 
 
 # --- the file --------------------------------------------------------------
@@ -76,13 +82,17 @@ def test_the_real_file_carries_the_pdf_loads_by_week() -> None:
 
 
 def test_a_value_can_vary_by_week_and_a_row_can_drop_out_of_one() -> None:
-    b = book({
-        "weeks": "1-2", "day": "mon", "token": "POW",
-        "rows": [
-            {**SQUAT, "load": {1: "180 (65%)", 2: "195 (70%)"}},
-            {"name": "Slider leg curl", "sets": 2, "reps": "8", "only": [1]},
-        ],
-    })
+    b = book(
+        {
+            "weeks": "1-2",
+            "day": "mon",
+            "token": "POW",
+            "rows": [
+                {**SQUAT, "load": {1: "180 (65%)", 2: "195 (70%)"}},
+                {"name": "Slider leg curl", "sets": 2, "reps": "8", "only": [1]},
+            ],
+        }
+    )
     one, two = (workouts.workout(b, b.workout[0], week) for week in (1, 2))
     assert [r.load for r in one.rows] == ["180 (65%)", None]
     assert [r.load for r in two.rows] == ["195 (70%)"]
@@ -91,17 +101,26 @@ def test_a_value_can_vary_by_week_and_a_row_can_drop_out_of_one() -> None:
 def test_as_written_fills_only_what_is_exact() -> None:
     """A range or an RPE is a target a person reads. Turning "8-10 s" into a
     number would be the plan deciding what you did."""
-    b = book({
-        "weeks": "1", "day": "mon", "token": "POW",
-        "rows": [
-            SQUAT,
-            {"name": "Pull-up", "sets": 3, "reps": "5", "load": "RPE 7", "lift": "pullup"},
-            {"name": "Front lever", "sets": 4, "reps": "8–10 s", "lift": "lever",
-             "measure": "hold"},
-            {"name": "L-sit", "sets": 3, "reps": "15 s", "lift": "l_sit", "measure": "hold"},
-            {"name": "Nordic", "sets": 2, "reps": "4", "lift": "nordic", "measure": "reps"},
-        ],
-    })
+    b = book(
+        {
+            "weeks": "1",
+            "day": "mon",
+            "token": "POW",
+            "rows": [
+                SQUAT,
+                {"name": "Pull-up", "sets": 3, "reps": "5", "load": "RPE 7", "lift": "pullup"},
+                {
+                    "name": "Front lever",
+                    "sets": 4,
+                    "reps": "8–10 s",
+                    "lift": "lever",
+                    "measure": "hold",
+                },
+                {"name": "L-sit", "sets": 3, "reps": "15 s", "lift": "l_sit", "measure": "hold"},
+                {"name": "Nordic", "sets": 2, "reps": "4", "lift": "nordic", "measure": "reps"},
+            ],
+        }
+    )
     rows = workouts.workout(b, b.workout[0], 1).rows
     targets = {r.lift: r.target.model_dump(exclude_none=True) for r in rows}
     assert targets == {
@@ -142,13 +161,19 @@ def test_for_blocks_keys_by_plan_key_and_skips_what_it_does_not_describe() -> No
     ("spec", "howto"),
     [
         # A per-week value for a week the workout does not cover.
-        ({"weeks": "1", "day": "mon", "token": "POW",
-          "rows": [{**SQUAT, "load": {2: "195"}}]}, {}),
+        ({"weeks": "1", "day": "mon", "token": "POW", "rows": [{**SQUAT, "load": {2: "195"}}]}, {}),
         # A note that does not exist.
         ({"weeks": "1", "day": "mon", "token": "POW", "rows": [{**SQUAT, "how": "nope"}]}, {}),
         # A measure with nothing to measure.
-        ({"weeks": "1", "day": "mon", "token": "POW",
-          "rows": [{"name": "x", "measure": "hold"}]}, {}),
+        (
+            {
+                "weeks": "1",
+                "day": "mon",
+                "token": "POW",
+                "rows": [{"name": "x", "measure": "hold"}],
+            },
+            {},
+        ),
         # Not a day.
         ({"weeks": "1", "day": "monday", "token": "POW", "rows": [SQUAT]}, {}),
         # Nothing in it.
@@ -161,13 +186,12 @@ def test_a_malformed_workout_refuses_to_load(spec: dict, howto: dict) -> None:
 
 
 def test_one_lift_id_cannot_be_two_measures() -> None:
-    """"Last time" is looked up by the id alone, so a hold and a weight under
+    """ "Last time" is looked up by the id alone, so a hold and a weight under
     one id would print seconds as the last weight lifted."""
     with pytest.raises(ValidationError):
         book(
             {"weeks": "1", "day": "mon", "token": "POW", "rows": [SQUAT]},
-            {"weeks": "1", "day": "thu", "token": "STR",
-             "rows": [{**SQUAT, "measure": "hold"}]},
+            {"weeks": "1", "day": "thu", "token": "STR", "rows": [{**SQUAT, "measure": "hold"}]},
         )
 
 
@@ -184,7 +208,11 @@ def test_the_same_workout_twice_is_refused() -> None:
 
 def test_lifts_are_written_with_their_session_and_go_when_it_does(repo) -> None:
     session = repo.add_session(
-        MONDAY, "strength", 7, 60, plan_key=f"{MONDAY}:POW",
+        MONDAY,
+        "strength",
+        7,
+        60,
+        plan_key=f"{MONDAY}:POW",
         lifts=[("back_squat", 3, 5, None, 180.0), ("front_lever", 4, None, 8, None)],
     )
     logged = repo.lifts_of(session.id)
@@ -209,7 +237,10 @@ def test_last_time_is_the_latest_day_strictly_before_today(repo) -> None:
 
 def test_the_session_route_takes_lifts(client, repo) -> None:
     body = {
-        "date": MONDAY.isoformat(), "kind": "strength", "rpe": 7, "minutes": 55,
+        "date": MONDAY.isoformat(),
+        "kind": "strength",
+        "rpe": 7,
+        "minutes": 55,
         "lifts": [
             {"lift": "back_squat", "sets": 3, "reps": 5, "weight": 180},
             {"lift": "pullup", "sets": 3, "reps": 5},
@@ -219,7 +250,9 @@ def test_the_session_route_takes_lifts(client, repo) -> None:
     panel = client.post("/api/session", json=body).json()
     session_id = panel["sessions_today"][0]["id"]
     assert [(e.lift, e.weight) for e in repo.lifts_of(session_id)] == [
-        ("back_squat", 180.0), ("pullup", None), ("l_sit", None),
+        ("back_squat", 180.0),
+        ("pullup", None),
+        ("l_sit", None),
     ]
 
 
@@ -234,8 +267,7 @@ def test_the_session_route_takes_lifts(client, repo) -> None:
     ],
 )
 def test_a_lift_that_cannot_be_read_back_is_a_422(client, lifts) -> None:
-    body = {"date": MONDAY.isoformat(), "kind": "strength", "rpe": 7, "minutes": 55,
-            "lifts": lifts}
+    body = {"date": MONDAY.isoformat(), "kind": "strength", "rpe": 7, "minutes": 55, "lifts": lifts}
     assert client.post("/api/session", json=body).status_code == 422
 
 
@@ -255,12 +287,21 @@ def test_the_plan_carries_todays_tables_and_last_time(settings, repo, tmp_path) 
         'load = "180 (65%)", lift = "back_squat" } ]\n',
         encoding="utf-8",
     )
-    cfg = settings.model_copy(update={"paths": settings.paths.model_copy(update={
-        "training": str(tmp_path / "training.toml"),
-        "workouts": str(tmp_path / "workouts.toml"),
-    })})
+    cfg = settings.model_copy(
+        update={
+            "paths": settings.paths.model_copy(
+                update={
+                    "training": str(tmp_path / "training.toml"),
+                    "workouts": str(tmp_path / "workouts.toml"),
+                }
+            )
+        }
+    )
     repo.add_session(
-        MONDAY - dt.timedelta(days=7), "strength", 7, 60,
+        MONDAY - dt.timedelta(days=7),
+        "strength",
+        7,
+        60,
         lifts=[("back_squat", 3, 5, None, 165.0)],
     )
     plan = state.health_panel(cfg, repo, MONDAY).plan

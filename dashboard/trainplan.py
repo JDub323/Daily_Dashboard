@@ -542,9 +542,7 @@ def _effective(entry: CampBreak, today: dt.date) -> bool:
 # --- what today asks for ---------------------------------------------------
 
 
-def camp_week(
-    program: Program, today: dt.date, breaks: Sequence[CampBreak] = ()
-) -> int | None:
+def camp_week(program: Program, today: dt.date, breaks: Sequence[CampBreak] = ()) -> int | None:
     """Which week of the camp `today` falls in, or None if outside it.
 
     **Frozen while a break is open**, at the week it stopped in. An open break

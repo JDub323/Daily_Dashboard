@@ -952,9 +952,7 @@ class Repository:
     # -- sunday's reading plan ----------------------------------------------
 
     def study_plan(self, date: dt.date) -> d.StudyPlan | None:
-        row = self.conn.execute(
-            "SELECT * FROM study_plan WHERE date = ?", (_iso(date),)
-        ).fetchone()
+        row = self.conn.execute("SELECT * FROM study_plan WHERE date = ?", (_iso(date),)).fetchone()
         return _plan(row) if row else None
 
     def add_study_plan(self, plan: d.StudyPlan) -> d.StudyPlan:
@@ -1258,8 +1256,9 @@ class Repository:
         under aliases, and `TrickRound` forbids extras. Prefixing rather than
         listing the round's own columns keeps the two from having to be edited
         together every time the table gains one."""
-        data = {k: v for k, v in _unpack(row, "problems", "answers").items()
-                if not k.startswith("t_")}
+        data = {
+            k: v for k, v in _unpack(row, "problems", "answers").items() if not k.startswith("t_")
+        }
         if data.get("challenge_ok") is not None:
             data["challenge_ok"] = bool(data["challenge_ok"])
         return d.TrickRound(**data)
@@ -1365,9 +1364,7 @@ class Repository:
             )
             return closed, event
 
-    def _rate_trick(
-        self, date: dt.date, ref: str, opponent: int, score: float
-    ) -> d.RatingEvent:
+    def _rate_trick(self, date: dt.date, ref: str, opponent: int, score: float) -> d.RatingEvent:
         """One elo row in the `tricks` bucket. Caller holds the transaction.
 
         One row, against the area, where a solved math problem writes two
@@ -1480,8 +1477,7 @@ class Repository:
         has been filed under has no rating and would only be a line of 1500s.
         """
         rows = self.conn.execute(
-            "SELECT DISTINCT folder FROM investigation "
-            "WHERE folder IS NOT NULL ORDER BY folder"
+            "SELECT DISTINCT folder FROM investigation WHERE folder IS NOT NULL ORDER BY folder"
         ).fetchall()
         return [r["folder"] for r in rows]
 
@@ -2662,10 +2658,6 @@ class Repository:
         ).fetchone()
         return d.PracticeNote(**dict(row))
 
-    def delete_practice_note(self, date: dt.date) -> bool:
-        cur = self.conn.execute("DELETE FROM practice_note WHERE date = ?", (_iso(date),))
-        return cur.rowcount > 0
-
     # -- the camp stopping and starting -------------------------------------
     #
     # Read whole, like `sessions` and for a smaller version of the same reason:
@@ -2684,9 +2676,7 @@ class Repository:
         and is a question about a date. A break with its Sunday still ahead of
         it is closed here and paused there, and both are right.
         """
-        row = self.conn.execute(
-            "SELECT * FROM camp_break WHERE resumed IS NULL"
-        ).fetchone()
+        row = self.conn.execute("SELECT * FROM camp_break WHERE resumed IS NULL").fetchone()
         return d.CampBreak(**dict(row)) if row else None
 
     def pause_camp(self, started: dt.date, reason: str) -> d.CampBreak:
@@ -2893,7 +2883,8 @@ class Repository:
                     )
                     continue
                 self.conn.execute(
-                    "INSERT INTO test_result (date, test, part, value, unit) VALUES (?, ?, ?, ?, ?) "
+                    "INSERT INTO test_result (date, test, part, value, unit)"
+                    " VALUES (?, ?, ?, ?, ?) "
                     "ON CONFLICT (date, test, part) DO UPDATE SET value = excluded.value, "
                     "unit = excluded.unit",
                     (_iso(date), test, part, value, unit),
@@ -3051,7 +3042,8 @@ class Repository:
                 (_iso(date), hour, words or None, minute),
             ).fetchone()
             self.conn.execute(
-                "INSERT INTO meal_photo (meal_id, file, taken, state, rough) VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO meal_photo (meal_id, file, taken, state, rough)"
+                " VALUES (?, ?, ?, ?, ?)",
                 (
                     row["id"],
                     file,
@@ -3069,7 +3061,14 @@ class Repository:
         `(meal_id, date, hour, minute, file, note)` -- `file` None for a meal
         described in words alone."""
         return [
-            (r["id"], dt.date.fromisoformat(r["date"]), r["hour"], r["minute"], r["file"], r["note"])
+            (
+                r["id"],
+                dt.date.fromisoformat(r["date"]),
+                r["hour"],
+                r["minute"],
+                r["file"],
+                r["note"],
+            )
             for r in self.conn.execute(
                 "SELECT m.id, m.date, m.hour, m.minute, m.note, p.file FROM meal_photo p "
                 "JOIN meal_log m ON m.id = p.meal_id WHERE p.state = 'waiting' "
@@ -3122,8 +3121,13 @@ class Repository:
         if r is None:
             return None
         return {
-            "meal_id": r[0], "date": dt.date.fromisoformat(r[1]), "hour": r[2],
-            "minute": r[3], "note": r[4], "file": r[5], "state": PhotoState(r[6]),
+            "meal_id": r[0],
+            "date": dt.date.fromisoformat(r[1]),
+            "hour": r[2],
+            "minute": r[3],
+            "note": r[4],
+            "file": r[5],
+            "state": PhotoState(r[6]),
             "rough": bool(r[7]),
         }
 
@@ -3199,10 +3203,14 @@ class Repository:
         """Every slug a meal has named, as its plate or as an add-on -- what
         the photo batch may owe numbers to."""
         eaten = {
-            r[0] for r in self.conn.execute("SELECT DISTINCT preset FROM meal_log WHERE preset IS NOT NULL")
+            r[0]
+            for r in self.conn.execute(
+                "SELECT DISTINCT preset FROM meal_log WHERE preset IS NOT NULL"
+            )
         }
         eaten |= {
-            r[0] for r in self.conn.execute("SELECT DISTINCT target FROM meal_mod WHERE kind = 'add'")
+            r[0]
+            for r in self.conn.execute("SELECT DISTINCT target FROM meal_mod WHERE kind = 'add'")
         }
         return eaten
 
@@ -3326,8 +3334,18 @@ class Repository:
             "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, protein, "
             "carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
-                (slug, i, item.name, item.grams, item.kcal, item.protein, item.carbs,
-                 item.fat, ItemSource(item.source).value, item.confidence)
+                (
+                    slug,
+                    i,
+                    item.name,
+                    item.grams,
+                    item.kcal,
+                    item.protein,
+                    item.carbs,
+                    item.fat,
+                    ItemSource(item.source).value,
+                    item.confidence,
+                )
                 for i, item in enumerate(items[:40])
             ],
         )
@@ -3374,8 +3392,18 @@ class Repository:
             self.conn.execute(
                 "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, "
                 "protein, carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (slug, position, item.name, item.grams, item.kcal, item.protein, item.carbs,
-                 item.fat, ItemSource(item.source).value, item.confidence),
+                (
+                    slug,
+                    position,
+                    item.name,
+                    item.grams,
+                    item.kcal,
+                    item.protein,
+                    item.carbs,
+                    item.fat,
+                    ItemSource(item.source).value,
+                    item.confidence,
+                ),
             )
             wrote = True
         return wrote
@@ -3405,8 +3433,16 @@ class Repository:
         self.conn.execute(
             "INSERT OR REPLACE INTO plate_item (plate, position, name, grams, kcal, protein, "
             "carbs, fat, source, confidence) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'typed', NULL)",
-            (body.plate, position, body.name, body.grams, body.kcal, body.protein,
-             body.carbs, body.fat),
+            (
+                body.plate,
+                position,
+                body.name,
+                body.grams,
+                body.kcal,
+                body.protein,
+                body.carbs,
+                body.fat,
+            ),
         )
         if old != body.name:
             self.conn.execute(
@@ -3633,9 +3669,7 @@ class Repository:
                     **{**dict(r), "prompted": bool(r["prompted"])},
                     tired=canonical_feel([w for w in words if w in Tired.__members__], Tired),
                     low=canonical_feel([w for w in words if w in Low.__members__], Low),
-                    symptoms={
-                        s: words[s.value] for s in Symptom if words.get(s.value) is not None
-                    },
+                    symptoms={s: words[s.value] for s in Symptom if words.get(s.value) is not None},
                 )
             )
         return out
@@ -3667,11 +3701,11 @@ class Repository:
                 "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id",
                 (_iso(date), hour, minute, energy, mood, note or None, int(prompted)),
             ).fetchone()
-            words: list[tuple[int, str, int | None]] = [
-                (row["id"], Tired(w).value, None) for w in tired
-            ] + [(row["id"], Low(w).value, None) for w in low] + [
-                (row["id"], Symptom(s).value, int(n)) for s, n in (symptoms or {}).items()
-            ]
+            words: list[tuple[int, str, int | None]] = (
+                [(row["id"], Tired(w).value, None) for w in tired]
+                + [(row["id"], Low(w).value, None) for w in low]
+                + [(row["id"], Symptom(s).value, int(n)) for s, n in (symptoms or {}).items()]
+            )
             self.conn.executemany(
                 "INSERT INTO feel_tag (feel_id, tag, severity) VALUES (?, ?, ?)", words
             )
@@ -4035,9 +4069,7 @@ class Repository:
         return self.todo(todo_id)
 
     def mark_todo_event_deleted(self, todo_id: int) -> d.TodoItem:
-        self.conn.execute(
-            "UPDATE todo SET event_deleted = 1 WHERE id = ?", (todo_id,)
-        )
+        self.conn.execute("UPDATE todo SET event_deleted = 1 WHERE id = ?", (todo_id,))
         self.conn.commit()
         return self.todo(todo_id)
 
@@ -4072,10 +4104,6 @@ class Repository:
         self.conn.commit()
         return self.todo(todo_id)
 
-    def drop_todo(self, todo_id: int) -> None:
-        self.conn.execute("DELETE FROM todo WHERE id = ?", (todo_id,))
-        self.conn.commit()
-
     def is_empty(self) -> bool:
         return self.conn.execute("SELECT COUNT(*) FROM rating_event").fetchone()[0] == 0
 
@@ -4104,8 +4132,18 @@ class Repository:
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
-                    session_id, s.opponent, s.strength, s.rounds, s.round_s, str(s.rounds_source),
-                    s.offense, s.defense, s.cardio, str(s.head), s.film, s.note,
+                    session_id,
+                    s.opponent,
+                    s.strength,
+                    s.rounds,
+                    s.round_s,
+                    str(s.rounds_source),
+                    s.offense,
+                    s.defense,
+                    s.cardio,
+                    str(s.head),
+                    s.film,
+                    s.note,
                 )
                 for s in spars
             ],

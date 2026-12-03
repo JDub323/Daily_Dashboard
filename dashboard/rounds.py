@@ -170,16 +170,28 @@ def presets(facts: dict[str, Any], file: CardsFile | None) -> list[RoundPreset]:
             round_s, rest_s = int(bout["round_s"]), int(bout["rest_s"])
         except (KeyError, TypeError, ValueError):
             continue
-        out.append(RoundPreset(
-            id=f"bout{n}", name=f"bout {n}", rounds=rounds, round_s=round_s, rest_s=rest_s,
-            source="athlete",
-        ))
+        out.append(
+            RoundPreset(
+                id=f"bout{n}",
+                name=f"bout {n}",
+                rounds=rounds,
+                round_s=round_s,
+                rest_s=rest_s,
+                source="athlete",
+            )
+        )
     circuit = (facts.get("training") or {}).get("mitts_circuit") or {}
     if {"rounds", "round_s", "rest_s"} <= circuit.keys():
-        out.append(RoundPreset(
-            id="mitts_circuit", name="mitts circuit", rounds=int(circuit["rounds"]),
-            round_s=int(circuit["round_s"]), rest_s=int(circuit["rest_s"]), source="athlete",
-        ))
+        out.append(
+            RoundPreset(
+                id="mitts_circuit",
+                name="mitts circuit",
+                rounds=int(circuit["rounds"]),
+                round_s=int(circuit["round_s"]),
+                rest_s=int(circuit["rest_s"]),
+                source="athlete",
+            )
+        )
     for i, spec in enumerate(file.preset if file else []):
         out.append(RoundPreset(id=f"preset{i + 1}", source="cards", **spec.model_dump()))
     return out
@@ -198,7 +210,9 @@ def usual(facts: dict[str, Any]) -> dict[RoundMode, int]:
 
 def spar_max(facts: dict[str, Any]) -> int:
     value = (facts.get("training") or {}).get("spar_max")
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else SPAR_MAX
+    return (
+        value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else SPAR_MAX
+    )
 
 
 # --- the panel -------------------------------------------------------------------------

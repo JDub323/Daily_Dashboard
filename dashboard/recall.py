@@ -33,6 +33,7 @@ CHOICES = 3
 chicken salad, the Tso's chicken or the chicken and sweet potato: one guess
 would be wrong a third of the time and the fallback is the name box."""
 
+
 def spans(nudges: Sequence[Any]) -> list[tuple[str, int, int]]:
     """Each slot as `(name, start, end)` in minutes, `end` exclusive."""
     starts = [nudge.span[0] for nudge in nudges]
@@ -55,8 +56,9 @@ def slot_of(meal: d.MealLog, slots: Sequence[tuple[str, int, int]]) -> str | Non
     return next((name for name, start, end in slots if start <= at < end), None)
 
 
-def usual_hour(history: Sequence[d.MealLog], nudges: Sequence[Any], slot: int,
-               date: dt.date) -> int:
+def usual_hour(
+    history: Sequence[d.MealLog], nudges: Sequence[Any], slot: int, date: dt.date
+) -> int:
     """The hour this slot is usually eaten on `date`'s weekday: the nudge's
     minute without its `AFTER_MIN`, kept inside the slot. Recalled meals do
     not count (`feel.usual_minutes` skips them): their hour is this answer."""
@@ -74,8 +76,13 @@ def _words(slug: str, labels: Mapping[str, str]) -> str:
     return f"{labels.get(parent) or parent.replace('_', ' ')} · {own}"
 
 
-def choices(history: Sequence[d.MealLog], slots: Sequence[tuple[str, int, int]],
-            slot: str, date: dt.date, labels: Mapping[str, str]) -> list[api.GapChoice]:
+def choices(
+    history: Sequence[d.MealLog],
+    slots: Sequence[tuple[str, int, int]],
+    slot: str,
+    date: dt.date,
+    labels: Mapping[str, str],
+) -> list[api.GapChoice]:
     """The likeliest plates for `slot` on `date`, at most `CHOICES`.
 
     Counted over named meals in that slot before `date`: one each, and one

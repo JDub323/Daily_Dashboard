@@ -138,14 +138,27 @@ SCHEMA = {
             "slug": "stir_fry_rice",
             "label": "stir fry + rice",
             "items": [
-                {"name": "white rice", "grams": 200, "kcal": 260, "protein": 5,
-                 "carbs": 57, "fat": 1, "source": "estimate", "confidence": 0.5},
+                {
+                    "name": "white rice",
+                    "grams": 200,
+                    "kcal": 260,
+                    "protein": 5,
+                    "carbs": 57,
+                    "fat": 1,
+                    "source": "estimate",
+                    "confidence": 0.5,
+                },
             ],
         }
     ],
     "photos": [
-        {"meal_id": 123, "plate": "stir_fry_rice", "size": "medium", "quality": 3,
-         "flags": ["protein"]}
+        {
+            "meal_id": 123,
+            "plate": "stir_fry_rice",
+            "size": "medium",
+            "quality": 3,
+            "flags": ["protein"],
+        }
     ],
 }
 
@@ -192,11 +205,13 @@ def context(settings: Settings, repo: Repository, today: dt.date) -> dict[str, A
     for slug, label, _ in names:
         parent_items, borrows = plates.items_for(slug, items)
         if slug in used and borrows:
-            borrowed.append({
-                "slug": slug,
-                "label": label,
-                "parent_items": [item.model_dump(exclude_none=True) for item in parent_items],
-            })
+            borrowed.append(
+                {
+                    "slug": slug,
+                    "label": label,
+                    "parent_items": [item.model_dump(exclude_none=True) for item in parent_items],
+                }
+            )
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M")
     out = settings.path("batches") / f"{plates.PREFIX}photo-{stamp}.json"
     return {
@@ -223,11 +238,13 @@ def plate_list(repo: Repository) -> list[dict[str, Any]]:
     for slug, label, _ in repo.meal_names():
         own = plates.items_for(slug, items)[0]
         if own:
-            out.append({
-                "slug": slug,
-                "label": label,
-                "items": [item.model_dump(exclude_none=True) for item in own],
-            })
+            out.append(
+                {
+                    "slug": slug,
+                    "label": label,
+                    "items": [item.model_dump(exclude_none=True) for item in own],
+                }
+            )
     return out
 
 
@@ -262,9 +279,7 @@ def check(path: Path, repo: Repository, *, batch: bool = True) -> list[str]:
         file = plates.PlateFile.model_validate_json(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         return [f"does not parse: {e}"]
-    return check_file(
-        file, repo, queued=pending_photo_ids(path.parent, besides=path), batch=batch
-    )
+    return check_file(file, repo, queued=pending_photo_ids(path.parent, besides=path), batch=batch)
 
 
 def check_file(

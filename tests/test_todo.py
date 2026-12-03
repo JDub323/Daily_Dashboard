@@ -83,7 +83,11 @@ def test_which_aliases_fired_is_reported():
         ("Operating Systems Reading 08", "Operating Systems", "Reading 08 — Operating Systems"),
         ("Operating Systems: quiz", "Operating Systems", "Quiz — Operating Systems"),
         # Mid-sentence it is grammar, not a label, and stays put.
-        ("Finish the Operating Systems project", "Operating Systems", "Finish the Operating Systems project"),
+        (
+            "Finish the Operating Systems project",
+            "Operating Systems",
+            "Finish the Operating Systems project",
+        ),
         # A title that is only its subject has nothing to put first.
         ("Operating Systems", "Operating Systems", "Operating Systems"),
         # Whole words: a subject that is a prefix of a longer word is not a lead.
@@ -206,17 +210,13 @@ def test_a_repetition_is_capped():
 
 
 def test_blank_lines_are_dropped_not_reported():
-    lines = todo.resolve_all(
-        "fpm ch3 thursday\n\n   \nos pset friday", SUNDAY, SUBJECTS
-    )
+    lines = todo.resolve_all("fpm ch3 thursday\n\n   \nos pset friday", SUNDAY, SUBJECTS)
     assert len(lines) == 2
     assert all(line.ok for line in lines)
 
 
 def test_one_bad_line_does_not_taint_the_others():
-    lines = todo.resolve_all(
-        "fpm ch3 thursday\nfix the printer\nos pset friday", SUNDAY, SUBJECTS
-    )
+    lines = todo.resolve_all("fpm ch3 thursday\nfix the printer\nos pset friday", SUNDAY, SUBJECTS)
     assert [line.ok for line in lines] == [True, False, True]
     # The refused line keeps what was typed, so the box can put it back.
     assert lines[1].raw == "fix the printer"
@@ -347,7 +347,7 @@ def where(text: str, writable: list[str] = WRITABLE) -> tuple[str | None, str, s
         # Plain "gym" is a word, not a sigil.
         ("go to the gym with nate friday", "Special Events", "default"),
         # Precedence: \event over everything, quotes over \gym and a class.
-        (r'os exam \event friday', "Special Events", "event"),
+        (r"os exam \event friday", "Special Events", "event"),
         (r'\event "Training" \gym os friday', "Special Events", "event"),
         (r'os exam "training" friday', "Training", "quoted"),
         (r'\gym lift "Classes" friday', "Classes", "quoted"),

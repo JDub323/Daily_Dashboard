@@ -122,9 +122,7 @@ def split(text: str) -> tuple[str, str]:
     return sections.get(THEOREM, ""), sections.get(PROBLEM, "")
 
 
-def ensure_file(
-    path: Path, header: str, explanation: str = "", application: str = ""
-) -> Path:
+def ensure_file(path: Path, header: str, explanation: str = "", application: str = "") -> Path:
     """Put the boxes on disk for the editor to open.
 
     Not `investigate.ensure_file`'s rule, and the difference is deliberate. A

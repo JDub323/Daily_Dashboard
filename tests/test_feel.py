@@ -26,11 +26,23 @@ from .conftest import TODAY
 DATE = TODAY.isoformat()
 
 
-def row(hour: int = 17, energy: int = 3, mood: int = 3, *, minute: int | None = None,
-        days_ago: int = 0, **words) -> d.FeelLog:
+def row(
+    hour: int = 17,
+    energy: int = 3,
+    mood: int = 3,
+    *,
+    minute: int | None = None,
+    days_ago: int = 0,
+    **words,
+) -> d.FeelLog:
     return d.FeelLog(
-        id=hour * 100 + days_ago, date=TODAY - dt.timedelta(days=days_ago), hour=hour,
-        minute=minute, energy=energy, mood=mood, **words,
+        id=hour * 100 + days_ago,
+        date=TODAY - dt.timedelta(days=days_ago),
+        hour=hour,
+        minute=minute,
+        energy=energy,
+        mood=mood,
+        **words,
     )
 
 
@@ -55,8 +67,9 @@ def test_a_kind_of_low_needs_a_low_answer():
 
 
 def test_words_come_back_in_one_order_whoever_sent_them():
-    body = request(energy=1, tired=["flat", "sleepy", "flat"],
-                   symptoms={"headache": 1, "sore_throat": 2})
+    body = request(
+        energy=1, tired=["flat", "sleepy", "flat"], symptoms={"headache": 1, "sore_throat": 2}
+    )
     assert body.tired == [Tired.sleepy, Tired.flat]
     assert list(body.symptoms) == [Symptom.sore_throat, Symptom.headache]
 
@@ -77,8 +90,15 @@ def test_a_blank_other_box_is_no_note():
 
 def test_a_feel_round_trips_with_its_words(repo):
     written = repo.add_feel(
-        TODAY, 17, 2, 2, tired=[Tired.malaise, Tired.drained], low=["down"],
-        symptoms={Symptom.headache: 1, Symptom.thirsty: 2}, note="weird taste", prompted=True,
+        TODAY,
+        17,
+        2,
+        2,
+        tired=[Tired.malaise, Tired.drained],
+        low=["down"],
+        symptoms={Symptom.headache: 1, Symptom.thirsty: 2},
+        note="weird taste",
+        prompted=True,
     )
     [read] = repo.feel_on(TODAY)
     assert read == written
@@ -115,19 +135,33 @@ def test_a_fine_row_is_not_flagged_and_a_low_one_is():
 
 
 def test_a_feel_comes_back_in_the_rebuilt_panel(client):
-    panel = client.post("/api/feel", json={
-        "date": DATE, "hour": 17, "energy": 2, "mood": 3, "tired": ["malaise"],
-        "symptoms": {"headache": 2},
-    }).json()
+    panel = client.post(
+        "/api/feel",
+        json={
+            "date": DATE,
+            "hour": 17,
+            "energy": 2,
+            "mood": 3,
+            "tired": ["malaise"],
+            "symptoms": {"headache": 2},
+        },
+    ).json()
     [entry] = panel["feel_today"]
     assert (entry["energy"], entry["tired"], entry["symptoms"]) == (2, ["malaise"], {"headache": 2})
     assert panel["feel"]["lookback"]["entry"]["id"] == entry["id"]
 
 
 def test_a_kind_against_its_scale_is_a_422(client):
-    response = client.post("/api/feel", json={
-        "date": DATE, "hour": 17, "energy": 4, "mood": 3, "tired": ["sleepy"],
-    })
+    response = client.post(
+        "/api/feel",
+        json={
+            "date": DATE,
+            "hour": 17,
+            "energy": 4,
+            "mood": 3,
+            "tired": ["sleepy"],
+        },
+    )
     assert response.status_code == 422
 
 
@@ -350,16 +384,22 @@ def test_meal_nudges_must_come_after_their_window_opens():
     with pytest.raises(ValidationError):
         FeelSettings(meals=[MealPing(name="lunch", since="14:00", at="11:00")])
     with pytest.raises(ValidationError):
-        FeelSettings(meals=[MealPing(name="dinner", since="16:00", at="20:00"),
-                            MealPing(name="lunch", since="11:00", at="14:00")])
+        FeelSettings(
+            meals=[
+                MealPing(name="dinner", since="16:00", at="20:00"),
+                MealPing(name="lunch", since="11:00", at="14:00"),
+            ]
+        )
 
 
 def test_windows_must_be_in_order_and_apart():
     with pytest.raises(ValidationError):
-        FeelSettings(windows=[
-            FeelWindow(name="a", start="12:00", end="15:00"),
-            FeelWindow(name="b", start="14:00", end="18:00"),
-        ])
+        FeelSettings(
+            windows=[
+                FeelWindow(name="a", start="12:00", end="15:00"),
+                FeelWindow(name="b", start="14:00", end="18:00"),
+            ]
+        )
     with pytest.raises(ValidationError):
         FeelSettings(windows=[FeelWindow(name="a", start="12:00", end="12:10")])
 
@@ -388,10 +428,16 @@ def test_pings_off_says_so_rather_than_handing_out_a_key(settings, repo):
 
 
 def test_a_subscription_keeps_the_page_it_came_from(client, settings):
-    body = {"endpoint": "https://web.push.apple.com/abc123", "expirationTime": None,
-            "keys": {"p256dh": "B" * 87, "auth": "x" * 22}}
-    reply = client.post(f"/api/push/subscribe?date={DATE}", json=body,
-                        headers={"origin": "https://laptop.example.ts.net"})
+    body = {
+        "endpoint": "https://web.push.apple.com/abc123",
+        "expirationTime": None,
+        "keys": {"p256dh": "B" * 87, "auth": "x" * 22},
+    }
+    reply = client.post(
+        f"/api/push/subscribe?date={DATE}",
+        json=body,
+        headers={"origin": "https://laptop.example.ts.net"},
+    )
     assert reply.status_code == 200
     assert reply.json()["subscriptions"] == 1
 
@@ -420,9 +466,15 @@ def test_a_phone_the_push_service_says_is_gone_is_dropped(settings, repo, monkey
 def sessions(loads: dict[int, int]) -> list[d.TrainingSession]:
     """Sessions whose load is `rpe x minutes` = the given figure, days ago."""
     return [
-        d.TrainingSession(id=n + 1, date=TODAY - dt.timedelta(days=n), kind=SessionKind.boxing,
-                          rpe=10, minutes=load // 10)
-        for n, load in loads.items() if load
+        d.TrainingSession(
+            id=n + 1,
+            date=TODAY - dt.timedelta(days=n),
+            kind=SessionKind.boxing,
+            rpe=10,
+            minutes=load // 10,
+        )
+        for n, load in loads.items()
+        if load
     ]
 
 

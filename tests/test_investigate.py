@@ -689,9 +689,12 @@ def test_grading_scores_files_and_spends_the_topic(client, settings, filed_as):
     written(client, settings)
     got = client.post(
         "/api/investigate/ballot",
-        json={"date": TODAY.isoformat(), "text": ballot_json({"sourcing": 2, "accuracy": 2,
-                                                              "depth": 1, "reasoning": 1,
-                                                              "calibration": 0})},
+        json={
+            "date": TODAY.isoformat(),
+            "text": ballot_json(
+                {"sourcing": 2, "accuracy": 2, "depth": 1, "reasoning": 1, "calibration": 0}
+            ),
+        },
     ).json()
 
     assert got["day"]["ballot"] is not None
@@ -721,9 +724,7 @@ def test_grading_moves_the_file_into_its_folder(client, settings, filed_as):
 
 def test_the_classifier_is_offered_the_seeded_folders(client, settings, filed_as):
     written(client, settings)
-    client.post(
-        "/api/investigate/ballot", json={"date": TODAY.isoformat(), "text": ballot_json()}
-    )
+    client.post("/api/investigate/ballot", json={"date": TODAY.isoformat(), "text": ballot_json()})
 
     topic, offered = filed_as[0]
     assert topic == "Hormuz shipping insurance rates"

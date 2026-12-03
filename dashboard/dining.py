@@ -132,30 +132,39 @@ def parse_week(data: dict[str, Any]) -> dict[dt.date, list[Item]]:
             name = (food.get("name") or "").strip()
             if not name or kcal is None or kcal > MAX_KCAL:
                 continue
-            items.append(Item(
-                station=station or "?",
-                name=name,
-                serving=_serving(food),
-                kcal=kcal,
-                protein=_number(facts.get("g_protein")),
-                carbs=_number(facts.get("g_carbs")),
-                fat=_number(facts.get("g_fat")),
-            ))
+            items.append(
+                Item(
+                    station=station or "?",
+                    name=name,
+                    serving=_serving(food),
+                    kcal=kcal,
+                    protein=_number(facts.get("g_protein")),
+                    carbs=_number(facts.get("g_carbs")),
+                    fat=_number(facts.get("g_fat")),
+                )
+            )
         if items:
             out[date] = items
     return out
 
 
-def fetch_week(cfg: Any, date: dt.date,
-               get: Callable[[str], str] | None = None) -> dict[dt.date, Day]:
+def fetch_week(
+    cfg: Any, date: dt.date, get: Callable[[str], str] | None = None
+) -> dict[dt.date, Day]:
     """Every period's week around `date`, as days. One request per period; a
     period that fails is missing from the days, and the rest still arrive."""
     get = get or (lambda url: feeds.http_get(url, timeout=30))
     now = dt.datetime.now().replace(microsecond=0)
     days: dict[dt.date, Day] = {}
     for period in PERIODS:
-        url = API.format(site=cfg.dining.site, hall=cfg.dining.hall, period=period,
-                         year=date.year, month=date.month, day=date.day)
+        url = API.format(
+            site=cfg.dining.site,
+            hall=cfg.dining.hall,
+            period=period,
+            year=date.year,
+            month=date.month,
+            day=date.day,
+        )
         try:
             week = parse_week(json.loads(get(url)))
         except (*feeds.TRANSPORT_ERRORS, ValueError, KeyError) as error:
@@ -192,8 +201,7 @@ def fresh(folder: Path, date: dt.date, hours: int) -> bool:
     return age < hours * 3600
 
 
-def refresh(cfg: Any, folder: Path, date: dt.date,
-            get: Callable[[str], str] | None = None) -> int:
+def refresh(cfg: Any, folder: Path, date: dt.date, get: Callable[[str], str] | None = None) -> int:
     """Fetch the week around `date` and write a file per day. Returns how many
     days were written; zero when the feed gave nothing, which leaves every
     file as it was."""
@@ -279,8 +287,11 @@ def on_menu(name: str, offered: Iterable[tuple[str, Item]]) -> Item | None:
     return None
 
 
-def plate_on(day: Day | None, slot: str, plates: Iterable[tuple[str, Sequence[d.PlateItem]]],
-             ) -> tuple[str, Item] | None:
+def plate_on(
+    day: Day | None,
+    slot: str,
+    plates: Iterable[tuple[str, Sequence[d.PlateItem]]],
+) -> tuple[str, Item] | None:
     """The first of `plates` (slug, items), in the order given, whose main
     item is on `day`'s menu for `slot`, with the menu item that matched."""
     if day is None:
@@ -305,8 +316,12 @@ def context(day: Day | None, slot: str | None = None) -> dict[str, Any] | None:
         for item in day.periods.get(period, []):
             facts = " / ".join(
                 f"{value:g}{unit}"
-                for value, unit in ((item.kcal, " kcal"), (item.protein, "g P"),
-                                    (item.carbs, "g C"), (item.fat, "g F"))
+                for value, unit in (
+                    (item.kcal, " kcal"),
+                    (item.protein, "g P"),
+                    (item.carbs, "g C"),
+                    (item.fat, "g F"),
+                )
                 if value is not None
             )
             line = f"{item.name} ({item.serving or 'serving'}): {facts}"

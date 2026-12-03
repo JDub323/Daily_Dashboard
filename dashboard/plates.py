@@ -94,9 +94,7 @@ def total(parts: Sequence[d.PlateItem], *, partial: bool = False) -> d.Macros | 
     )
 
 
-def meal_macros(
-    preset: str | None, mods: Iterable[d.MealMod], items: Items
-) -> d.Macros | None:
+def meal_macros(preset: str | None, mods: Iterable[d.MealMod], items: Items) -> d.Macros | None:
     """One meal's numbers: its plate, less what it dropped, plus what it added.
 
     None when nothing it names has any items -- every meal logged before plates
@@ -119,17 +117,17 @@ def meal_macros(
     return total(parts, partial=partial)
 
 
-def intake_days(
-    meals: Sequence[d.MealLog], today: dt.date, days: int = 7
-) -> list[api.DayIntake]:
+def intake_days(meals: Sequence[d.MealLog], today: dt.date, days: int = 7) -> list[api.DayIntake]:
     """The last `days` days in numbers, oldest first.
 
     Only meals whose numbers are whole are summed -- a partial meal would make
     a day look lighter than it was -- and `counted` says how many those were,
     so a day where one plate of four had numbers reads as exactly that."""
     start = today - dt.timedelta(days=days - 1)
-    out = {start + dt.timedelta(days=i): api.DayIntake(date=start + dt.timedelta(days=i))
-           for i in range(days)}
+    out = {
+        start + dt.timedelta(days=i): api.DayIntake(date=start + dt.timedelta(days=i))
+        for i in range(days)
+    }
     for meal in meals:
         day = out.get(meal.date)
         if day is None:

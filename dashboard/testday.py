@@ -86,7 +86,9 @@ class TestSpec(Base):
         if self.asymmetry is not None and not self.sides:
             raise ValueError(f"[[test]] {self.id!r}: asymmetry needs sides = true")
         if self.metric is not None and self.sides:
-            raise ValueError(f"[[test]] {self.id!r}: a test with sides cannot feed one health series")
+            raise ValueError(
+                f"[[test]] {self.id!r}: a test with sides cannot feed one health series"
+            )
         return self
 
 
@@ -166,7 +168,9 @@ def protocol(path: Path, feeds: StatsFile) -> TestdayFile:
 # --- reading the rows -------------------------------------------------------------
 
 
-def series(days: Sequence[t.TestDay], test: str, part: str, unit: str) -> list[tuple[dt.date, float]]:
+def series(
+    days: Sequence[t.TestDay], test: str, part: str, unit: str
+) -> list[tuple[dt.date, float]]:
     """One test's results in one unit, oldest first."""
     return [
         (day.date, r.value)
@@ -214,7 +218,10 @@ def rerate_means(days: Sequence[t.TestDay]) -> tuple[dt.date, float, dt.date, fl
     common regions only, so a region added to athlete.toml later does not
     move the mean by existing."""
     rated = [
-        (day.date, {r.part: r.value for r in day.results if r.test == RERATE and r.unit == RERATE_UNIT})
+        (
+            day.date,
+            {r.part: r.value for r in day.results if r.test == RERATE and r.unit == RERATE_UNIT},
+        )
         for day in days
     ]
     rated = [(date, regions) for date, regions in rated if regions]
@@ -265,12 +272,14 @@ def capacity(file: TestdayFile, feeds: StatsFile, days: Sequence[t.TestDay]) -> 
         elif not inputs[stat.id]:
             axes.append(p.HexAxis(id=stat.id, label=stat.name, absent="no test yet"))
         else:
-            axes.append(p.HexAxis(
-                id=stat.id,
-                label=stat.name,
-                value=round(statistics.fmean(s for s, _ in inputs[stat.id]), 1),
-                reading=" · ".join(w for _, w in inputs[stat.id]),
-            ))
+            axes.append(
+                p.HexAxis(
+                    id=stat.id,
+                    label=stat.name,
+                    value=round(statistics.fmean(s for s, _ in inputs[stat.id]), 1),
+                    reading=" · ".join(w for _, w in inputs[stat.id]),
+                )
+            )
 
     tested = [day for day in days if day.results]
     if not tested:
@@ -296,15 +305,23 @@ def regions(file: AthleteFile, days: Sequence[t.TestDay]) -> list[t.RerateRegion
     for key, region in file.body.items():
         typed = latest.get(key)
         if typed and typed[0] >= file.as_of:
-            out.append(t.RerateRegion(
-                id=key, health=typed[1], file_health=region.health, source="typed", rated=typed[0],
-            ))
+            out.append(
+                t.RerateRegion(
+                    id=key,
+                    health=typed[1],
+                    file_health=region.health,
+                    source="typed",
+                    rated=typed[0],
+                )
+            )
         else:
             out.append(t.RerateRegion(id=key, health=region.health, file_health=region.health))
     return out
 
 
-def flags(test_file: TestdayFile, file: AthleteFile, days: Sequence[t.TestDay]) -> list[p.ProfileFlag]:
+def flags(
+    test_file: TestdayFile, file: AthleteFile, days: Sequence[t.TestDay]
+) -> list[p.ProfileFlag]:
     """What the profile flags off test day: a region's re-rate down `drop`
     points from its rating before, and a test's sides further apart than its
     `asymmetry`. Each stands only while it is the latest word on the thing."""
@@ -325,17 +342,22 @@ def flags(test_file: TestdayFile, file: AthleteFile, days: Sequence[t.TestDay]) 
                 continue  # the file has been edited since: it is the latest word
             before = rated[-2][1] if len(rated) > 1 else region.health
             if before is not None and before - now >= drop:
-                out.append(p.ProfileFlag(
-                    kind="region",
-                    key=key,
-                    date=date,
-                    text=f"{key.replace('_', ' ')} {_trim(before)} → {_trim(now)}",
-                ))
+                out.append(
+                    p.ProfileFlag(
+                        kind="region",
+                        key=key,
+                        date=date,
+                        text=f"{key.replace('_', ' ')} {_trim(before)} → {_trim(now)}",
+                    )
+                )
     for spec in test_file.test:
         if spec.asymmetry is None:
             continue
         both = [
-            (day.date, {r.part: r.value for r in day.results if r.test == spec.id and r.unit == spec.unit})
+            (
+                day.date,
+                {r.part: r.value for r in day.results if r.test == spec.id and r.unit == spec.unit},
+            )
             for day in days
         ]
         both = [(date, sides) for date, sides in both if all(s in sides for s in SIDES)]
@@ -344,13 +366,15 @@ def flags(test_file: TestdayFile, file: AthleteFile, days: Sequence[t.TestDay]) 
         date, sides = both[-1]
         apart = asymmetry(sides["left"], sides["right"])
         if apart is not None and apart > spec.asymmetry:
-            out.append(p.ProfileFlag(
-                kind="asymmetry",
-                key=spec.id,
-                date=date,
-                text=f"{spec.name} L {_trim(sides['left'])} · R {_trim(sides['right'])} "
-                f"{spec.unit}, {apart:.0f}% apart",
-            ))
+            out.append(
+                p.ProfileFlag(
+                    kind="asymmetry",
+                    key=spec.id,
+                    date=date,
+                    text=f"{spec.name} L {_trim(sides['left'])} · R {_trim(sides['right'])} "
+                    f"{spec.unit}, {apart:.0f}% apart",
+                )
+            )
     return out
 
 
@@ -393,7 +417,21 @@ def panel(cfg: Settings, repo: Repository, date: dt.date) -> t.TestPanel:
         weekday=test_file.day.weekday,
         minutes=test_file.day.minutes,
         protocol=[
-            t.TestDef(**spec.model_dump(include={"id", "name", "stat", "unit", "better", "step", "sides", "how", "asymmetry"}))
+            t.TestDef(
+                **spec.model_dump(
+                    include={
+                        "id",
+                        "name",
+                        "stat",
+                        "unit",
+                        "better",
+                        "step",
+                        "sides",
+                        "how",
+                        "asymmetry",
+                    }
+                )
+            )
             for spec in test_file.test
         ],
         regions=regions(file, days) if file else [],

@@ -206,9 +206,7 @@ def readiness(days_ago: int, score_each: int) -> d.Readiness:
 
 def test_the_score_is_the_sum_of_five_items():
     assert readiness(0, 4).score == 20
-    entry = d.Readiness(
-        date=TODAY, sleep_quality=5, fatigue=1, soreness=3, stress=2, motivation=4
-    )
+    entry = d.Readiness(date=TODAY, sleep_quality=5, fatigue=1, soreness=3, stress=2, motivation=4)
     assert entry.score == 15
 
 
@@ -290,9 +288,7 @@ def visit(
 
 def day_of_urine(days_ago: int, *colors: str) -> list[d.BathroomLog]:
     """One day's voids, in order, starting at 07:00."""
-    return [
-        visit(days_ago, 7 + n, color=color) for n, color in enumerate(colors)
-    ]
+    return [visit(days_ago, 7 + n, color=color) for n, color in enumerate(colors)]
 
 
 def meal(days_ago: int, hour: int = 12, size: str = "medium", quality: int = 3) -> d.MealLog:
@@ -306,9 +302,7 @@ def meal(days_ago: int, hour: int = 12, size: str = "medium", quality: int = 3) 
 
 
 def days_of_meals(days: int, per_day: int = 3, size: str = "medium", quality: int = 3):
-    return [
-        meal(n, 8 + 4 * i, size, quality) for n in range(days) for i in range(per_day)
-    ]
+    return [meal(n, 8 + 4 * i, size, quality) for n in range(days) for i in range(per_day)]
 
 
 def snack(days_ago: int, hour: int = 16, quality: int = 5) -> d.MealLog:
@@ -352,9 +346,13 @@ def test_a_snack_still_counts_toward_diet_quality():
 def test_protein_reads_whole_finished_days_against_180():
     """His target, 2026-11-27. A day counts only with every meal's numbers
     known, and today never does -- a lunch-time read is not a light day."""
+
     def fed(n, protein):
-        return [m.model_copy(update={"macros": d.Macros(kcal=700, protein=protein)})
-                for m in days_of_meals(n)]
+        return [
+            m.model_copy(update={"macros": d.Macros(kcal=700, protein=protein)})
+            for m in days_of_meals(n)
+        ]
+
     assert health.protein_mean(fed(3, 60), TODAY) is None  # today + 2 finished days
     assert health.protein_mean(fed(4, 60), TODAY) == (180.0, 3)
     assert zone_input(health.fuel_score(fed(4, 60), -400.0, TODAY), "protein").value == 100.0
@@ -437,9 +435,7 @@ def drink(
     )
 
 
-def days_of_drinks(
-    days: int, per_day: int = 6, tags: list[str] | None = None, amount: float = 1.0
-):
+def days_of_drinks(days: int, per_day: int = 6, tags: list[str] | None = None, amount: float = 1.0):
     return [drink(n, 8 + i, tags, amount) for n in range(days) for i in range(per_day)]
 
 
@@ -603,9 +599,7 @@ def test_implied_rate_is_the_balance_as_pounds():
 
 def scalars(values: list[float]) -> list[tuple[dt.date, float]]:
     """Oldest-first, one a day, ending today."""
-    return [
-        (TODAY - dt.timedelta(days=len(values) - 1 - n), v) for n, v in enumerate(values)
-    ]
+    return [(TODAY - dt.timedelta(days=len(values) - 1 - n), v) for n, v in enumerate(values)]
 
 
 def test_a_scalar_baseline_needs_a_fortnight():
@@ -690,8 +684,9 @@ def test_a_bar_with_nothing_behind_it_is_none_and_never_zero():
 def test_a_finished_bar_says_nothing_about_itself():
     """`note` names what is missing, and goes unsaid when nothing is. A panel
     that annotates a complete answer is a panel you learn to skim."""
-    whole = [m.model_copy(update={"macros": d.Macros(kcal=700, protein=60)})
-             for m in days_of_meals(7)]
+    whole = [
+        m.model_copy(update={"macros": d.Macros(kcal=700, protein=60)}) for m in days_of_meals(7)
+    ]
     complete = health.fuel_score(whole, balance=-400.0, today=TODAY)
     assert complete.note is None
 

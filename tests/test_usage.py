@@ -37,7 +37,7 @@ def test_a_resend_and_a_stale_copy_change_nothing(client, settings):
 @pytest.mark.parametrize(
     "days",
     [
-        {"2026-09-23": {"Eat": 1}},             # not a name tally.js would write
+        {"2026-09-23": {"Eat": 1}},  # not a name tally.js would write
         {"2026-09-23": {"eat": -1}},
         {"not-a-date": {"eat": 1}},
         {"2026-09-23": {f"s{i}": 1 for i in range(41)}},

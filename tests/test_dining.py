@@ -20,16 +20,24 @@ def row(name, kcal, protein=None, station=None, amount="4", unit="z"):
     return {
         "food": {
             "name": name,
-            "rounded_nutrition_info": {"calories": kcal, "g_protein": protein, "g_carbs": 1.0,
-                                       "g_fat": 2.0},
+            "rounded_nutrition_info": {
+                "calories": kcal,
+                "g_protein": protein,
+                "g_carbs": 1.0,
+                "g_fat": 2.0,
+            },
             "serving_size_info": {"serving_size_amount": amount, "serving_size_unit": unit},
         }
     }
 
 
 def week(*items, date=DAY):
-    return {"days": [{"date": date.isoformat(), "menu_items": list(items)},
-                     {"date": (date + dt.timedelta(days=1)).isoformat(), "menu_items": []}]}
+    return {
+        "days": [
+            {"date": date.isoformat(), "menu_items": list(items)},
+            {"date": (date + dt.timedelta(days=1)).isoformat(), "menu_items": []},
+        ]
+    }
 
 
 LUNCH = week(
@@ -43,8 +51,10 @@ LUNCH = week(
 
 
 def plate(*items):
-    return [d.PlateItem(name=name, kcal=kcal, protein=protein, source="estimate", confidence=0.5)
-            for name, kcal, protein in items]
+    return [
+        d.PlateItem(name=name, kcal=kcal, protein=protein, source="estimate", confidence=0.5)
+        for name, kcal, protein in items
+    ]
 
 
 TSO = plate(("General Tso's chicken", 470.0, 25.0), ("white rice", 260.0, 5.0))
@@ -58,7 +68,8 @@ def test_a_week_parses_by_station_and_drops_trays_and_empty_rows():
     got = dining.parse_week(LUNCH)
     assert list(got) == [DAY]
     assert [(i.station, i.name) for i in got[DAY]] == [
-        ("Global Compass", "General Tso's Chicken"), ("Global Compass", "Steamed Basmati Rice"),
+        ("Global Compass", "General Tso's Chicken"),
+        ("Global Compass", "Steamed Basmati Rice"),
     ]
     assert got[DAY][0].serving == "4 oz" and got[DAY][0].protein == 25.0
 
@@ -84,8 +95,9 @@ def test_nothing_starts_while_dining_is_off(settings, tmp_path):
 
 
 def cached(slot_items):
-    return dining.Day(date=DAY, hall="north-dining-hall", fetched=dt.datetime(2026, 11, 25, 9),
-                      periods=slot_items)
+    return dining.Day(
+        date=DAY, hall="north-dining-hall", fetched=dt.datetime(2026, 11, 25, 9), periods=slot_items
+    )
 
 
 def test_the_main_item_is_the_protein_and_its_words_must_all_be_on_the_menu():
@@ -126,13 +138,16 @@ def test_a_named_nudge_says_where_and_opens_on_the_plate():
 
 
 def test_the_nudge_finds_his_usual_plate_when_it_is_on(settings, repo, tmp_path):
-    on = settings.model_copy(update={
-        "dining": settings.dining.model_copy(update={"enabled": True}),
-    })
+    on = settings.model_copy(
+        update={
+            "dining": settings.dining.model_copy(update={"enabled": True}),
+        }
+    )
     folder = on.path("dining")
     folder.mkdir(parents=True)
     dining.path_for(folder, DAY).write_text(
-        cached({"lunch": dining.parse_week(LUNCH)[DAY]}).model_dump_json(), encoding="utf-8")
+        cached({"lunch": dining.parse_week(LUNCH)[DAY]}).model_dump_json(), encoding="utf-8"
+    )
     repo.set_plate("tso", "tso’s chicken", TSO)
     repo.set_plate("salad", "chicken salad", SALAD)
     for days in (1, 2, 8):
@@ -149,14 +164,17 @@ def test_the_nudge_finds_his_usual_plate_when_it_is_on(settings, repo, tmp_path)
 
 
 def test_a_waiting_photo_carries_its_meals_menu(settings, repo):
-    on = settings.model_copy(update={
-        "dining": settings.dining.model_copy(update={"enabled": True}),
-    })
+    on = settings.model_copy(
+        update={
+            "dining": settings.dining.model_copy(update={"enabled": True}),
+        }
+    )
     folder = on.path("dining")
     folder.mkdir(parents=True)
     dining.path_for(folder, DAY).write_text(
         cached({"lunch": dining.parse_week(LUNCH)[DAY], "dinner": []}).model_dump_json(),
-        encoding="utf-8")
+        encoding="utf-8",
+    )
     repo.add_photo_meal(DAY, 13, 5, "2026-11-25-abcd1234.jpg", None)
     got = photos.context(on, repo, DAY)
     menu = got["waiting"][0]["menu"]

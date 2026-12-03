@@ -83,9 +83,7 @@ def daily_load(
     hard days alone -- but only if the rest day is present as a zero. Dropping
     empty days would silently make every week look varied.
     """
-    loads = {
-        start + dt.timedelta(days=offset): 0.0 for offset in range((end - start).days + 1)
-    }
+    loads = {start + dt.timedelta(days=offset): 0.0 for offset in range((end - start).days + 1)}
     for session in sessions:
         if start <= session.date <= end:
             loads[session.date] += float(srpe(session.rpe, session.minutes))
@@ -905,9 +903,7 @@ def _against_baseline(
     return _clamp(50.0 + (z if higher_is_better else -z) * 50.0 / sds)
 
 
-def jump_score(
-    points: Sequence[tuple[dt.date, float]], today: dt.date
-) -> float | None:
+def jump_score(points: Sequence[tuple[dt.date, float]], today: dt.date) -> float | None:
     """The vertical as 0-100: the last four tests against everything before
     them. None when there is not enough, or when testing has lapsed.
 
@@ -952,9 +948,7 @@ def jump_score(
     return _clamp(50.0 + z * 50.0 / 2.0)
 
 
-def jump_absence(
-    points: Sequence[tuple[dt.date, float]], today: dt.date
-) -> InputState:
+def jump_absence(points: Sequence[tuple[dt.date, float]], today: dt.date) -> InputState:
     """Which kind of nothing a vertical with no score is.
 
     The same distinction `_absence` draws for the watch's scalars, drawn
@@ -1224,62 +1218,64 @@ def recovery_score(
     row = _readiness_on(readiness, today)
     stress_today = _today(stress, today)
 
-    zone = _zone([
-        _input(
-            "hrv",
-            "hrv vs baseline",
-            _against_baseline(hrv, today, higher_is_better=True),
-            absent=_absence(hrv, today),
-            reading=_vs_baseline_words(hrv, today, "ms"),
-        ),
-        _input(
-            "rhr",
-            "resting hr vs baseline",
-            _against_baseline(rhr, today, higher_is_better=False),
-            absent=_absence(rhr, today),
-            reading=_vs_baseline_words(rhr, today, "bpm"),
-        ),
-        _input(
-            "sleep_score",
-            "sleep score",
-            _today(sleep_score, today),
-            absent=InputState.no_watch_data,
-            reading=_plain_words(sleep_score, today, "of 100"),
-        ),
-        _input(
-            "body_battery",
-            "body battery",
-            _today(battery, today),
-            absent=InputState.no_watch_data,
-            reading=_plain_words(battery, today, "at wake"),
-        ),
-        _input(
-            "stress",
-            "stress",
-            # Inverted: Garmin's scale counts up in the thing you do not want,
-            # and every bar on this rail counts up in the thing you do.
-            None if stress_today is None else 100.0 - stress_today,
-            absent=InputState.no_watch_data,
-            reading=_plain_words(stress, today, "all-day average"),
-        ),
-        _input(
-            "checkin",
-            "check-in",
-            # The questionnaire sums to 25 at its best, so x4 is the scale.
-            # Not a ramp from zero: 5 of 25 is a real answer, the morning where
-            # every one of the five was as bad as it goes.
-            None if row is None else row.score * 4.0,
-            absent=InputState.not_logged,
-            reading=None if row is None else f"{row.score} of 25 this morning",
-        ),
-        _input(
-            "feel",
-            "feel",
-            feel_score(feels, today),
-            absent=InputState.not_logged,
-            reading=_feel_words(feels, today),
-        ),
-    ])
+    zone = _zone(
+        [
+            _input(
+                "hrv",
+                "hrv vs baseline",
+                _against_baseline(hrv, today, higher_is_better=True),
+                absent=_absence(hrv, today),
+                reading=_vs_baseline_words(hrv, today, "ms"),
+            ),
+            _input(
+                "rhr",
+                "resting hr vs baseline",
+                _against_baseline(rhr, today, higher_is_better=False),
+                absent=_absence(rhr, today),
+                reading=_vs_baseline_words(rhr, today, "bpm"),
+            ),
+            _input(
+                "sleep_score",
+                "sleep score",
+                _today(sleep_score, today),
+                absent=InputState.no_watch_data,
+                reading=_plain_words(sleep_score, today, "of 100"),
+            ),
+            _input(
+                "body_battery",
+                "body battery",
+                _today(battery, today),
+                absent=InputState.no_watch_data,
+                reading=_plain_words(battery, today, "at wake"),
+            ),
+            _input(
+                "stress",
+                "stress",
+                # Inverted: Garmin's scale counts up in the thing you do not want,
+                # and every bar on this rail counts up in the thing you do.
+                None if stress_today is None else 100.0 - stress_today,
+                absent=InputState.no_watch_data,
+                reading=_plain_words(stress, today, "all-day average"),
+            ),
+            _input(
+                "checkin",
+                "check-in",
+                # The questionnaire sums to 25 at its best, so x4 is the scale.
+                # Not a ramp from zero: 5 of 25 is a real answer, the morning where
+                # every one of the five was as bad as it goes.
+                None if row is None else row.score * 4.0,
+                absent=InputState.not_logged,
+                reading=None if row is None else f"{row.score} of 25 this morning",
+            ),
+            _input(
+                "feel",
+                "feel",
+                feel_score(feels, today),
+                absent=InputState.not_logged,
+                reading=_feel_words(feels, today),
+            ),
+        ]
+    )
     zone.aside = nap_words(naps, today)
     return zone
 
@@ -1356,45 +1352,47 @@ def load_score(
     strain_points = _strain_series(sessions, today)
     logged = plan_total - plan_open
 
-    return _zone([
-        _input(
-            "acwr",
-            "workload ratio",
-            None
-            if ratio is None
-            else _band_score(ratio, BAND_LOW, BAND_HIGH, ACWR_FLOOR, ACWR_CEILING),
-            absent=InputState.no_baseline,
-            reading=None if ratio is None else f"{ratio:.2f} against your four-week normal",
-        ),
-        _input(
-            "monotony",
-            "monotony",
-            None if mono is None else _ramp(mono, MONOTONY_BAD, MONOTONY_GOOD),
-            absent=InputState.no_baseline,
-            reading=None if mono is None else f"{mono:.1f} — how alike the week's days were",
-        ),
-        _input(
-            "strain",
-            "strain vs baseline",
-            _against_baseline(strain_points, today, higher_is_better=False),
-            absent=InputState.no_baseline,
-            reading=None if week_strain is None else f"{week_strain:,.0f} this week",
-        ),
-        _input(
-            "prescribed",
-            "plan logged",
-            None if plan_total <= 0 else logged / plan_total * 100.0,
-            absent=InputState.not_asked,
-            reading=None if plan_total <= 0 else f"{logged} of {plan_total} blocks logged",
-        ),
-        _input(
-            "vert_jump",
-            "vertical jump",
-            jump_score(jump, today),
-            absent=jump_absence(jump, today),
-            reading=_jump_words(jump),
-        ),
-    ])
+    return _zone(
+        [
+            _input(
+                "acwr",
+                "workload ratio",
+                None
+                if ratio is None
+                else _band_score(ratio, BAND_LOW, BAND_HIGH, ACWR_FLOOR, ACWR_CEILING),
+                absent=InputState.no_baseline,
+                reading=None if ratio is None else f"{ratio:.2f} against your four-week normal",
+            ),
+            _input(
+                "monotony",
+                "monotony",
+                None if mono is None else _ramp(mono, MONOTONY_BAD, MONOTONY_GOOD),
+                absent=InputState.no_baseline,
+                reading=None if mono is None else f"{mono:.1f} — how alike the week's days were",
+            ),
+            _input(
+                "strain",
+                "strain vs baseline",
+                _against_baseline(strain_points, today, higher_is_better=False),
+                absent=InputState.no_baseline,
+                reading=None if week_strain is None else f"{week_strain:,.0f} this week",
+            ),
+            _input(
+                "prescribed",
+                "plan logged",
+                None if plan_total <= 0 else logged / plan_total * 100.0,
+                absent=InputState.not_asked,
+                reading=None if plan_total <= 0 else f"{logged} of {plan_total} blocks logged",
+            ),
+            _input(
+                "vert_jump",
+                "vertical jump",
+                jump_score(jump, today),
+                absent=jump_absence(jump, today),
+                reading=_jump_words(jump),
+            ),
+        ]
+    )
 
 
 def _meal_rows(meals: Sequence[d.MealLog], today: dt.date, gaps: Gaps | None = None) -> int:
@@ -1480,50 +1478,53 @@ def fuel_score(
     rows = _meal_rows(meals, today, gaps)
     wanted = ACUTE_DAYS * MEALS_A_DAY
 
-    return _zone([
-        _input(
-            "balance",
-            "energy balance",
-            None
-            if balance is None
-            else _band_score(
-                balance,
-                DEFICIT_FLOOR,
-                DEFICIT_CEILING,
-                DEFICIT_FLOOR - FUEL_SLACK,
-                DEFICIT_CEILING + FUEL_SLACK,
+    return _zone(
+        [
+            _input(
+                "balance",
+                "energy balance",
+                None
+                if balance is None
+                else _band_score(
+                    balance,
+                    DEFICIT_FLOOR,
+                    DEFICIT_CEILING,
+                    DEFICIT_FLOOR - FUEL_SLACK,
+                    DEFICIT_CEILING + FUEL_SLACK,
+                ),
+                absent=InputState.not_logged,
+                reading=None
+                if balance is None
+                else f"{abs(balance):,.0f} kcal a day {'under' if balance < 0 else 'over'} burn",
             ),
-            absent=InputState.not_logged,
-            reading=None
-            if balance is None
-            else f"{abs(balance):,.0f} kcal a day {'under' if balance < 0 else 'over'} burn",
-        ),
-        _input(
-            "quality",
-            "diet quality",
-            # 1-5, and 1 is a real answer rather than the bottom of a ramp from
-            # nothing -- a week of burgers is a week of burgers.
-            None if quality is None else _ramp(quality, 1.0, 5.0),
-            absent=InputState.not_logged,
-            reading=None if quality is None else f"{quality:.1f} of 5, how whole the food was",
-        ),
-        _input(
-            "protein",
-            "protein",
-            None if protein is None else _ramp(protein[0], PROTEIN_FLOOR, PROTEIN_TARGET),
-            absent=InputState.not_logged,
-            reading=None
-            if protein is None
-            else f"{protein[0]:.0f} g a day of {PROTEIN_TARGET:.0f}, over {protein[1]} whole days",
-        ),
-        _input(
-            "meals",
-            "meals logged",
-            min(rows / wanted * 100.0, 100.0),
-            absent=InputState.not_logged,
-            reading=f"{rows} of {wanted} this week",
-        ),
-    ])
+            _input(
+                "quality",
+                "diet quality",
+                # 1-5, and 1 is a real answer rather than the bottom of a ramp from
+                # nothing -- a week of burgers is a week of burgers.
+                None if quality is None else _ramp(quality, 1.0, 5.0),
+                absent=InputState.not_logged,
+                reading=None if quality is None else f"{quality:.1f} of 5, how whole the food was",
+            ),
+            _input(
+                "protein",
+                "protein",
+                None if protein is None else _ramp(protein[0], PROTEIN_FLOOR, PROTEIN_TARGET),
+                absent=InputState.not_logged,
+                reading=None
+                if protein is None
+                else f"{protein[0]:.0f} g a day of {PROTEIN_TARGET:.0f},"
+                f" over {protein[1]} whole days",
+            ),
+            _input(
+                "meals",
+                "meals logged",
+                min(rows / wanted * 100.0, 100.0),
+                absent=InputState.not_logged,
+                reading=f"{rows} of {wanted} this week",
+            ),
+        ]
+    )
 
 
 def _week_darkness(visits: Sequence[d.BathroomLog], today: dt.date) -> float | None:
@@ -1571,45 +1572,47 @@ def hydration_score(
     target = BASE_FLUID_ML + (sweat or 0.0)
     darkness = _week_darkness(visits, today)
 
-    return _zone([
-        _input(
-            "fluid",
-            "fluid logged",
-            None if fluid is None else min(fluid / target * 100.0, 100.0),
-            absent=InputState.not_logged,
-            reading=None
-            if fluid is None
-            else (
-                f"{fluid:,.0f} ml a day against {target:,.0f} needed"
-                + (f", {sweat:,.0f} sweated" if sweat else "")
+    return _zone(
+        [
+            _input(
+                "fluid",
+                "fluid logged",
+                None if fluid is None else min(fluid / target * 100.0, 100.0),
+                absent=InputState.not_logged,
+                reading=None
+                if fluid is None
+                else (
+                    f"{fluid:,.0f} ml a day against {target:,.0f} needed"
+                    + (f", {sweat:,.0f} sweated" if sweat else "")
+                ),
             ),
-        ),
-        _input(
-            "urine",
-            "urine colour",
-            # 1 clear, 4 darker. Scored down from 4 rather than from 5: the
-            # scale has four rungs and the worst of them is the worst there is.
-            None if darkness is None else _ramp(darkness, 4.0, 1.0),
-            absent=InputState.not_logged,
-            reading=None
-            if darkness is None
-            else f"{darkness:.1f} of 4, first of the day excluded",
-        ),
-        _input(
-            "caffeine",
-            "caffeine",
-            None if caffeine is None else _ramp(caffeine, CAFFEINE_CEILING, 0.0),
-            absent=InputState.not_logged,
-            reading=None if caffeine is None else f"{caffeine:.1f} drinks a day",
-        ),
-        _input(
-            "alcohol",
-            "alcohol",
-            None if alcohol is None else _ramp(alcohol, ALCOHOL_CEILING, 0.0),
-            absent=InputState.not_logged,
-            reading=None if alcohol is None else f"{alcohol:g} in the last seven days",
-        ),
-    ])
+            _input(
+                "urine",
+                "urine colour",
+                # 1 clear, 4 darker. Scored down from 4 rather than from 5: the
+                # scale has four rungs and the worst of them is the worst there is.
+                None if darkness is None else _ramp(darkness, 4.0, 1.0),
+                absent=InputState.not_logged,
+                reading=None
+                if darkness is None
+                else f"{darkness:.1f} of 4, first of the day excluded",
+            ),
+            _input(
+                "caffeine",
+                "caffeine",
+                None if caffeine is None else _ramp(caffeine, CAFFEINE_CEILING, 0.0),
+                absent=InputState.not_logged,
+                reading=None if caffeine is None else f"{caffeine:.1f} drinks a day",
+            ),
+            _input(
+                "alcohol",
+                "alcohol",
+                None if alcohol is None else _ramp(alcohol, ALCOHOL_CEILING, 0.0),
+                absent=InputState.not_logged,
+                reading=None if alcohol is None else f"{alcohol:g} in the last seven days",
+            ),
+        ]
+    )
 
 
 def vo2max_trend(

@@ -401,9 +401,9 @@ def test_a_break_reruns_the_week_it_stopped_in_from_that_week_s_sunday() -> None
     assert trainplan.camp_week(p, back, resumed) == 0
     assert [b.token for b in trainplan.prescription(p, back, resumed)] == ["R"]
     # The Tuesday it stopped on comes round again and asks the same thing.
-    assert [
-        b.token for b in trainplan.prescription(p, back + dt.timedelta(days=2), resumed)
-    ] == ["LFC"]
+    assert [b.token for b in trainplan.prescription(p, back + dt.timedelta(days=2), resumed)] == [
+        "LFC"
+    ]
 
 
 def test_the_days_between_pressing_resume_and_its_sunday_are_still_paused() -> None:
@@ -793,6 +793,7 @@ def test_freehand_logging_still_carries_no_plan_key(client) -> None:
 # The rules that live in the schema rather than in Python, and the round trip
 # the health tab's one control makes.
 
+
 def test_only_one_break_can_be_open_at_a_time(repo) -> None:
     """A partial unique index, not a check in `pause_camp`.
 
@@ -846,9 +847,7 @@ def test_pausing_the_camp_empties_the_day_and_says_why(client) -> None:
     assert [b["token"] for b in before["today"]] == ["UFC", "C1"]
     assert before["paused"] is None
 
-    plan = client.post(
-        "/api/camp/pause", json={"date": PAUSE_DAY, "reason": "flu"}
-    ).json()["plan"]
+    plan = client.post("/api/camp/pause", json={"date": PAUSE_DAY, "reason": "flu"}).json()["plan"]
 
     assert plan["today"] == []
     assert plan["week"] == 4
@@ -911,9 +910,9 @@ def test_resuming_names_its_sunday_and_can_be_taken_back(client) -> None:
     assert back["week"] == 4
     assert [b["token"] for b in back["today"]] == ["R"]
 
-    undone = client.post(
-        "/api/camp/resume", json={"date": "2026-09-12", "cancel": True}
-    ).json()["plan"]["paused"]
+    undone = client.post("/api/camp/resume", json={"date": "2026-09-12", "cancel": True}).json()[
+        "plan"
+    ]["paused"]
     assert undone["committed"] is False
 
 

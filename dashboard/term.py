@@ -122,9 +122,7 @@ class Session:
         ordinary, and the browser cannot know it lost.
         """
         with contextlib.suppress(OSError):
-            fcntl.ioctl(
-                self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0)
-            )
+            fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
 
     def write(self, data: bytes) -> None:
         with contextlib.suppress(OSError):

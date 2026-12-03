@@ -27,28 +27,41 @@ def request(client="127.0.0.1", host="localhost:8502", origin=LOCAL, extra=()):
     if origin is not None:
         headers.append((b"origin", origin.encode()))
     headers += [(k.encode(), v.encode()) for k, v in extra]
-    return Request({
-        "type": "http", "method": "POST", "path": "/api/restart",
-        "headers": headers, "client": (client, 50000),
-    })
+    return Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/restart",
+            "headers": headers,
+            "client": (client, 50000),
+        }
+    )
 
 
 def test_the_laptops_own_page_may_restart():
     assert server.restart_refusal(request()) is None
-    assert server.restart_refusal(request(host="127.0.0.1:8502",
-                                          origin="http://127.0.0.1:8502")) is None
+    assert (
+        server.restart_refusal(request(host="127.0.0.1:8502", origin="http://127.0.0.1:8502"))
+        is None
+    )
 
 
 @pytest.mark.parametrize(
     "why, req",
     [
         ("a tailnet device", request(client="100.101.102.103")),
-        ("the phone through tailscale serve",
-         request(extra=[("x-forwarded-for", "100.101.102.103")])),
-        ("tailscale serve's identity header",
-         request(extra=[("tailscale-user-login", "someone@example.com")])),
-        ("a page on another host", request(host="laptop.tailnet.ts.net",
-                                           origin="https://laptop.tailnet.ts.net")),
+        (
+            "the phone through tailscale serve",
+            request(extra=[("x-forwarded-for", "100.101.102.103")]),
+        ),
+        (
+            "tailscale serve's identity header",
+            request(extra=[("tailscale-user-login", "someone@example.com")]),
+        ),
+        (
+            "a page on another host",
+            request(host="laptop.tailnet.ts.net", origin="https://laptop.tailnet.ts.net"),
+        ),
         ("another site open in the browser", request(origin="https://evil.example")),
         ("no origin at all", request(origin=None)),
     ],

@@ -262,8 +262,13 @@ class Registration:
 
 
 def verify_registration(
-    *, credential_id: str, client_data_json: str, public_key: str, alg: int,
-    challenge: str, rp: RelyingParty,
+    *,
+    credential_id: str,
+    client_data_json: str,
+    public_key: str,
+    alg: int,
+    challenge: str,
+    rp: RelyingParty,
 ) -> Registration:
     """Accept a newly created credential.
 
@@ -292,8 +297,14 @@ def verify_registration(
 
 
 def verify_assertion(
-    *, client_data_json: str, authenticator_data: str, signature: str,
-    public_key: bytes, alg: int, challenge: str, rp: RelyingParty,
+    *,
+    client_data_json: str,
+    authenticator_data: str,
+    signature: str,
+    public_key: bytes,
+    alg: int,
+    challenge: str,
+    rp: RelyingParty,
     stored_sign_count: int = 0,
 ) -> int:
     """Verify an unlock, returning the authenticator's new signature counter.

@@ -625,7 +625,7 @@ class PracticeRequest(DateBody):
 
 
 class ClaimRequest(DateBody):
-    """"That was me": log a session from an activity the watch recorded.
+    """ "That was me": log a session from an activity the watch recorded.
 
     The minutes, the start and -- where the watch asked -- the RPE come off
     the activity, so a claim is one tap. `rpe` is for an activity the watch
