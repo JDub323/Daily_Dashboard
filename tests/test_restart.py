@@ -13,7 +13,7 @@ import time
 import pytest
 from starlette.requests import Request
 
-from dashboard import server
+from dashboard.routes import system
 
 LOCAL = "http://localhost:8502"
 
@@ -39,9 +39,9 @@ def request(client="127.0.0.1", host="localhost:8502", origin=LOCAL, extra=()):
 
 
 def test_the_laptops_own_page_may_restart():
-    assert server.restart_refusal(request()) is None
+    assert system.restart_refusal(request()) is None
     assert (
-        server.restart_refusal(request(host="127.0.0.1:8502", origin="http://127.0.0.1:8502"))
+        system.restart_refusal(request(host="127.0.0.1:8502", origin="http://127.0.0.1:8502"))
         is None
     )
 
@@ -67,11 +67,11 @@ def test_the_laptops_own_page_may_restart():
     ],
 )
 def test_everything_else_is_refused(why, req):
-    assert server.restart_refusal(req), why
+    assert system.restart_refusal(req), why
 
 
 def test_boot_names_this_process(client):
-    assert client.get("/api/boot").json() == {"boot": server.BOOT_ID}
+    assert client.get("/api/boot").json() == {"boot": system.BOOT_ID}
 
 
 def test_a_refused_restart_is_a_403_and_stops_nothing(client):
@@ -91,7 +91,7 @@ def test_restart_stops_the_server_and_marks_it_for_re_exec(client):
     fake = client.app.state.server = FakeServer()
     response = client.post(f"{LOCAL}/api/restart", headers={"origin": LOCAL})
     assert response.status_code == 202
-    assert response.json() == {"boot": server.BOOT_ID}
+    assert response.json() == {"boot": system.BOOT_ID}
     assert client.app.state.restart is True
     deadline = time.monotonic() + 2
     while not fake.should_exit and time.monotonic() < deadline:

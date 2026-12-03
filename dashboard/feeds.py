@@ -28,7 +28,14 @@ from typing import Any, Generic, NamedTuple, TypeVar
 
 from . import logs, portfolio
 from .config import Settings
-from .models.api import CalendarEvent, CalendarInfo, CalendarResponse, MarketRow, NewsItem
+from .models.api import (
+    CalendarEvent,
+    CalendarInfo,
+    CalendarResponse,
+    FeedMeta,
+    MarketRow,
+    NewsItem,
+)
 from .models.common import Base
 from .models.domain import ChessPuzzle
 
@@ -172,6 +179,21 @@ class Cached(NamedTuple, Generic[T]):
     fetched_at: float
     ttl: int
     stale: bool = False
+
+
+def feed_meta(got: Cached[Any]) -> FeedMeta:
+    """The cache entry's freshness, in the shape the browser reads.
+
+    UTC and tz-aware on purpose. A naive timestamp would be interpreted by
+    `new Date(...)` as local time, which on this machine means WSL's clock
+    against the browser's -- the same skew [Invariant 1] exists to keep out of
+    everything else that is dated.
+    """
+    return FeedMeta(
+        fetched_at=dt.datetime.fromtimestamp(got.fetched_at, dt.UTC),
+        ttl_seconds=got.ttl,
+        stale=got.stale,
+    )
 
 
 def _yahoo_symbol(ticker: str) -> str:

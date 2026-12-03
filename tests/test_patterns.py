@@ -15,7 +15,8 @@ from dashboard import state
 from dashboard.db.repository import ARGUMENT_AREA
 from dashboard.models import domain as d
 from dashboard.models.common import Deck, Provenance, Track
-from dashboard.server import _draw_card, _seed_patterns
+from dashboard.routes.system import _seed_patterns
+from dashboard.routes.theorems import _draw_card
 
 TODAY = dt.date(2026, 8, 5)
 

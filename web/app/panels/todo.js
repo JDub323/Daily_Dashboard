@@ -52,7 +52,7 @@
 // event is deleted behind it. When that delete fails the item stays done and says
 // its event is still standing, because an unreachable Google is not a reason
 // to refuse to mark homework done. A move is the other way round — see
-// `todo_move` in server.py: the new event is written first, so a failure can
+// `todo_move` in routes/agenda.py: the new event is written first, so a failure can
 // only leave the work on the calendar twice, never nowhere.
 
 import * as api from "../api.js";

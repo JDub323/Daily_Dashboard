@@ -97,7 +97,9 @@ dashboard/            the server
   garmin.py     the Forerunner sync — optional, best-effort, never blocking
   content.py    prompts; the only module that both calls the LLM and persists
   state.py      rows -> the boot payload (read-only)
-  server.py     FastAPI routes and nothing else
+  server.py     the app: lifespan, error -> status mapping, static files, main
+  deps.py       what a route can ask for: settings, a repository, today
+  routes/       one FastAPI router per part of the dashboard
   models/       domain (the tables) + api (what crosses HTTP)
   db/           schema, migrations, repository, state.json importer
 
@@ -114,14 +116,12 @@ web/                  the front end — native ES modules, no build step
     daily.js    the x-of-the-day cells that fetch themselves at boot
     clipboard.js  copying a long prompt, and the two fallbacks it needs
     freshness.js  "as of 09:14", and when a live panel refetches
-    charts.js   sparkline + line chart
+    charts.js   the markets sparkline
     parsers.js  Wordle & Pokedoku share text — pure functions
     chips.js    what counts as a day — the completion write and the `n` order
     tabs.js     the six sections, and which pane a panel mounts into
     nav.js      the focus ring — what h/j/k/l actually move
-    capture.js  a panel borrowing the keyboard while you fill it in
     keys.js     the bindings, as data; the cheatsheet is generated from them
-    carousel.js the four logging panels taking turns in one card
     nudges.js   what the day is still waiting on, said out loud
     piano.js    the sampler behind the scale and chord buttons
     logs.js     what the five logs ask — shared with the phone, imports nothing
@@ -322,5 +322,5 @@ by the day, so a reload does not start the morning over.
 - **The day rolls over on its own.** The tab is one you leave open, so a 60s check plus `visibilitychange` reloads everything when the browser's local date moves on. The completion write is addressed to the day its counts were read off, never to the clock — otherwise a tab open past midnight posted yesterday's finished count against today, and `done = total` is what makes a perfect day.
 - **No `innerHTML`.** Every panel builds real nodes through `dom.js`, so text is a text node and escaping is structural rather than a hand-rolled `esc()` each render has to remember to call.
 - **Offline-clean.** The page makes no request to anything but `127.0.0.1`.
-- **Adding a panel**: a request/response model in `models/api.py`, a repository method, a route in `server.py`, and a module in `web/app/panels/` exporting `{ id, title, tab, slot }` — added to the `PANELS` list in `main.js`, whose order *is* the layout within each slot. `slot: "hero"` claims the top of the tab; anything else lands in the grid below it. If it is another x-of-the-day, add one entry to `DAILIES` in `daily.js` and call `opener(key)` where the button would have gone — that buys the boot fetch, the busy line and the retry together.
+- **Adding a panel**: a request/response model in `models/api.py`, a repository method, a route in the matching module under `routes/` (a new router goes in `routes/__init__.py`'s `ROUTERS`), and a module in `web/app/panels/` exporting `{ id, title, tab, slot }` — added to the `PANELS` list in `main.js`, whose order *is* the layout within each slot. `slot: "hero"` claims the top of the tab; anything else lands in the grid below it. If it is another x-of-the-day, add one entry to `DAILIES` in `daily.js` and call `opener(key)` where the button would have gone — that buys the boot fetch, the busy line and the retry together.
 - **Adding a tab**: one entry in `TABS` in `tabs.js` and one SVG in `web/assets/bg/`. The digit shortcut is the array index, so there is no second table of bindings to keep in sync.
