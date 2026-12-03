@@ -129,6 +129,7 @@ import {
   entryClock,
   hhmm,
   hoursLabel,
+  localISO,
   minuteAt,
   nowHour,
   spanHours,
@@ -140,7 +141,7 @@ import {
 // --- the smallest possible DOM helper ---------------------------------------
 //
 // `app/dom.js` would do, and is not imported for the same reason `api.js` is
-// not: it is 200 lines carrying an SVG path, a `mount` that manages focus
+// not: it carries an SVG path, a `mount` that manages focus
 // across re-renders, and a tristate attribute table, none of which this screen
 // has any use for.
 
@@ -343,7 +344,7 @@ const dayFor = () => day?.date ?? null;
 function yesterdayISO() {
   const d = new Date();
   d.setDate(d.getDate() - 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return localISO(d);
 }
 
 /**

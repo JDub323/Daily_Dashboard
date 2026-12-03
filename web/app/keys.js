@@ -28,7 +28,6 @@
 // happens on the phone now — and nothing here writes anything any more. Every
 // binding below moves the ring, switches a view, or opens a thing to read.
 
-import { capturing, endCapture, takeKey } from "./capture.js";
 import { chipTasks, openNextUnfinished } from "./chips.js";
 import { required, score } from "./day.js";
 import { $, el } from "./dom.js";
@@ -43,9 +42,6 @@ import { TABS, activateNth, cycle } from "./tabs.js";
 import { openModal, toast } from "./ui.js";
 
 const EDITABLE = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-/** Keys that are only ever held, never pressed at something. */
-const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Dead"]);
 
 function isTyping(target) {
   return Boolean(target) && (EDITABLE.has(target.tagName) || target.isContentEditable);
@@ -271,9 +267,6 @@ export function initKeys() {
       // The blur is what makes it a *move* and not a move-while-still-typing:
       // nav returns to panel mode on the card it lands on.
       if (isTyping(e.target)) e.target.blur();
-      // Leaving the card is leaving its keyboard: a capture that survived the
-      // move would eat digits meant for the panel you just arrived at.
-      endCapture();
       e.preventDefault();
       nav.move(key, { toPanels: true });
       return;
@@ -289,10 +282,7 @@ export function initKeys() {
     if (e.key === "Escape") {
       if (inEditor(e.target)) return;
       if (modalOpen()) return;
-      // One press, one layer, outermost first — the capture, then the mode.
-      // Esc out of the ladder should leave the ring on the card you were
-      // filling in, which is what makes it safe to press when unsure.
-      if (!endCapture()) nav.escape();
+      nav.escape();
       e.preventDefault();
       return;
     }
@@ -309,25 +299,6 @@ export function initKeys() {
       if (inEditor(e.target)) return;
       if (e.key === "Tab" && nav.cycleField(e.shiftKey ? -1 : 1)) e.preventDefault();
       return;
-    }
-
-    // A panel filling itself in gets the keys before the table does — that is
-    // what buys the digits back from the tab switches for as long as the ladder
-    // is up.
-    //
-    // A key it declines both ends the capture and then does its normal job, so
-    // there is one rule to hold: the ladder owns the keys it uses, and anything
-    // else drops you out of it. Without that, `h` moved the focus ring to the
-    // next card while the digits still belonged to the card you had left.
-    if (capturing()) {
-      if (takeKey(e)) {
-        e.preventDefault();
-        return;
-      }
-      // A bare modifier is not a key you pressed at anything — holding Shift
-      // to type `?` fires its own keydown first, and ending on that would make
-      // every shifted key look like two.
-      if (!MODIFIERS.has(e.key)) endCapture();
     }
 
     // The hint layer eats the next key whatever it is — that is what buys it

@@ -74,7 +74,7 @@ const SHELL = [
   "./plates.js",
   // The camera button's shrink-to-1024px. Imports nothing.
   "./photo.js",
-  // Boxing: the clock's arithmetic and drafts (imports nothing), its overlay
+  // Boxing: the clock's arithmetic and drafts (imports `when.js`), its overlay
   // (imports rounds.js) and the session tab's rows (imports both).
   "./rounds.js",
   "./ring.js",

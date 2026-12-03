@@ -13,11 +13,12 @@
 // `queued()` the session bodies still in the queue, `send` the app's own.
 
 import {
-  blankSpar, CARRIES, clearRounds, clockSpan, draftDays, dropRound, filmOk, HEAD, mmss, MODES,
+  blankSpar, CARRIES, clearRounds, clockSpan, draftDays, filmOk, HEAD, mmss, MODES,
   modeLabel, modeShort, planOf, roundEntry, roundsOn, sparEntry, sparFromClock, sparTouched,
   summary, timing, typedEntries, week,
 } from "./rounds.js";
 import { openRing, resumeRing } from "./ring.js";
+import { localISO } from "./when.js";
 
 // --- what is held between draws ------------------------------------------------
 
@@ -152,7 +153,7 @@ export function weekLine(ctx) {
   const [y, mo, d] = start.split("-").map(Number);
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(y, mo - 1, d + i);
-    const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const iso = localISO(date);
     return { iso, label: WEEKDAYS[i] };
   });
   const sparred = new Set(w.spars);
@@ -753,9 +754,6 @@ export function logged(ctx, { clockDay, fix }) {
   forDay = null;
   // The side stays where it is: the row just logged is on this one.
 }
-
-/** One round off the draft -- for the rows the clock wrote by mistake. */
-export const forgetRound = (ctx, day, key) => { dropRound(day, key, today(ctx)); ctx.draw(); };
 
 // --- the list ----------------------------------------------------------------------
 

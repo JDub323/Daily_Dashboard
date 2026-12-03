@@ -204,8 +204,7 @@ export function panelEnter() {
  * The **digits** are in here and are the interesting entry, because they are
  * the one exclusion that has cost something real. They are the section
  * switches, printed on the tabs, and a `3` that means one thing on one card
- * and "go to maths" on every other is the exact hazard `capture.js` exists to
- * avoid. It is what kept the check-in's ladder behind an Enter for as long as
+ * and "go to maths" on every other is a hazard, not a shortcut. It is what kept the check-in's ladder behind an Enter for as long as
  * the check-in was on this machine, and it is why the health tab's four zooms
  * are reached with `f` and a letter rather than with a digit — `f`-then-digit
  * was already spent on the notification stack, and a bare digit was never
@@ -231,10 +230,6 @@ const RESERVED = new Set(["h", "j", "k", "l", "i", "f", "g", "G", "n", "R", "?",
  * table sees it, and that ordering — after the hints and the panel ring,
  * before the globals — is the part that was hard to get right and is worth
  * keeping correct for the next card that wants it.
- *
- * Never while a capture is running — a panel that is already filling something
- * in is served by `takeKey`, and this would be a second, competing route to
- * the same handler.
  */
 export function panelKey(event) {
   if (event.shiftKey || event.altKey) return false;

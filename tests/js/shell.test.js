@@ -158,7 +158,7 @@ describe("the phone's offline shell", () => {
     // those four modules are the top of the dashboard's dependency cone, and an
     // import of any of them from the phone means several hundred lines and a
     // websocket have just become load-bearing for logging a meal in a gym.
-    const forbidden = ["api.js", "store.js", "nav.js", "tabs.js", "capture.js"];
+    const forbidden = ["api.js", "store.js", "nav.js", "tabs.js"];
     for (const file of files.filter((f) => f.endsWith(".js"))) {
       for (const spec of importsOf(file)) {
         const base = path.basename(spec);

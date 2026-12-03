@@ -3,7 +3,7 @@
 //
 // He does not wear the watch boxing, so this clock is the only thing that can
 // time his punching work. Everything here is pure or a `localStorage` slot,
-// and it imports nothing, so the shell rule holds trivially and every rule in
+// and it imports only `when.js`, so the shell rule holds trivially and every rule in
 // it can be run under `node --test` (`tests/js/mrounds.test.js`). The overlay
 // that draws the clock is `ring.js`; the session tab's rows are `boxing.js`.
 //
@@ -27,6 +27,8 @@
 // session logged, as `rounds`, and the queue proves one delivery for both. A
 // round in the draft is never lost to a rollover: yesterday's is kept, and the
 // session tab offers it as yesterday's session.
+
+import { localISO } from "./when.js";
 
 export const MODES = [
   { value: "shadow", label: "shadow" },
@@ -78,8 +80,6 @@ export function mmss(seconds) {
 /** `6 × 2:00`. */
 export const timing = (rounds, roundS) => `${rounds} × ${mmss(roundS)}`;
 
-const localISO = (d) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const hm = (d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
 // --- storage ------------------------------------------------------------------------
@@ -165,14 +165,6 @@ export function addRound(round, todayISO) {
 export function clearRounds(day, todayISO) {
   const all = keep(drafts(), todayISO);
   delete all[day];
-  return write(DRAFT_KEY, Object.keys(all).length ? all : null);
-}
-
-/** One round off the draft, by key: a round you know was a mistake. */
-export function dropRound(day, key, todayISO) {
-  const all = keep(drafts(), todayISO);
-  all[day] = (all[day] ?? []).filter((r) => r.key !== key);
-  if (!all[day].length) delete all[day];
   return write(DRAFT_KEY, Object.keys(all).length ? all : null);
 }
 

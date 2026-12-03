@@ -111,37 +111,14 @@ export function repaint() {
   paintMode();
 }
 
-/**
- * What the mode segment says, when something has borrowed the keyboard.
- *
- * Held here rather than written straight to the DOM by the borrower, because
- * the borrower is not the only thing that paints it. Blurring a text box to
- * start the check-in ladder queues a deferred `setMode("panels")` — see the
- * focusout listener — which would land a moment later and quietly overwrite
- * the label with "panels" while the ladder was still up.
- */
-let borrowed = null;
-
 function paintMode() {
-  $("#st-mode").textContent = borrowed ?? mode;
+  $("#st-mode").textContent = mode;
 }
 
 function setMode(next) {
   mode = next;
   paintMode();
   repaint();
-}
-
-/**
- * Borrow the mode segment. `showMode()` with no argument gives it back.
- *
- * The mode itself is untouched either way: a capture is something happening
- * *inside* panel mode, and Esc out of one should leave the ring exactly where
- * it was.
- */
-export function showMode(text = null) {
-  borrowed = text;
-  paintMode();
 }
 
 /** The focused panel's element id, or null. `panel.js` maps it to a
@@ -432,8 +409,6 @@ export function takeHint(key) {
 
 // --- the public verbs -------------------------------------------------------
 
-export const inItems = () => mode === "items";
-
 /**
  * @param opts.toPanels  force a between-panel move — what Alt-hjkl does from
  *                       inside item or insert mode.
@@ -531,28 +506,6 @@ export function escape() {
     return true;
   }
   return false;
-}
-
-/**
- * Finished: give the keyboard back, without moving the ring.
- *
- * What `escape()` does, minus the part that is about *you* deciding to
- * leave — there are no hints to take down, because a panel that just posted
- * something was not in the hint layer. A log that ends with the caret still
- * in its note box costs an Esc before the next key means anything, and that
- * Esc is being pressed at a form that is already empty.
- *
- * The ring stays on the card deliberately. You have just written to it, it
- * is what you are looking at, and moving on is a decision with a key of its
- * own.
- */
-export function leaveCell() {
-  const active = document.activeElement;
-  if (active?.blur && active !== document.body) active.blur();
-  if (mode !== "panels") {
-    itemIndex = -1;
-    setMode("panels");
-  }
 }
 
 /**

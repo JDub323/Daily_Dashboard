@@ -41,8 +41,6 @@ let timer = null;
 let hooks = { onRound: () => {}, onDone: () => {}, onLog: () => {}, today: () => "" };
 let loggedThisRun = [];
 
-export const ringOpen = () => Boolean(node);
-
 // --- sound -----------------------------------------------------------------------------
 
 let audio = null;
