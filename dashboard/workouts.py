@@ -39,6 +39,7 @@ from typing import TypeVar
 
 from pydantic import Field, model_validator
 
+from . import filecache
 from .models.common import Base
 from .models.domain import LiftMeasure, LiftTarget, PrescribedBlock, Workout, WorkoutRow
 from .trainplan import DAY_KEYS
@@ -161,19 +162,9 @@ def load_workouts(path: Path) -> Workouts | None:
     return Workouts(**tomllib.loads(path.read_text(encoding="utf-8")))
 
 
-_cache: tuple[Path, float, Workouts | None] | None = None
-
-
-def workouts(path: Path) -> Workouts | None:
-    """`load_workouts`, cached on the file's mtime -- see `trainplan.program`.
-    A malformed file raises, for the reason that one gives."""
-    global _cache
-    stamp = path.stat().st_mtime if path.exists() else 0.0
-    if _cache is not None and _cache[0] == path and _cache[1] == stamp:
-        return _cache[2]
-    loaded = load_workouts(path)
-    _cache = (path, stamp, loaded)
-    return loaded
+#: `load_workouts`, re-read only when the file changes -- see `filecache`.
+#: A malformed file raises, for the reason `trainplan.load_program` gives.
+workouts = filecache.on_mtime(load_workouts)
 
 
 # --- compiling a day -------------------------------------------------------

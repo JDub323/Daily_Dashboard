@@ -46,6 +46,7 @@ from pathlib import Path
 
 from pydantic import Field, model_validator
 
+from . import filecache
 from .models.common import SESSION_FOCUS, Base, HealthMetric, SessionKind
 from .models.domain import CampBreak, PlanGroup, PrescribedBlock
 
@@ -334,6 +335,11 @@ def load_program(path: Path) -> Program | None:
 
     Absent is a supported state, not an error: the dashboard predates the plan
     and a fresh clone has no camp on. Every caller renders `None` as silence.
+
+    A malformed file **raises**, here and at boot, and is deliberately not
+    swallowed into "no camp on". Silence is this feature's answer to a rest day;
+    if it were also the answer to a typo, the two would be indistinguishable on
+    the one morning it mattered.
     """
     if not path.exists():
         return None
@@ -351,30 +357,8 @@ def load_program(path: Path) -> Program | None:
     return Program(**meta, **data)
 
 
-_cache: tuple[Path, float, Program | None] | None = None
-
-
-def program(path: Path) -> Program | None:
-    """`load_program`, cached on the file's mtime.
-
-    Re-read rather than frozen at boot, because the edit this file exists to
-    absorb -- moving the neck workout to whichever end of the day turns out to
-    suit it -- should cost a page refresh and not a restart. Parsing it costs
-    nothing; the cache is here so it does not happen on every keystroke's worth
-    of polling, not because it is expensive.
-
-    A malformed file **raises**, here and at boot, and is deliberately not
-    swallowed into "no camp on". Silence is this feature's answer to a rest day;
-    if it were also the answer to a typo, the two would be indistinguishable on
-    the one morning it mattered.
-    """
-    global _cache
-    stamp = path.stat().st_mtime if path.exists() else 0.0
-    if _cache is not None and _cache[0] == path and _cache[1] == stamp:
-        return _cache[2]
-    loaded = load_program(path)
-    _cache = (path, stamp, loaded)
-    return loaded
+#: `load_program`, re-read only when the file changes -- see `filecache`.
+program = filecache.on_mtime(load_program)
 
 
 # --- the parse -------------------------------------------------------------

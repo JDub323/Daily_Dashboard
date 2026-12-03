@@ -146,10 +146,11 @@ def card_error(error: Exception) -> str:
 def athlete(path: Path) -> dict[str, Any]:
     """The parts of `athlete.toml` the clock reads, or {} with no file.
 
-    Read here rather than through a shared loader, which the athlete-profile
-    work is adding alongside this; when that lands, this becomes a call to it.
-    A file that will not parse is logged and treated as absent -- it is the
-    profile's to validate, and the clock still runs on its own presets."""
+    Raw TOML rather than `athlete.athlete`, on purpose: that loader validates
+    the whole profile, and would turn a field the clock never reads -- a bout
+    with no date yet -- into no presets at all. A file that will not parse is
+    logged and treated as absent; it is the profile's to validate, and the
+    clock still runs on its own presets."""
     if not path.exists():
         return {}
     try:
@@ -219,11 +220,8 @@ def spar_max(facts: dict[str, Any]) -> int:
 
 
 def athlete_path(cfg: Any) -> Path:
-    """`[paths].athlete` once the profile work adds it; the repo root's
-    `athlete.toml` until then, which is where it lives."""
-    if hasattr(cfg.paths, "athlete"):
-        return cfg.path("athlete")
-    return (cfg.root / "athlete.toml").resolve()
+    """`[paths].athlete`. A function so the tests can point it elsewhere."""
+    return cfg.path("athlete")
 
 
 def panel(cfg: Any, repo: Any, today: dt.date) -> BoxingPanel:

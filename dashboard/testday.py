@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field, model_validator
 
+from . import filecache
 from .models import profile as p
 from .models import testday as t
 from .models.common import Base, HealthMetric
@@ -152,17 +153,13 @@ def load(path: Path) -> TestdayFile:
     return TestdayFile(**tomllib.loads(path.read_text(encoding="utf-8")))
 
 
-_cache: tuple[Path, float, TestdayFile] | None = None
+_load = filecache.on_mtime(load)
 
 
 def protocol(path: Path, feeds: StatsFile) -> TestdayFile:
-    """`load`, cached on the file's mtime, checked against stats.toml every
-    time (that file has its own cache)."""
-    global _cache
-    stamp = path.stat().st_mtime
-    if _cache is None or _cache[:2] != (path, stamp):
-        _cache = (path, stamp, load(path))
-    return _cache[2].against(feeds)
+    """`load`, re-read only when the file changes, and checked against
+    stats.toml every time (that file has its own cache)."""
+    return _load(path).against(feeds)
 
 
 # --- reading the rows -------------------------------------------------------------

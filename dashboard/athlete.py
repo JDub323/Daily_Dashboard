@@ -46,7 +46,7 @@ from typing import Literal
 
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from . import health, testday
+from . import filecache, health, testday
 from .config import Settings
 from .db.repository import Repository
 from .models import domain as d
@@ -408,19 +408,8 @@ def load_athlete(path: Path) -> AthleteFile | None:
     return AthleteFile(**tomllib.loads(path.read_text(encoding="utf-8")))
 
 
-_athlete_cache: tuple[Path, float, AthleteFile | None] | None = None
-
-
-def athlete(path: Path) -> AthleteFile | None:
-    """`load_athlete`, cached on the file's mtime -- see `trainplan.program`.
-    Editing the file and refreshing the page is the whole update cycle."""
-    global _athlete_cache
-    stamp = path.stat().st_mtime if path.exists() else 0.0
-    if _athlete_cache is not None and _athlete_cache[:2] == (path, stamp):
-        return _athlete_cache[2]
-    loaded = load_athlete(path)
-    _athlete_cache = (path, stamp, loaded)
-    return loaded
+#: `load_athlete`, re-read only when the file changes -- see `filecache`.
+athlete = filecache.on_mtime(load_athlete)
 
 
 def bout_one(path: Path) -> dt.date | None:
@@ -514,17 +503,8 @@ def load_stats(path: Path) -> StatsFile:
     return StatsFile(**tomllib.loads(path.read_text(encoding="utf-8")))
 
 
-_stats_cache: tuple[Path, float, StatsFile] | None = None
-
-
-def stats(path: Path) -> StatsFile:
-    global _stats_cache
-    stamp = path.stat().st_mtime
-    if _stats_cache is not None and _stats_cache[:2] == (path, stamp):
-        return _stats_cache[2]
-    loaded = load_stats(path)
-    _stats_cache = (path, stamp, loaded)
-    return loaded
+#: `load_stats`, re-read only when the file changes -- see `filecache`.
+stats = filecache.on_mtime(load_stats)
 
 
 # --- the hexes ----------------------------------------------------------------
