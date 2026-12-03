@@ -34,7 +34,7 @@
 // classic worker cannot import a module — and `shell.test.js` fails when the
 // two disagree.
 
-const VERSION = "log-v45";
+const VERSION = "log-v46";
 
 /** How long a *cold* request gets before the shell falls back to itself.
  *  Only ever spent on a file that is not in the cache, which after the first
@@ -72,8 +72,16 @@ const SHELL = [
   // The jug, a plate's numbers and its modifiers. Imports `when.js` and
   // `logs.js`.
   "./plates.js",
+  // The plate sheet, which draws with what app.js hands it. Imports `logs.js`,
+  // `plates.js` and `tally.js`.
+  "./platesheet.js",
   // The camera button's shrink-to-1024px. Imports nothing.
   "./photo.js",
+  // The tap a scroll cannot become. Imports nothing.
+  "./tap.js",
+  // The parked todo and owed screens. Imports `queue.js`, `tap.js`, `when.js`
+  // and the three `../app/` modules below.
+  "./todoscreen.js",
   // Boxing: the clock's arithmetic and drafts (imports `when.js`), its overlay
   // (imports rounds.js) and the session tab's rows (imports both).
   "./rounds.js",

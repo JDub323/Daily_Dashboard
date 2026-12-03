@@ -63,7 +63,7 @@ import {
 // opinion about it — see the head of `day.js`. Pure over a `DashboardState`,
 // which is exactly what `GET /api/day` hands back, and it imports `logs.js` and
 // nothing else, which is what makes it legal here.
-import { dayTasks, optional, required, score } from "../app/day.js";
+import { dayTasks, required } from "../app/day.js";
 // The week grid's arithmetic, with the week taken out of it: packing, the
 // drawn window, the twelve-hue table and the two clock conversions. Same
 // module the laptop draws its calendar from, which is the whole point —
@@ -76,9 +76,7 @@ import {
 } from "../app/dayplan.js";
 // Where a todo row goes, and how its title is printed. Same argument, same
 // property: no DOM, no store, no imports at all.
-import {
-  clock as dueClock, dayLabel as dueLabel, groupByDay, keyFor, shorten, undatedItems,
-} from "../app/todolist.js";
+import { dayLabel as dueLabel } from "../app/todolist.js";
 // The dashboard's own title screen, not a copy of it: same module, same
 // markup in index.html, same stylesheet. It imports nothing but `dom.js`,
 // which imports nothing at all — so bringing it here costs exactly the splash
@@ -91,11 +89,12 @@ import {
 // The jug, a plate's numbers and its modifiers — what a tap posts and what a
 // plate adds up to. No DOM; imports `when.js` and nothing else.
 import {
-  addOnMatches, hasMod, itemLine, JUG_FRESH_MS, jugBody, jugWords, macroLine, mealMacros,
-  modChips, modText, moreMods, newAddOn, numberIn, timeBody, toggleMod, withItemEdits,
+  addOnMatches, hasMod, JUG_FRESH_MS, jugBody, jugWords, macroLine, mealMacros,
+  modChips, modText, moreMods, newAddOn, timeBody, toggleMod, withItemEdits,
 } from "./plates.js";
 // The camera button's shrink-to-1024px. Imports nothing.
 import { shrink } from "./photo.js";
+import { openPlate, plateOpen, plateScreen } from "./platesheet.js";
 import {
   amend, drop, enqueue, flush, holdsUntil, isDay, isPanel, onQueueChange, pending, pendingOn,
 } from "./queue.js";
@@ -118,8 +117,10 @@ import { pickActivity, practiceScreen } from "./practice.js";
 import { recallBoxing, rememberBoxing, sparredYesterday } from "./rounds.js";
 // Test day: the weekly battery. The screen is `testscreen.js`, the arithmetic
 // `testday.js`; neither imports anything from `web/app`.
+import { safeTap } from "./tap.js";
 import { testScreen } from "./testscreen.js";
 import { testDayOn, withQueued } from "./testday.js";
+import { todoRows, todoScreen } from "./todoscreen.js";
 import {
   setMinute,
   clock,
@@ -232,6 +233,12 @@ const queuedSessions = () =>
 const boxCtx = () => ({
   el, optsClass, draw, drawWhenFree, toast, boxing, queued: queuedSessions, today, send,
 });
+
+/** What `platesheet.js` draws with. */
+const plateCtx = () => ({ el, draw, toast, send, mealMenu });
+
+/** What `todoscreen.js` draws with: the cached day as of this draw. */
+const dayCtx = () => ({ el, day, toast, sendDay, notRead, section, left });
 
 /**
  * The meal menu the laptop last sent — `logs.js` says what one is — kept
@@ -774,7 +781,7 @@ function plateOnCard(meal, drinks) {
     el("button.just-numbers", {
       class: numbers ? "" : "none",
       text: numbers ? `${numbers} ›` : "no numbers yet · add them ›",
-      onclick: () => openPlate(body.preset),
+      onclick: () => openPlate(plateCtx(), body.preset),
     }),
   ];
 }
@@ -827,132 +834,6 @@ function moreOnCard(all, body, chips, chip, setMods) {
   );
 }
 
-// --- the plate sheet -------------------------------------------------------------
-//
-// What a plate is made of, and the place to correct it: each item with its
-// grams and macros and where they came from. Opened from the card's numbers
-// line, or by tapping a meal in the list. A correction is `typed`, goes through
-// the queue like a meal, and changes every meal of that plate — his choice:
-// history follows the plate.
-
-/** `{ slug, edit }` while the sheet is up: `edit` is the item being changed,
- *  `""` for a new one, null for none. */
-let plateSheet = null;
-
-function openPlate(slug) {
-  plateSheet = { slug, edit: null };
-  count("eat.plate");
-  draw();
-}
-
-const SOURCE_WORDS = { estimate: "est", label: "label", typed: "yours" };
-
-function plateScreen() {
-  const all = mealMenu();
-  const { slug } = plateSheet;
-  const plate = mealItem(all, slug);
-  const items = plate?.items ?? [];
-  const parent = plate?.parent ?? (slug.includes(".") ? slug.split(".")[0] : null);
-  const note = plate?.borrowed
-    ? `these are ${mealName(all, parent)}'s — a change here makes this plate its own`
-    : items.length
-      ? "est = a guess · label = off the package · yours = you typed it"
-      : "no numbers yet — add what is on it, or let the batch estimate it";
-  const row = (item) => plateSheet.edit === item.name
-    ? el("li.plate-item.editing", null, itemForm(slug, item))
-    : el("li.plate-item", null,
-        el("span.plate-name", { text: item.name }),
-        el("span.plate-nums", {
-          text: `${itemLine(item)} · ${SOURCE_WORDS[item.source] ?? item.source}`
-            + (item.confidence != null ? ` ${Math.round(item.confidence * 100)}%` : ""),
-        }),
-        el("button.just-act", {
-          text: "edit",
-          onclick: () => { plateSheet.edit = item.name; draw(); },
-        }));
-  const sum = macroLine(plate?.macros ?? null);
-  return [
-    el("button.menu-crumb", {
-      text: `‹ ${mealName(all, slug)}`,
-      onclick: () => { plateSheet = null; draw(); },
-    }),
-    el("p.plate-note", { text: note }),
-    items.length ? el("ul.plate-items", null, ...items.map(row)) : null,
-    plateSheet.edit === ""
-      ? itemForm(slug, null)
-      : el("button.opt.plate-add", {
-          text: "+ item",
-          onclick: () => { plateSheet.edit = ""; draw(); },
-        }),
-    sum ? el("p.plate-total", { text: `plate ${sum}` }) : null,
-  ];
-}
-
-/** The boxes for one item. Grams changed alone scales the macros with it —
- *  the commonest correction is "it was more chicken than that". */
-function itemForm(slug, item) {
-  const box = (name, value, label, mode = "decimal") => el("label.plate-field", null,
-    el("span", { text: label }),
-    el("input.amount", {
-      type: "text",
-      inputmode: mode,
-      value: value == null ? "" : mode === "text" ? String(value) : String(Math.round(value * 10) / 10),
-      "data-field": name,
-      autocomplete: "off",
-      ...(mode === "text" ? { maxlength: 48, autocapitalize: "none" } : {}),
-    }));
-  const fields = [
-    box("name", item?.name ?? null, "item", "text"),
-    box("grams", item?.grams, "g"),
-    box("kcal", item?.kcal, "kcal"),
-    box("protein", item?.protein, "protein"),
-    box("carbs", item?.carbs, "carbs"),
-    box("fat", item?.fat, "fat"),
-  ];
-  const form = el("div.plate-form", null, ...fields);
-  const read = (name) => form.querySelector(`[data-field="${name}"]`).value;
-  const LIMITS = { grams: 5000, kcal: 5000, protein: 500, carbs: 1000, fat: 500 };
-  const save = () => {
-    const name = read("name").trim();
-    const nums = Object.fromEntries(
-      Object.entries(LIMITS).map(([key, max]) => [key, numberIn(read(key), max)]));
-    const bad = !name || Object.values(nums).some((value) => value === undefined);
-    form.classList.toggle("bad", bad);
-    if (bad) return toast("a name, and numbers only");
-    if (nums.grams === 0) nums.grams = null;
-    // Grams changed and nothing else: the macros follow the grams.
-    const untouched = ["kcal", "protein", "carbs", "fat"]
-      .every((key) => nums[key] === (item?.[key] == null ? null : Math.round(item[key] * 10) / 10));
-    if (item?.grams && nums.grams && nums.grams !== Math.round(item.grams * 10) / 10 && untouched) {
-      const scale = nums.grams / item.grams;
-      for (const key of ["kcal", "protein", "carbs", "fat"]) {
-        if (item[key] != null) nums[key] = Math.round(item[key] * scale * 10) / 10;
-      }
-    }
-    send("/api/plate/item", {
-      plate: slug,
-      name,
-      was: item && item.name !== name ? item.name : null,
-      ...nums,
-    }, "plate");
-    plateSheet.edit = null;
-    draw();
-  };
-  const remove = () => {
-    send("/api/plate/item/delete", { plate: slug, name: item.name }, "plate");
-    plateSheet.edit = null;
-    draw();
-  };
-  return el("div.plate-edit", null,
-    form,
-    el("div.row", null,
-      el("button.go.small", { text: "save", onclick: save }),
-      item ? el("button.go.small", { text: "delete", onclick: remove }) : null,
-      el("button.go.small", { text: "cancel", onclick: () => { plateSheet.edit = null; draw(); } }),
-    ),
-  );
-}
-
 /**
  * The same, for the day screen's two writes — with no `date` on the body.
  *
@@ -965,7 +846,7 @@ function itemForm(slug, item) {
  * The other half of that is `pendingOn`, which finds log rows by `body.date`
  * and so cannot see these at all. Correct: a ticked todo is not a row on any
  * log. The day screen reads them straight off `pending()` by path — see
- * `queuedTicks` and `queuedAdds`.
+ * `queuedTicks` and `queuedAdds` in `todoscreen.js`.
  */
 function sendDay(path, body, label) {
   const entry = enqueue(path, { today: today(), ...body }, label);
@@ -2746,7 +2627,7 @@ function intakeList() {
     .sort(byClock);
   return entryList(rows, (e) => INTAKE[e.log].describe(e), "nothing eaten or drunk yet today", {
     remove: (e) => INTAKE[e.log].remove,
-    open: (e) => (e.log === "meals" && e.preset ? () => openPlate(e.preset) : null),
+    open: (e) => (e.log === "meals" && e.preset ? () => openPlate(plateCtx(), e.preset) : null),
   });
 }
 
@@ -3026,7 +2907,7 @@ const SESSION = sessionLog();
  */
 function eatScreen() {
   // The plate sheet has the screen to itself, the way the meal's menu does.
-  if (plateSheet) return plateScreen();
+  if (plateOpen()) return plateScreen(plateCtx());
   if (nudgedPlate && intake === "meals") pickNudgedPlate();
   const log = intake === "drinks" ? DRINKS : MEALS;
   return [
@@ -4437,310 +4318,6 @@ function sessionLog() {
 
 // --- the shell --------------------------------------------------------------------
 
-// --- the day ------------------------------------------------------------------
-//
-// The app's other half, and the only part of it that is mostly for reading.
-//
-// The five logs answer "what have I already put down?"; these three answer
-// "what is still owed?", from three directions that do not overlap:
-//
-//   todo    the list — overdue, due, and the ones with no day on them at all.
-//           The one screen here you can write to, and both writes go through
-//           the same queue everything else does.
-//   owed    what *today* asks for. `dayTasks` off `day.state`, which is the
-//           desktop's own list rather than a second opinion about it.
-//   agenda  the calendar. Today's events, and tomorrow's once the day has
-//           turned over and the laptop has not been reachable since.
-//
-// All three draw from one cached `DayPanel` and one request. See the block
-// at `stillTrue` in `held.js` for what survives a rollover and what does not.
-
-/**
- * A tap that a scroll cannot become.
- *
- * The todo rows are the first controls in this app where a mis-hit costs
- * something you have to go and undo, and they are also the first ones in a list
- * long enough to need scrolling — which is the combination that produces the
- * complaint. A finger that starts on a row and drags to scroll fires `click` on
- * that row in Safari more often than it should, and a "sloppy tap" that moves
- * eight pixels fires it everywhere.
- *
- * So the row's own `click` is gated on the gesture having been a tap: a pointer
- * that moved more than `SLOP` or was cancelled by the scroller taking the
- * gesture over does not count. `pointercancel` is the important half — on a
- * touchscreen the browser hands the gesture to the scroller and stops sending
- * moves, so distance alone would not notice.
- *
- * `click` and not `pointerup`, deliberately: `click` is what a keyboard and a
- * screen reader produce, and neither of those sends a pointer event at all —
- * `down` stays null for them and the guard passes.
- */
-const SLOP = 10;
-
-function safeTap(onTap) {
-  let down = null;
-  let dragged = false;
-  return {
-    onpointerdown: (e) => { down = [e.clientX, e.clientY]; dragged = false; },
-    onpointermove: (e) => {
-      if (!down) return;
-      if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) > SLOP) dragged = true;
-    },
-    onpointercancel: () => { dragged = true; },
-    onclick: (e) => {
-      const missed = dragged;
-      down = null;
-      dragged = false;
-      if (!missed) onTap(e);
-    },
-  };
-}
-
-/** Ticks the queue is still carrying, as `{ [todo_id]: done }`. */
-const queuedTicks = () =>
-  Object.fromEntries(
-    pending()
-      .filter((e) => e.path === "/api/todo/done")
-      .map((e) => [e.body.todo_id, e.body.done]),
-  );
-
-/** Lines typed into the box and not yet sent, as rows the list can draw.
- *
- *  Given negative ids so nothing can collide with a real `todo.id`, and so the
- *  tick handler can refuse them: an item the laptop has never heard of cannot
- *  be marked done, and offering the gesture would queue a write against an id
- *  that does not exist. */
-const queuedAdds = () =>
-  pending()
-    .filter((e) => e.path === "/api/calendar/add")
-    .map((e, i) => ({
-      id: -(i + 1),
-      title: String(e.body.text ?? "").replace(/^todo\s+/i, ""),
-      subject: null,
-      due_date: null,
-      start: null,
-      done: false,
-      done_at: null,
-      event_deleted: true,
-      queued: true,
-    }));
-
-/**
- * The list as it will be once the queue has drained.
- *
- * The same promise the five logs make: what is on screen is what the day will
- * look like when the laptop next hears about it, so a tick greys its row at
- * once rather than at the next successful send. A tap that appears to have
- * missed gets tapped again, and on a list of things you are crossing off that
- * is how one reading gets ticked twice.
- */
-function todoRows() {
-  const ticks = queuedTicks();
-  const rows = (day?.todo?.items ?? []).map((item) =>
-    item.id in ticks
-      ? { ...item, done: ticks[item.id], done_at: ticks[item.id] ? new Date().toISOString() : null,
-          queued: true }
-      : item,
-  );
-  return [...queuedAdds(), ...rows];
-}
-
-/** Tick, or untick. Everything the row needs to know about writing. */
-function tickTodo(item) {
-  if (item.id < 0) {
-    toast("that one has not reached the laptop yet — send it first");
-    return;
-  }
-  sendDay("/api/todo/done", { todo_id: item.id, done: !item.done }, "tick");
-  // Named rather than merely counted, because the whole risk on this screen is
-  // ticking something you did not mean to and not noticing which. Saying it
-  // back is most of the undo.
-  toast(item.done
-    ? `“${shorten(item.title, item.subject)}” put back`
-    : `“${shorten(item.title, item.subject)}” ticked — it is under “done”`);
-}
-
-/**
- * One row of the list. A button, so the keyboard and a screen reader get it
- * for free, with the tap guard over the top.
- *
- * --- the subject, as colour -------------------------------------------------
- *
- * `hues` is the laptop's own subject colouring, off the same `hueMap` the week
- * grid gives its calendars — one scheme across both devices and both screens,
- * rather than three.
- *
- * It replaces a rail drawn in the tab's hue, which was orchid on every row
- * because orchid is what `todo` means in the bar. That was a defensible rule
- * and the wrong one here: every other screen in this app asks one question, so
- * painting the whole of it one colour says which question you are answering.
- * A todo list is the exception — it is six classes and a chore, and the thing
- * you need to see from the doorway is *which* of them the next four rows are.
- * A list where every row is the same colour is a list you have to read; a
- * list where 380 is blue and Homework is green is one you skim.
- *
- * The alias key beside the title takes the same hue, so the rail and the three
- * letters you actually typed say the same thing twice — which is what makes
- * the colour learnable rather than decorative.
- */
-function todoRow(item, shortKey, hues) {
-  const hue = item.subject ? hues.get(item.subject) : null;
-  return el("button.todo", {
-    class: `${item.done ? "done" : ""}${item.queued ? " queued" : ""}`
-      + `${hue == null ? "" : " has-subject"}`,
-    style: hue == null ? null : `--hue:${hue}`,
-    // The stored title, which is the one on the Google event, so what the row
-    // is named after survives having its subject taken off the front.
-    "aria-label": `${item.title} — ${item.done ? "mark as still to do" : "mark done"}`,
-    ...safeTap(() => tickTodo(item)),
-  },
-    el("span.todo-box", { "aria-hidden": true, text: item.done ? "×" : "" }),
-    el("span.todo-title", { text: shorten(item.title, item.subject) }),
-    item.subject ? el("span.todo-key", { text: shortKey(item.subject) }) : null,
-    item.start ? el("span.todo-at", { text: dueClock(item.start) }) : null,
-    // Its Google event is still standing. Only ever shown after a delete that
-    // *failed* — an undated item never had an event, so it can never say this,
-    // and neither can a row ticked on this phone a moment ago: the laptop has
-    // not been asked to take the event down yet, so "still on the calendar" is
-    // true and means nothing. Saying it there would put a warning on every
-    // tick made away from wifi, which is most of them.
-    item.done && !item.event_deleted && !item.queued
-      ? el("span.todo-stuck", { text: "on cal" })
-      : null,
-  );
-}
-
-/**
- * The box, and the one thing it writes.
- *
- * Every line is prefixed `todo `, which is the desktop box's own grammar for
- * "this is work, and it is not on a day". That is the whole feature: the phone
- * has no calendar picker, no preview and no date parsing on screen, and a line
- * typed here can therefore only ever produce the one kind of row that needs
- * none of them. Anything with a day in it is a thing you are better off adding
- * from the week grid, where you can see what it collides with.
- *
- * A `todo ` already typed at the front is dropped rather than doubled, because
- * knowing the desktop's grammar should not be punished.
- *
- * Note that `calparse` still *reads* a day out of the line and then discards
- * it, since `todo` forces undated — "laundry friday" is stored as "Laundry".
- * The placeholder says undated for that reason.
- */
-function addBox() {
-  const field = el("input.amount", {
-    type: "text",
-    placeholder: "something to do",
-    enterkeyhint: "done",
-    autocapitalize: "sentences",
-    autocomplete: "off",
-  });
-  const commit = () => {
-    const text = field.value.trim().replace(/^todo\s+/i, "");
-    if (!text) return;
-    field.value = "";
-    // Blurred first: the row it adds appears below the keyboard otherwise, and
-    // on a list you are adding several things to that reads as nothing having
-    // happened.
-    field.blur();
-    sendDay("/api/calendar/add", { text: `todo ${text}` }, "todo");
-  };
-  field.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); commit(); }
-  });
-  // `.addbox` is the gap under it and nothing else. The box is a control and
-  // the heading below it is the top of the list — two different kinds of
-  // thing, an 8px `.row` margin apart, which read as one block with a line
-  // through it.
-  return el("div.row.addbox", null, field, el("button.go.small", { text: "add", onclick: commit }));
-}
-
-/** The todo list. */
-function todoScreen() {
-  if (!day) return [notRead("the list")];
-  const rows = todoRows();
-  const shortKey = keyFor(day.todo.aliases ?? []);
-  // Over every subject in the list rather than over the aliases in config, so
-  // an item whose class has since been removed from `[todo.subjects]` still
-  // gets a colour instead of falling to the default. Same rule the laptop's
-  // panel follows, for the same reason.
-  const hues = hueMap([...new Set(rows.map((i) => i.subject).filter(Boolean))]);
-  const row = (item) => todoRow(item, shortKey, hues);
-  // Today's date and not the panel's, so a list cached yesterday re-groups
-  // against the day you are standing in: what was "today" becomes "overdue"
-  // on its own, which is the honest reading and the one that keeps a late
-  // reading visible.
-  const groups = groupByDay(rows, today());
-  const undated = undatedItems(rows);
-  const finished = rows.filter((i) => i.done);
-
-  return [
-    addBox(),
-    ...groups.map((group) =>
-      section(
-        group.overdue ? `overdue · ${group.items.length}` : dueLabel(group.date, today()),
-        group.items.map(row),
-        group.overdue ? "late" : "",
-      )),
-    undated.length ? section(`no date · ${undated.length}`,
-      undated.map(row)) : null,
-    !groups.length && !undated.length
-      ? el("p.empty", { text: "nothing owed — add a line above" })
-      : null,
-    // Collapsed, and it is the undo. A tick is one tap and this is where the
-    // row it moved went, so "I did not mean that" is two taps rather than a
-    // trip to the laptop.
-    finished.length
-      ? el("details.done-box", null,
-          el("summary", { text: `${finished.length} done` }),
-          ...finished.map(row))
-      : null,
-  ];
-}
-
-/** What today asks for: the required five and the optional rest. */
-function owedScreen() {
-  if (!day) return [notRead("what today asks for")];
-  // Dropped rather than shown stale — see `stillTrue` in `held.js`. Yesterday is
-  // not a worse answer to this question, it is a wrong one.
-  if (!left().owed) {
-    return [el("p.empty.cold", {
-      text: "this is yesterday's copy — what today asks for has not been read yet",
-    })];
-  }
-  const list = dayTasks(day.state);
-  const core = required(list);
-  const rest = optional(list);
-  const done = core.filter((t) => t.done).length;
-  const { earned, available } = score(list);
-
-  // A mark, not a box. The todo rows next door wear a box and it is a control
-  // you tap; nothing on this screen is, and two things that look the same and
-  // answer differently to a finger is the worst kind of small frustration. A
-  // row here is a report about somewhere else in the app.
-  const line = (task) =>
-    el("div.owed", { class: task.done ? "done" : "" },
-      el("span.owed-mark", { "aria-hidden": true, text: task.done ? "✦" : "·" }),
-      el("span.todo-title", { text: task.label }),
-      task.points ? el("span.todo-key", { text: `${task.points}` }) : null,
-    );
-
-  return [
-    section(
-      done === core.length ? `required · all ${core.length} ✦` : `required · ${done} of ${core.length}`,
-      core.map(line),
-      done === core.length ? "" : "late",
-    ),
-    rest.length
-      ? section(`optional · +${earned} of ${available} pts`, rest.map(line))
-      : null,
-    // Read-only, and it says so once rather than beside every row. Four of
-    // these are answered on this phone and the rest are answered at the
-    // laptop; none of them is answered here.
-    el("p.heard", { text: "read only — the logs tab is where the phone answers these" }),
-  ];
-}
-
 // --- the schedule, drawn to scale ---------------------------------------------
 //
 // This was a list: one line per event, in order, every line the same height.
@@ -4998,7 +4575,7 @@ const notRead = (what) =>
  * on the send button, and what the day is waiting on is in the header under
  * the date — see `drawHeader`.
  *
- * **`owed` is parked, not deleted.** `owedScreen` is whole, its rules
+ * **`owed` is parked, not deleted.** `owedScreen` (in `todoscreen.js`) is whole, its rules
  * (`stillTrue().owed`, the mark rather than a box, the read-only footnote) are
  * intact, its hue and its `.owed` styles are still in `style.css`, and a row
  * below with `day: true` is the entire cost of reinstating it. It came off the
@@ -5038,7 +4615,7 @@ const TABS = [
   // the todo list or the agenda on the phone. Both screens are whole and come
   // back only while the dashboard is paused, when the logs leave and the
   // day's two lists are all there is. Dropping `shown` reinstates them.
-  { id: "todo", label: "todo", render: todoScreen, day: true, shown: () => paused() },
+  { id: "todo", label: "todo", render: () => todoScreen(dayCtx()), day: true, shown: () => paused() },
   { id: "agenda", label: "agenda", render: agendaScreen, day: true, shown: () => paused() },
 ];
 
@@ -5101,7 +4678,7 @@ function dayState() {
   const stale = dayStale();
   const core = day && !stale ? required(dayTasks(day.state)) : null;
   const due = day
-    ? todoRows().filter((i) => !i.done && i.due_date && i.due_date <= today()).length
+    ? todoRows(dayCtx()).filter((i) => !i.done && i.due_date && i.due_date <= today()).length
     : 0;
   // Paused, the day asks for nothing, so only the list has a count to give.
   if (paused()) return due ? `${due} due` : "";
@@ -5148,7 +4725,7 @@ function drawHeader() {
  * is a classic worker and cannot import a module — so `shell.test.js` fails if
  * they ever drift, which makes the bump a thing you cannot half-do.
  */
-const BUILD = "log-v45";
+const BUILD = "log-v46";
 
 /** How long the title screen stays when nothing lifts it: the wordmark has
  *  landed by 800ms on this screen and the build stamp by 500ms. */
