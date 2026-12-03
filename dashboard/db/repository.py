@@ -2723,15 +2723,35 @@ class Repository:
 
     # -- what goes in and what comes out ------------------------------------
     #
-    # Both logs are append-only and many-per-day, like sessions and unlike
-    # every scalar in `health_entry`. There is no upsert anywhere below: a
-    # second lunch is a second row, and the way to fix a mistyped one is to
-    # delete it, which costs one keystroke on the panel.
+    # The quick logs (bathroom, meals, drinks, feel, naps) are append-only and
+    # many-per-day, like sessions and unlike every scalar in `health_entry`.
+    # There is no upsert anywhere below: a second lunch is a second row, and
+    # the way to fix a mistyped one is to delete it.
     #
-    # Both are also read *whole* by the panel, for the reason `sessions`
-    # explains at length: `health.py` gates its readings on how much history
-    # it was handed, so handing it a trailing week would make three days of
-    # logging look like a kept log and open every gate at once.
+    # Each is read two ways, and both go through the pair of helpers here: one
+    # day of it (`_log_day`), and a trailing window ending on the browser's
+    # today (`_log_window`). Windowed where `sessions` is not, and the
+    # difference is volume: these grow at several rows a day, a dozen for
+    # drinks on a hot one, and the longest question asked of them is
+    # `health.CHRONIC_DAYS`. Both put a day's rows in time order -- hour, then
+    # minute, then id for two logged at the same minute.
+
+    _LOGS = frozenset({"bathroom_log", "meal_log", "drink_log", "feel_log", "nap_log"})
+
+    def _log_day(self, table: str, date: dt.date) -> list[sqlite3.Row]:
+        assert table in self._LOGS, table
+        return self.conn.execute(
+            f"SELECT * FROM {table} WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
+        ).fetchall()
+
+    def _log_window(self, table: str, days: int, before: dt.date) -> list[sqlite3.Row]:
+        """The `days` days ending on `before`, oldest first."""
+        assert table in self._LOGS, table
+        start = before - dt.timedelta(days=days - 1)
+        return self.conn.execute(
+            f"SELECT * FROM {table} WHERE date BETWEEN ? AND ? ORDER BY date, hour, minute, id",
+            (_iso(start), _iso(before)),
+        ).fetchall()
 
     def add_bathroom(
         self,
@@ -2770,34 +2790,10 @@ class Repository:
         return cur.rowcount > 0
 
     def bathroom_on(self, date: dt.date) -> list[d.BathroomLog]:
-        """One day, in time order -- which is the order the pattern is in."""
-        rows = self.conn.execute(
-            "SELECT * FROM bathroom_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
-        ).fetchall()
-        return [d.BathroomLog(**dict(r)) for r in rows]
+        return [d.BathroomLog(**dict(r)) for r in self._log_day("bathroom_log", date)]
 
-    def bathroom_history(
-        self, days: int = 60, before: dt.date | None = None
-    ) -> list[d.BathroomLog]:
-        """The trailing window, oldest first.
-
-        Windowed where `sessions` is not, and the difference is volume: this
-        table grows at four to eight rows a day rather than one, so a year of
-        it is thousands of rows to answer a question whose longest window is
-        twenty-eight days. `before` is the browser's today; without one the
-        window is open-ended, which is what the tests and the CLI want.
-        """
-        if before is None:
-            rows = self.conn.execute(
-                "SELECT * FROM bathroom_log ORDER BY date DESC, hour DESC LIMIT ?", (days * 12,)
-            ).fetchall()
-            return [d.BathroomLog(**dict(r)) for r in reversed(rows)]
-        start = before - dt.timedelta(days=days - 1)
-        rows = self.conn.execute(
-            "SELECT * FROM bathroom_log WHERE date BETWEEN ? AND ? ORDER BY date, hour, id",
-            (_iso(start), _iso(before)),
-        ).fetchall()
-        return [d.BathroomLog(**dict(r)) for r in rows]
+    def bathroom_history(self, days: int, before: dt.date) -> list[d.BathroomLog]:
+        return [d.BathroomLog(**dict(r)) for r in self._log_window("bathroom_log", days, before)]
 
     def add_nap(
         self,
@@ -2838,12 +2834,8 @@ class Repository:
         return d.NapLog(**dict(row))
 
     def naps_on(self, date: dt.date) -> list[d.NapLog]:
-        """One day's naps, earliest first. No history reader: nothing asks
-        about more than one day of them yet."""
-        rows = self.conn.execute(
-            "SELECT * FROM nap_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
-        ).fetchall()
-        return [d.NapLog(**dict(r)) for r in rows]
+        """No history reader: nothing asks about more than one day of naps yet."""
+        return [d.NapLog(**dict(r)) for r in self._log_day("nap_log", date)]
 
     # -- test day ----------------------------------------------------------
 
@@ -3548,24 +3540,10 @@ class Repository:
         return cur.rowcount > 0
 
     def meals_on(self, date: dt.date) -> list[d.MealLog]:
-        rows = self.conn.execute(
-            "SELECT * FROM meal_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
-        ).fetchall()
-        return self._meals(rows)
+        return self._meals(self._log_day("meal_log", date))
 
-    def meal_history(self, days: int = 60, before: dt.date | None = None) -> list[d.MealLog]:
-        """As `bathroom_history`, and windowed for the same reason."""
-        if before is None:
-            rows = self.conn.execute(
-                "SELECT * FROM meal_log ORDER BY date DESC, hour DESC LIMIT ?", (days * 6,)
-            ).fetchall()
-            return self._meals(list(reversed(rows)))
-        start = before - dt.timedelta(days=days - 1)
-        rows = self.conn.execute(
-            "SELECT * FROM meal_log WHERE date BETWEEN ? AND ? ORDER BY date, hour, id",
-            (_iso(start), _iso(before)),
-        ).fetchall()
-        return self._meals(rows)
+    def meal_history(self, days: int, before: dt.date) -> list[d.MealLog]:
+        return self._meals(self._log_window("meal_log", days, before))
 
     def _drinks(self, rows: Sequence[sqlite3.Row]) -> list[d.DrinkLog]:
         """Attach each drink's tags to it, in one more query rather than one
@@ -3626,25 +3604,10 @@ class Repository:
         return cur.rowcount > 0
 
     def drinks_on(self, date: dt.date) -> list[d.DrinkLog]:
-        rows = self.conn.execute(
-            "SELECT * FROM drink_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
-        ).fetchall()
-        return self._drinks(rows)
+        return self._drinks(self._log_day("drink_log", date))
 
-    def drink_history(self, days: int = 60, before: dt.date | None = None) -> list[d.DrinkLog]:
-        """As `bathroom_history`, and windowed for the same reason -- more so:
-        this is the one of the three that runs to a dozen rows on a hot day."""
-        if before is None:
-            rows = self.conn.execute(
-                "SELECT * FROM drink_log ORDER BY date DESC, hour DESC LIMIT ?", (days * 16,)
-            ).fetchall()
-            return self._drinks(list(reversed(rows)))
-        start = before - dt.timedelta(days=days - 1)
-        rows = self.conn.execute(
-            "SELECT * FROM drink_log WHERE date BETWEEN ? AND ? ORDER BY date, hour, id",
-            (_iso(start), _iso(before)),
-        ).fetchall()
-        return self._drinks(rows)
+    def drink_history(self, days: int, before: dt.date) -> list[d.DrinkLog]:
+        return self._drinks(self._log_window("drink_log", days, before))
 
     # -- how you feel --------------------------------------------------------
 
@@ -3719,19 +3682,10 @@ class Repository:
         return cur.rowcount > 0
 
     def feel_on(self, date: dt.date) -> list[d.FeelLog]:
-        rows = self.conn.execute(
-            "SELECT * FROM feel_log WHERE date = ? ORDER BY hour, minute, id", (_iso(date),)
-        ).fetchall()
-        return self._feels(rows)
+        return self._feels(self._log_day("feel_log", date))
 
     def feel_history(self, days: int, before: dt.date) -> list[d.FeelLog]:
-        """The trailing window, oldest first -- windowed like the other logs."""
-        start = before - dt.timedelta(days=days - 1)
-        rows = self.conn.execute(
-            "SELECT * FROM feel_log WHERE date BETWEEN ? AND ? ORDER BY date, hour, minute, id",
-            (_iso(start), _iso(before)),
-        ).fetchall()
-        return self._feels(rows)
+        return self._feels(self._log_window("feel_log", days, before))
 
     def feel_pings(self, date: dt.date) -> dict[int, tuple[str, str | None]]:
         """`{slot: (due, sent)}` for one day -- empty until the scheduler has
