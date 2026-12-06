@@ -448,7 +448,7 @@ function fuelTarget(plan) {
   const text = plan.target_kcal == null
     ? `no target this week · ${plan.absent}`
     : `week of ${day(plan.week_of)} · ${kcal(plan.target_kcal)} kcal · `
-      + `${plan.protein_g ?? "–"} p · ${plan.carbs_g ?? "–"} c · ${plan.fat_g ?? "–"} f g`;
+      + `protein ${plan.protein_g ?? "–"} · carbs ${plan.carbs_g ?? "–"} · fat ${plan.fat_g ?? "–"} g`;
   return el("button.fuel-target", { type: "button", text, onclick: open, title: "the working" });
 }
 
