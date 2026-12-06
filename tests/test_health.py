@@ -375,6 +375,19 @@ def test_the_fuel_target_splits_kcal_with_fat_a_tenth_of_the_grams():
     assert health.macro_split(800.0) is None  # 180 g of protein alone is 900
 
 
+def test_carbs_over_the_target_lose_points_like_carbs_under():
+    """His call, 2026-12-06: carbs past the target are the deficit being
+    eaten, so 30% over scores what 30% under does. Within 5% is on target."""
+    assert health.carbs_score(346.0, 346.0) == 100.0
+    assert health.carbs_score(346.0 * 1.04, 346.0) == 100.0
+    assert health.carbs_score(346.0 * 1.3, 346.0) == pytest.approx(
+        health.carbs_score(346.0 * 0.7, 346.0)
+    )
+    assert health.carbs_score(346.0 * 1.3, 346.0) == pytest.approx(44.4, abs=0.1)
+    assert health.carbs_score(346.0 * 1.5, 346.0) == 0.0
+    assert health.carbs_score(346.0 * 0.5, 346.0) == 0.0
+
+
 def test_the_target_week_starts_on_sunday():
     sunday = dt.date(2026, 12, 6)
     assert health.week_of(sunday) == sunday

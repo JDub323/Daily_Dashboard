@@ -1539,10 +1539,27 @@ def macro_split(
     return protein, carbs, lean * ratio
 
 
-def toward(grams: float, target: float) -> float:
-    """0 at half of `target`, 100 at it and over -- protein's shape (half is
-    `PROTEIN_FLOOR`), for a target that is worked out rather than fixed."""
-    return _ramp(grams, target / 2, target)
+CARBS_BAND = 0.05
+"""How far either side of the carbs target still scores full, as a share of
+it: the plates are estimates, and a day 10 g off is a day on target."""
+
+CARBS_SLACK = 0.5
+"""How far either side the carbs score falls to zero, as a share of the
+target. Under, it is protein's shape (half is `PROTEIN_FLOOR`); over counts
+the same, his call 2026-12-06 -- carbs past the target are the deficit being
+eaten, not extra credit."""
+
+
+def carbs_score(grams: float, target: float) -> float:
+    """100 within `CARBS_BAND` of the week's target, 0 at `CARBS_SLACK` either
+    side of it."""
+    return _band_score(
+        grams,
+        target * (1 - CARBS_BAND),
+        target * (1 + CARBS_BAND),
+        target * (1 - CARBS_SLACK),
+        target * (1 + CARBS_SLACK),
+    )
 
 
 def fuel_score(

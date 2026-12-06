@@ -432,7 +432,7 @@ def test_protein_and_carbs_spokes_read_the_grams(tmp_path: Path) -> None:
     assert axes["protein"].value == rail["protein"].value
     assert axes["protein"].reading == rail["protein"].reading
     assert axes["protein"].reading == "150 g a day of 180, over 6 whole days"
-    assert axes["carbs"].value == round(health.toward(250.0, plan.carbs_g), 1)
+    assert axes["carbs"].value == round(health.carbs_score(250.0, plan.carbs_g), 1)
     assert axes["carbs"].reading == f"250 g a day of {plan.carbs_g}, over 6 whole days"
     assert {a.id: a.absent for a in athlete.fuel(meals, [], [], [], [], TODAY).axes}["carbs"] == (
         "no target this week"

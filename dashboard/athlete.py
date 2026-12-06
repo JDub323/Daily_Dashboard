@@ -746,8 +746,9 @@ def fuel(
 
 
 def _carbs(meals: Sequence[d.MealLog], today: dt.date, plan: p.FuelPlan | None) -> p.HexAxis:
-    """Carbs against the week's target: zero at half of it, full at it, over
-    the same finished whole days as protein."""
+    """Carbs against the week's target, over the same finished whole days as
+    protein: full near it, falling to zero at half of it and at half again --
+    over is scored like under (`health.carbs_score`)."""
     if plan is None or plan.carbs_g is None:
         return p.HexAxis(id="carbs", label="Carbs", absent="no target this week")
     mean = health.macro_mean(meals, today, "carbs")
@@ -757,7 +758,7 @@ def _carbs(meals: Sequence[d.MealLog], today: dt.date, plan: p.FuelPlan | None) 
     return p.HexAxis(
         id="carbs",
         label="Carbs",
-        value=round(health.toward(mean[0], plan.carbs_g), 1),
+        value=round(health.carbs_score(mean[0], plan.carbs_g), 1),
         reading=f"{mean[0]:.0f} g a day of {plan.carbs_g:.0f}, over {mean[1]} whole days",
     )
 
