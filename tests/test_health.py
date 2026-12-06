@@ -363,6 +363,55 @@ def test_protein_reads_whole_finished_days_against_180():
     assert health.protein_mean(holey, TODAY) == (180.0, 3)
 
 
+def test_the_fuel_target_splits_kcal_with_fat_a_tenth_of_the_grams():
+    """His rule, 2026-12-06: protein 180 g, fat a tenth of all the grams,
+    carbs the rest -- so every gram of protein or carbs costs 5 kcal with its
+    fat, and carbs are kcal / 5 - 180."""
+    protein, carbs, fat = health.macro_split(2550.0)
+    assert (protein, carbs) == (180.0, pytest.approx(330.0))
+    assert fat == pytest.approx((protein + carbs) / 9)
+    assert fat / (protein + carbs + fat) == pytest.approx(0.10)
+    assert 4 * protein + 4 * carbs + 9 * fat == pytest.approx(2550.0)
+    assert health.macro_split(800.0) is None  # 180 g of protein alone is 900
+
+
+def test_the_target_week_starts_on_sunday():
+    sunday = dt.date(2026, 12, 6)
+    assert health.week_of(sunday) == sunday
+    assert health.week_of(dt.date(2026, 12, 12)) == sunday  # Saturday
+    assert health.week_of(dt.date(2026, 12, 13)) == dt.date(2026, 12, 13)
+
+
+def test_maintenance_is_what_was_eaten_less_what_the_scale_stored():
+    """Energy balance run backwards, over the four weeks before the Sunday.
+    Flat on the scale at 3000 logged is 3000; losing a pound a week on the
+    same log is 3500 -- the extra 500 came out of storage."""
+    sunday = health.week_of(TODAY)
+    meals = [
+        d.MealLog(
+            id=n * 10 + i,
+            date=sunday - dt.timedelta(days=n),
+            hour=8 + 5 * i,
+            size="medium",
+            quality=3,
+            macros=d.Macros(kcal=1000.0, protein=60.0),
+        )
+        for n in range(1, 29)
+        for i in range(3)
+    ]
+    flat = [(sunday - dt.timedelta(days=n), 180.0) for n in range(0, 28, 2)]
+    kcal, eaten, days, slope, weighed = health.maintenance(meals, flat, sunday)
+    assert (kcal, eaten, days, slope, weighed) == (pytest.approx(3000.0), 3000.0, 28, 0.0, 14)
+
+    losing = [(day, 180.0 + (sunday - day).days / 7) for day, _ in flat]
+    assert health.maintenance(meals, losing, sunday)[0] == pytest.approx(3500.0)
+    # Sunday's own eating is not in it -- the day is not over.
+    today = [m.model_copy(update={"date": sunday, "id": 9000 + m.id}) for m in meals[:3]]
+    assert health.maintenance(meals + today, flat, sunday)[1] == 3000.0
+    # Too thin: under ten logged days is no number at all, not a low one.
+    assert health.maintenance(meals[:27], flat, sunday) is None
+
+
 # -- hydration ---------------------------------------------------------------
 
 

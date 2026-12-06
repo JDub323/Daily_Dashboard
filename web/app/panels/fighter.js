@@ -393,8 +393,8 @@ function hex({ axes }, { max = 100, unit = "", rings = [50, 100], ringText = nul
       const label = svg(`text.hex-label${a.value == null ? ".hex-missing" : ""}${stat ? ".hex-why" : ""}`, {
         x: lx, y: ly, "text-anchor": anchor, text: a.label.toLowerCase(),
         ...(stat ? { tabindex: 0, role: "button", "aria-label": `why ${a.label}` } : {}),
-        onclick: stat ? () => explain(stat) : null,
-        onkeydown: stat ? (e) => { if (e.key === "Enter") explain(stat); } : null,
+        onclick: stat ? () => (stat.open ?? explain)(stat) : null,
+        onkeydown: stat ? (e) => { if (e.key === "Enter") (stat.open ?? explain)(stat); } : null,
       });
       return svg("g", null,
         svg(`line.spoke${a.value == null ? ".spoke-missing" : ""}`, { x1: CX, y1: CY, x2: ox, y2: oy }),
@@ -425,13 +425,60 @@ function explain(stat) {
   });
 }
 
-function figure(title, stamp, drawn, note) {
+function figure(title, stamp, drawn, note, extra = null) {
   return el("figure.hex-figure", null,
     el("div.row.spread", null, el("span.hex-title", { text: title }), stamp),
     drawn,
     note ? el("figcaption.faint", { text: note }) : null,
+    extra,
   );
 }
+
+const kcal = (n) => Math.round(n).toLocaleString("en-US");
+const signed = (n) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${trim(Math.abs(n))}`;
+
+/**
+ * This week's fuel target, under the fuel hex: the numbers to eat to, set on
+ * the Sunday. Pressing it (or energy, protein or carbs on the hex) opens the
+ * working — the one other place this tab explains itself, and only when asked.
+ */
+function fuelTarget(plan) {
+  if (!plan) return null;
+  const open = () => fuelWorking(plan);
+  const text = plan.target_kcal == null
+    ? `no target this week · ${plan.absent}`
+    : `week of ${day(plan.week_of)} · ${kcal(plan.target_kcal)} kcal · `
+      + `${plan.protein_g ?? "–"} p · ${plan.carbs_g ?? "–"} c · ${plan.fat_g ?? "–"} f g`;
+  return el("button.fuel-target", { type: "button", text, onclick: open, title: "the working" });
+}
+
+function fuelWorking(plan) {
+  const share = Math.round(plan.fat_share * 100);
+  const rows = [
+    ["week of", `${day(plan.week_of)} · set on Sundays, held to Saturday`],
+    ["window", `${day(plan.window_start)} – ${day(plan.window_end)}`],
+    plan.intake_kcal != null && ["eaten", `${kcal(plan.intake_kcal)} kcal a day, over ${plan.intake_days} logged days`],
+    plan.weight_lb_week != null && ["scale", `${signed(plan.weight_lb_week)} lb a week over ${plan.weighings} weigh-ins`
+      + ` = ${signed(plan.weight_lb_week * 500)} kcal a day stored`],
+    plan.maintenance_kcal != null && ["maintenance", `${kcal(plan.maintenance_kcal)} kcal a day = eaten − stored`
+      + (plan.watch_kcal != null ? ` · the watch says ${kcal(plan.watch_kcal)}` : "")],
+    plan.pace_lb_week != null
+      ? ["pace", `${trim(plan.now_lb)} → ${trim(plan.walk_around_lb)} lb by ${day(plan.walk_around_by)}: `
+        + `${trim(plan.pace_lb_week)} lb a week = ${kcal(plan.deficit_kcal)} kcal a day under`
+        + (plan.capped ? " (capped)" : "")]
+      : ["pace", "no walk-around ahead: eating to maintenance"],
+    plan.target_kcal != null && ["target", `${kcal(plan.target_kcal)} kcal a day`],
+    plan.carbs_g != null && ["grams", `${plan.protein_g} protein · ${plan.carbs_g} carbs · ${plan.fat_g} fat`
+      + ` — fat is ${share}% of the grams, carbs are the rest`],
+    plan.absent && ["missing", plan.absent],
+  ].filter(Boolean);
+  openModal("fuel target", (body) => {
+    body.append(el("dl.why", null, ...rows.flatMap(([k, text]) => [el("dt", { text: k }), el("dd", { text })])));
+  });
+}
+
+/** The fuel spokes whose numbers come out of the week's target. */
+const PLANNED = new Set(["energy", "protein", "carbs"]);
 
 const stats = {
   id: "fighter-stats",
@@ -452,7 +499,9 @@ const stats = {
       // ring is "where you started", and a spoke outside it is better.
       figure("capacity", from("tests"), hex(p.capacity, { why, ringText: { 50: "first" } }), p.capacity.note),
       figure("investment", from("logs"), hex(inv, { max, unit: "%", rings, tone: "inv", why }), inv.note),
-      figure("fuel", from("logs"), hex(p.fuel, { tone: "fuel" }), p.fuel.note),
+      figure("fuel", from("logs"),
+        hex(p.fuel, { tone: "fuel", why: (id) => (p.fuel_plan && PLANNED.has(id) ? { open: () => fuelWorking(p.fuel_plan) } : null) }),
+        p.fuel.note, fuelTarget(p.fuel_plan)),
     );
   }),
 };

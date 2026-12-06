@@ -1881,6 +1881,12 @@ input:focus, textarea:focus {
 .hex .shape-inv { stroke: var(--gold); fill: var(--gold); }
 .hex .shape-fuel { stroke: var(--ok); fill: var(--ok); }
 .hex circle.vertex { stroke: var(--panel); stroke-width: 2; fill-opacity: 1; }
+/* The week's fuel target under its hex: the numbers to eat to. Underlined
+   dotted so it reads as something to press before it is pressed. */
+.fuel-target { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--fg);
+               font: inherit; font-size: var(--t-meta); cursor: pointer;
+               text-decoration: underline dotted var(--accent-dim); text-underline-offset: 3px; }
+.fuel-target:hover, .fuel-target:focus-visible { color: var(--accent); outline: none; }
 .why { display: grid; grid-template-columns: 12ch 1fr; gap: var(--s2) var(--s4); margin: 0;
        max-width: var(--measure-text); }
 .why dt { font-size: var(--t-meta); letter-spacing: .1em; text-transform: uppercase;

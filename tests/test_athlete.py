@@ -292,7 +292,13 @@ def test_the_profile_reaches_the_browser(client) -> None:
         "quality",
         "gut",
     ]
-    assert body["fuel"]["axes"][1]["absent"] == "no grams on a meal yet"
+    # No meals at all: protein is the rail's own absence, and carbs have no
+    # target because there is no maintenance to take one from.
+    assert body["fuel"]["axes"][1]["absent"] == "not logged"
+    assert body["fuel"]["axes"][2]["absent"] == "no target this week"
+    assert body["fuel_plan"]["week_of"] == "2026-11-15"
+    assert body["fuel_plan"]["target_kcal"] is None
+    assert body["fuel_plan"]["absent"].startswith("needs 10 logged days")
     # Test day is tests/test_testday.py; with no rows it is every spoke's
     # absence, and the untested stats say why in their own words.
     assert body["capacity"]["note"].startswith("no test day yet")
@@ -333,3 +339,118 @@ def test_the_profile_names_a_bad_file_and_the_rest_still_loads(settings, tmp_pat
         assert "helth" in body["error"]
         plan = c.get("/api/state", params={"date": "2026-08-31"}).json()["health"]["plan"]
         assert plan["fight"] == "2027-02-17"
+
+
+# --- the fuel target ------------------------------------------------------------
+
+
+SUNDAY = dt.date(2026, 11, 15)  # TODAY's week
+
+
+def plated(days: range, kcal: float, protein: float, carbs: float) -> list[d.MealLog]:
+    """Three plated meals a day, `days` back from TODAY, each a third of the
+    day's numbers."""
+    return [
+        d.MealLog(
+            id=n * 10 + i,
+            date=TODAY - dt.timedelta(days=n),
+            hour=8 + 5 * i,
+            size="medium",
+            quality=3,
+            macros=d.Macros(kcal=kcal / 3, protein=protein / 3, carbs=carbs / 3, fat=10.0),
+        )
+        for n in days
+        for i in range(3)
+    ]
+
+
+def scale(lb_per_week: float) -> list[tuple[dt.date, float]]:
+    """A weigh-in every other day for six weeks up to SUNDAY, on a straight line."""
+    return [(SUNDAY - dt.timedelta(days=n), 183.0 + lb_per_week * -n / 7) for n in range(0, 42, 2)]
+
+
+def test_the_plan_paces_maintenance_down_to_the_walk_around(tmp_path: Path) -> None:
+    """Class 175 is a 178 walk-around a week before bout 1 (Jan 1, so Dec 25),
+    from a flat 183 on the Sunday: 5 lb over 40 days, 0.875 lb a week, 438 kcal
+    a day under the 3000 he logged holding steady."""
+    file = athlete.load_athlete(example_with(tmp_path, "class_lb = 0", "class_lb = 175"))
+    meals = plated(range(3, 35), 3000.0, 180.0, 300.0)
+    plan = athlete.fuel_plan(file, meals, scale(0.0), [(SUNDAY, 2800.0)], TODAY)
+    assert plan.week_of == SUNDAY
+    assert (plan.window_start, plan.window_end) == (dt.date(2026, 10, 18), dt.date(2026, 11, 14))
+    assert (plan.maintenance_kcal, plan.intake_kcal, plan.weight_lb_week) == (3000, 3000, 0.0)
+    assert plan.watch_kcal is None  # the watch's Sunday is outside the window
+    assert (plan.walk_around_lb, plan.walk_around_by) == (178.0, dt.date(2026, 12, 25))
+    assert plan.pace_lb_week == 0.88
+    assert (plan.deficit_kcal, plan.target_kcal, plan.capped) == (438, 2562, False)
+    assert (plan.protein_g, plan.carbs_g, plan.fat_g) == (180, 332, 57)
+
+
+def test_the_plan_is_held_all_week(tmp_path: Path) -> None:
+    """Set on the Sunday: a weigh-in or a dinner after it moves nothing."""
+    file = athlete.load_athlete(example_with(tmp_path, "class_lb = 0", "class_lb = 175"))
+    meals = plated(range(3, 35), 3000.0, 180.0, 300.0)
+    before = athlete.fuel_plan(file, meals, scale(0.0), [], TODAY)
+    after = athlete.fuel_plan(
+        file,
+        meals + plated(range(0, 3), 5000.0, 100.0, 600.0),
+        [*scale(0.0), (TODAY, 190.0)],
+        [],
+        TODAY,
+    )
+    assert after == before
+
+
+def test_a_walk_around_out_of_reach_is_capped_and_one_reached_is_maintenance(
+    tmp_path: Path,
+) -> None:
+    far = athlete.load_athlete(example_with(tmp_path, "class_lb = 0", "class_lb = 160"))
+    meals = plated(range(3, 35), 3000.0, 180.0, 300.0)
+    plan = athlete.fuel_plan(far, meals, scale(0.0), [], TODAY)
+    assert (plan.deficit_kcal, plan.capped, plan.target_kcal) == (750, True, 2250)
+
+    under = athlete.load_athlete(example_with(tmp_path, "class_lb = 0", "class_lb = 185"))
+    plan = athlete.fuel_plan(under, meals, scale(0.0), [], TODAY)
+    assert (plan.deficit_kcal, plan.target_kcal) == (0, 3000)
+
+    none = athlete.load_athlete(EXAMPLE)  # class 0: no walk-around at all
+    plan = athlete.fuel_plan(none, meals, scale(0.0), [], TODAY)
+    assert (plan.pace_lb_week, plan.deficit_kcal, plan.target_kcal) == (None, 0, 3000)
+
+
+def test_protein_and_carbs_spokes_read_the_grams(tmp_path: Path) -> None:
+    """Protein is the health rail's own input, so the two cannot disagree;
+    carbs are the same whole-day mean against the week's target."""
+    from dashboard import health
+
+    file = athlete.load_athlete(example_with(tmp_path, "class_lb = 0", "class_lb = 175"))
+    meals = plated(range(0, 35), 3000.0, 150.0, 250.0)
+    plan = athlete.fuel_plan(file, meals, scale(0.0), [], TODAY)
+    hexed = athlete.fuel(meals, [], [], [], [], TODAY, plan=plan)
+    axes = {a.id: a for a in hexed.axes}
+    rail = {i.key: i for i in health.fuel_score(meals, None, TODAY).inputs}
+    assert axes["protein"].value == rail["protein"].value
+    assert axes["protein"].reading == rail["protein"].reading
+    assert axes["protein"].reading == "150 g a day of 180, over 6 whole days"
+    assert axes["carbs"].value == round(health.toward(250.0, plan.carbs_g), 1)
+    assert axes["carbs"].reading == f"250 g a day of {plan.carbs_g}, over 6 whole days"
+    assert {a.id: a.absent for a in athlete.fuel(meals, [], [], [], [], TODAY).axes}["carbs"] == (
+        "no target this week"
+    )
+
+
+def test_a_skipped_slot_counts_on_the_fuel_hex_as_on_the_rail() -> None:
+    """The morning-after answers reach the hex: one meal a day plus two
+    skipped slots is a log kept, not a log missed."""
+    from dashboard.models.common import GapAnswer
+
+    meals = [
+        d.MealLog(id=n, date=TODAY - dt.timedelta(days=n), hour=12, size="medium", quality=3)
+        for n in range(7)
+    ]
+    gaps = {
+        TODAY - dt.timedelta(days=n): {"breakfast": GapAnswer.skipped, "dinner": GapAnswer.skipped}
+        for n in range(7)
+    }
+    assert athlete.fuel(meals, [], [], [], [], TODAY).note.endswith("7 of 21 this week")
+    assert athlete.fuel(meals, [], [], [], [], TODAY, gaps).note.endswith("21 of 21 this week")

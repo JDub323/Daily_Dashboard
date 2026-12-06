@@ -1432,9 +1432,12 @@ MIN_PROTEIN_DAYS = 3
 before it says anything -- one known day is a meal, not a habit."""
 
 
-def protein_mean(meals: Sequence[d.MealLog], today: dt.date) -> tuple[float, int] | None:
-    """Mean grams of protein a day over this week's *finished, whole* days,
-    and how many there were, or None under `MIN_PROTEIN_DAYS`.
+def macro_mean(
+    meals: Sequence[d.MealLog], today: dt.date, key: str = "protein"
+) -> tuple[float, int] | None:
+    """Mean grams of `key` (protein, carbs, fat) a day over this week's
+    *finished, whole* days, and how many there were, or None under
+    `MIN_PROTEIN_DAYS`.
 
     A day counts only when it has `MIN_MEALS_FOR_DAY` meals and every one has
     whole numbers: protein summed over the meals that happen to have plates
@@ -1442,7 +1445,7 @@ def protein_mean(meals: Sequence[d.MealLog], today: dt.date) -> tuple[float, int
     day, which is the exact lie `meals logged` is on the rail to prevent.
     Today is left out -- it is not over."""
     totals = [
-        sum((entry.macros.protein or 0.0) for entry in entries)
+        sum((getattr(entry.macros, key) or 0.0) for entry in entries)
         for date, entries in _by_day(meals, today - dt.timedelta(days=1), ACUTE_DAYS - 1).items()
         if len(entries) >= MIN_MEALS_FOR_DAY
         and all(e.macros is not None and not e.macros.partial for e in entries)
@@ -1450,6 +1453,96 @@ def protein_mean(meals: Sequence[d.MealLog], today: dt.date) -> tuple[float, int
     if len(totals) < MIN_PROTEIN_DAYS:
         return None
     return statistics.fmean(totals), len(totals)
+
+
+def protein_mean(meals: Sequence[d.MealLog], today: dt.date) -> tuple[float, int] | None:
+    return macro_mean(meals, today, "protein")
+
+
+# --- the week's fuel target ----------------------------------------------------
+#
+# Asked for 2026-12-06: a carbs number, worked out rather than chosen. The day's
+# kcal are maintenance less the deficit that reaches the walk-around on time;
+# protein is `PROTEIN_TARGET`; fat is a tenth of the day's *grams*; carbs are
+# what is left. Maintenance is not the watch's figure and not a formula off
+# height and age -- it is what he logged eating, corrected by what the scale
+# did meanwhile, so it is in the same units as the log (a plate that is 10%
+# light makes maintenance 10% light too, and the target with it). The watch is
+# shown beside it as a check, never mixed in.
+
+FAT_SHARE_OF_GRAMS = 0.10
+"""Fat as a share of the day's grams of protein + carbs + fat -- his rule,
+2026-12-06. About a fifth of the kcal, since fat has more than twice the kcal
+per gram."""
+
+KCAL_PER_G = {"protein": 4.0, "carbs": 4.0, "fat": 9.0}
+
+MIN_DAYS_FOR_MAINTENANCE = 10
+"""Logged days, of the four weeks, before maintenance is worth a number."""
+
+MAX_DEFICIT = -DEFICIT_FLOOR
+"""The most the pace may ask for, in kcal a day: the bottom of the band the
+rail scores as correct. A walk-around too far to reach at that pace is a goal
+to move, not a reason to starve."""
+
+
+def week_of(day: dt.date) -> dt.date:
+    """The Sunday that starts `day`'s week. The target is set then and held."""
+    return day - dt.timedelta(days=(day.weekday() + 1) % 7)
+
+
+def maintenance(
+    meals: Sequence[d.MealLog],
+    weights: Sequence[tuple[dt.date, float]],
+    sunday: dt.date,
+    gaps: Gaps | None = None,
+) -> tuple[float, float, int, float, int] | None:
+    """`(kcal, intake, intake_days, lb_per_week, weighings)` over the four
+    weeks before `sunday`, or None when either log is too thin.
+
+    Energy balance run backwards: what went in, less what the scale says was
+    stored. Logged days only for the intake (`daily_intake`'s rule: an
+    unlogged day is unknown, not zero), and a least-squares slope through the
+    raw weighings, as in `weight_trend`, so one salty morning does not move it.
+    The window ends the Saturday before -- Sunday's eating is not done -- and
+    takes Sunday's weigh-in."""
+    intake = daily_intake(meals, sunday - dt.timedelta(days=1), CHRONIC_DAYS, gaps)
+    start = sunday - dt.timedelta(days=CHRONIC_DAYS)
+    weighed = sorted((day, lb) for day, lb in weights if start <= day <= sunday)
+    if len(intake) < MIN_DAYS_FOR_MAINTENANCE or len(weighed) < MIN_POINTS_FOR_WEIGHT:
+        return None
+    origin = weighed[0][0]
+    slope = (
+        statistics.linear_regression(
+            [float((day - origin).days) for day, _ in weighed], [lb for _, lb in weighed]
+        ).slope
+        * 7
+    )
+    eaten = statistics.fmean(intake.values())
+    return eaten - slope * KCAL_PER_LB / 7, eaten, len(intake), slope, len(weighed)
+
+
+def macro_split(
+    kcal: float, protein: float = PROTEIN_TARGET, fat_share: float = FAT_SHARE_OF_GRAMS
+) -> tuple[float, float, float] | None:
+    """`(protein, carbs, fat)` grams for a day of `kcal`, or None when the
+    protein alone is over it.
+
+    Fat is `fat_share` of all three, so it is `fat_share / (1 - fat_share)` of
+    protein + carbs; at a tenth that makes every gram of protein or carbs
+    cost exactly 5 kcal with its fat, and carbs are `kcal / 5 - protein`."""
+    ratio = fat_share / (1 - fat_share)
+    lean = kcal / (KCAL_PER_G["carbs"] + KCAL_PER_G["fat"] * ratio)
+    carbs = lean - protein
+    if carbs < 0:
+        return None
+    return protein, carbs, lean * ratio
+
+
+def toward(grams: float, target: float) -> float:
+    """0 at half of `target`, 100 at it and over -- protein's shape (half is
+    `PROTEIN_FLOOR`), for a target that is worked out rather than fixed."""
+    return _ramp(grams, target / 2, target)
 
 
 def fuel_score(

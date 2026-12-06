@@ -194,6 +194,46 @@ class Hex(Base):
     """One line under the hex: the window, and anything wrong with it."""
 
 
+class FuelPlan(Base):
+    """The week's fuel target and the working behind it -- `athlete.fuel_plan`.
+
+    Set on the Sunday and held to Saturday. Every figure is None when the logs
+    are too thin to say it, and `absent` says which."""
+
+    week_of: dt.date
+    window_start: dt.date
+    window_end: dt.date
+
+    maintenance_kcal: float | None = None
+    intake_kcal: float | None = None
+    """Mean logged kcal a day over the window's logged days."""
+    intake_days: int = 0
+    weight_lb_week: float | None = None
+    """The scale's slope over the window. Negative is losing."""
+    weighings: int = 0
+    watch_kcal: float | None = None
+    """The watch's mean burn over the same days: a check, never an input."""
+
+    now_lb: float | None = None
+    walk_around_lb: float | None = None
+    walk_around_by: dt.date | None = None
+    pace_lb_week: float | None = None
+    """What reaching the walk-around on time takes. Positive is a loss."""
+    deficit_kcal: float = 0.0
+    """kcal a day under maintenance, 0 to `health.MAX_DEFICIT`."""
+    capped: bool = False
+    """The pace asked for more than `MAX_DEFICIT` and got that instead."""
+
+    target_kcal: float | None = None
+    protein_g: float | None = None
+    carbs_g: float | None = None
+    fat_g: float | None = None
+    fat_share: float
+    """Fat's share of the day's grams."""
+
+    absent: str | None = None
+
+
 class StatDef(Base):
     """One stat from stats.toml, for its "why" box."""
 
@@ -235,4 +275,5 @@ class AthleteProfile(Base):
     capacity: Hex | None = None
     investment: Hex | None = None
     fuel: Hex | None = None
+    fuel_plan: FuelPlan | None = None
     stats: list[StatDef] = Field(default_factory=list)

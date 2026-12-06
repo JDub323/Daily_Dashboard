@@ -52,7 +52,7 @@ from .db.repository import Repository
 from .models import domain as d
 from .models import profile as p
 from .models import testday as t
-from .models.common import SESSION_FOCUS, Base, ClockTime, HealthMetric, SessionKind
+from .models.common import SESSION_FOCUS, Base, ClockTime, HealthMetric, InputState, SessionKind
 
 log = logging.getLogger(__name__)
 
@@ -612,6 +612,66 @@ def _gut(visits: Sequence[d.BathroomLog], today: dt.date) -> tuple[float | None,
     return formed / len(stools) * 100.0, f"{formed} of {len(stools)} not liquid", ""
 
 
+def fuel_plan(
+    file: AthleteFile,
+    meals: Sequence[d.MealLog],
+    weights: Sequence[tuple[dt.date, float]],
+    burn: Sequence[tuple[dt.date, float]],
+    today: dt.date,
+    gaps: health.Gaps | None = None,
+) -> p.FuelPlan:
+    """This week's target: maintenance, less the pace to the walk-around,
+    split into grams. Worked out as of the Sunday and held all week, so the
+    number eaten to on Thursday is the one set on Sunday.
+
+    The pace is what is left to lose over the weeks left, from the scale's
+    trend on the Sunday; past the walk-around, or with none set, it is zero
+    and the target is maintenance."""
+    sunday = health.week_of(today)
+    start = sunday - dt.timedelta(days=health.CHRONIC_DAYS)
+    end = sunday - dt.timedelta(days=1)
+    target, _, by = _walk_around(file)
+    trend = health.weight_trend([(day, lb) for day, lb in weights if day <= sunday])
+    watch = [kcal for day, kcal in burn if start <= day <= end]
+    plan = p.FuelPlan(
+        week_of=sunday,
+        window_start=start,
+        window_end=end,
+        watch_kcal=round(statistics.fmean(watch)) if watch else None,
+        now_lb=round(trend[0], 1) if trend else None,
+        walk_around_lb=target,
+        walk_around_by=by,
+        fat_share=health.FAT_SHARE_OF_GRAMS,
+    )
+
+    if trend is not None and target is not None and by is not None and by > sunday:
+        pace = (trend[0] - target) / ((by - sunday).days / 7)
+        plan.pace_lb_week = round(pace, 2)
+        wanted = max(pace, 0.0) * health.KCAL_PER_LB / 7
+        plan.deficit_kcal = round(min(wanted, health.MAX_DEFICIT))
+        plan.capped = wanted > health.MAX_DEFICIT
+
+    base = health.maintenance(meals, weights, sunday, gaps)
+    if base is None:
+        plan.absent = (
+            f"needs {health.MIN_DAYS_FOR_MAINTENANCE} logged days and "
+            f"{health.MIN_POINTS_FOR_WEIGHT} weigh-ins in the four weeks before"
+            f" {sunday:%b} {sunday.day}"
+        )
+        return plan
+    kcal, plan.intake_kcal, plan.intake_days, slope, plan.weighings = base
+    plan.maintenance_kcal = round(kcal)
+    plan.intake_kcal = round(plan.intake_kcal)
+    plan.weight_lb_week = round(slope, 2)
+    plan.target_kcal = plan.maintenance_kcal - plan.deficit_kcal
+    split = health.macro_split(plan.target_kcal)
+    if split is None:
+        plan.absent = f"{health.PROTEIN_TARGET:.0f} g of protein is over {plan.target_kcal:,} kcal"
+        return plan
+    plan.protein_g, plan.carbs_g, plan.fat_g = (round(g) for g in split)
+    return plan
+
+
 def fuel(
     meals: Sequence[d.MealLog],
     drinks: Sequence[d.DrinkLog],
@@ -619,18 +679,21 @@ def fuel(
     calories: Sequence[tuple[dt.date, float]],
     sweat: Sequence[tuple[dt.date, float]],
     today: dt.date,
+    gaps: health.Gaps | None = None,
+    plan: p.FuelPlan | None = None,
 ) -> p.Hex:
     """The seven-day diet, on six spokes.
 
     Built from the health rail's own inputs rather than a second reading of
     the same logs, so an energy figure here and on the fuel zoom cannot
-    disagree. Protein and carbs have no input until a meal carries grams;
-    they are drawn dashed and say so.
+    disagree -- the morning-after answers about empty slots included. Protein
+    is the rail's own input; carbs are the same mean of whole days, scored
+    against this week's `plan` the way protein is against its 180 g.
     """
-    intake = health.intake_mean(meals, today)
+    intake = health.intake_mean(meals, today, gaps)
     spend = health.expenditure_mean(calories, today)
     balance = intake - spend if intake is not None and spend is not None else None
-    zone = {i.key: i for i in health.fuel_score(meals, balance, today).inputs}
+    zone = {i.key: i for i in health.fuel_score(meals, balance, today, gaps).inputs}
     water = {
         i.key: i
         for i in health.hydration_score(
@@ -664,12 +727,12 @@ def fuel(
         else p.HexAxis(id="hydration", label="Hydration", absent="not logged")
     )
     gut, gut_reading, gut_absent = _gut(visits, today)
-    no_grams = "no grams on a meal yet"
+    carbs = _carbs(meals, today, plan)
     return p.Hex(
         axes=[
             axis("energy", "Energy", zone["balance"]),
-            p.HexAxis(id="protein", label="Protein", absent=no_grams),
-            p.HexAxis(id="carbs", label="Carbs", absent=no_grams),
+            axis("protein", "Protein", zone["protein"]),
+            carbs,
             hydration,
             axis("quality", "Quality", zone["quality"]),
             p.HexAxis(id="gut", label="Gut", value=round(gut, 1), reading=gut_reading)
@@ -682,7 +745,37 @@ def fuel(
     )
 
 
+def _carbs(meals: Sequence[d.MealLog], today: dt.date, plan: p.FuelPlan | None) -> p.HexAxis:
+    """Carbs against the week's target: zero at half of it, full at it, over
+    the same finished whole days as protein."""
+    if plan is None or plan.carbs_g is None:
+        return p.HexAxis(id="carbs", label="Carbs", absent="no target this week")
+    mean = health.macro_mean(meals, today, "carbs")
+    if mean is None:
+        absent = health.ABSENT_WORDS[InputState.not_logged]
+        return p.HexAxis(id="carbs", label="Carbs", absent=absent)
+    return p.HexAxis(
+        id="carbs",
+        label="Carbs",
+        value=round(health.toward(mean[0], plan.carbs_g), 1),
+        reading=f"{mean[0]:.0f} g a day of {plan.carbs_g:.0f}, over {mean[1]} whole days",
+    )
+
+
 # --- the rest of the profile ---------------------------------------------------
+
+
+def _walk_around(file: AthleteFile) -> tuple[float | None, p.Source, dt.date | None]:
+    """`(lb, source, by)`: where the weight is headed, and by when.
+
+    A class of 0 is the example file's placeholder: no class is set, so there
+    is nothing to glide to and the chart draws the scale alone."""
+    target, source = file.weight.walk_around_lb, "file"
+    if target is None and file.weight.class_lb > 0:
+        target, source = file.weight.class_lb + WATER_CUT_LB, "estimate"
+    bouts = [b.date for b in file.tournament.bout]
+    by = file.weight.walk_around_by or (bouts[0] - WALK_AROUND_LEAD if bouts else None)
+    return target, source, by if target is not None else None
 
 
 def _weight(file: AthleteFile, entries: Sequence[d.HealthEntry], today: dt.date) -> p.WeightView:
@@ -691,15 +784,7 @@ def _weight(file: AthleteFile, entries: Sequence[d.HealthEntry], today: dt.date)
     shown = [e for e in points if e.date > today - dt.timedelta(days=WEIGHT_DAYS)]
     bouts = [b.date for b in file.tournament.bout]
 
-    # A class of 0 is the example file's placeholder: no class is set, so
-    # there is nothing to glide to and the chart draws the scale alone.
-    target, source = file.weight.walk_around_lb, "file"
-    if target is None and file.weight.class_lb > 0:
-        target, source = file.weight.class_lb + WATER_CUT_LB, "estimate"
-    by = file.weight.walk_around_by or (bouts[0] - WALK_AROUND_LEAD if bouts else None)
-    if target is None:
-        by = None
-
+    target, source, by = _walk_around(file)
     needs = None
     if trend is not None and target is not None and by is not None and by > today:
         needs = (trend[0] - target) / ((by - today).days / 7)
@@ -813,12 +898,25 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
 
     days = repo.test_days()
     regions, constraints = _body(file, days)
-    meals = repo.meal_history(health.CHRONIC_DAYS, before=today)
+    # A week longer than the rail's four, because the plan's window ends the
+    # Saturday before this week's Sunday.
+    meals = repo.meal_history(health.CHRONIC_DAYS + health.ACUTE_DAYS, before=today)
+    gaps = repo.meal_gaps(today - dt.timedelta(days=health.CHRONIC_DAYS + health.ACUTE_DAYS), today)
+    weights = repo.health_series(HealthMetric.weight, 400)
     drinks = repo.drink_history(health.CHRONIC_DAYS, before=today)
     visits = repo.bathroom_history(health.CHRONIC_DAYS, before=today)
 
     def points(metric: HealthMetric) -> list[tuple[dt.date, float]]:
         return [(e.date, e.value) for e in repo.health_series(metric, 90) if e.date <= today]
+
+    plan = fuel_plan(
+        file,
+        meals,
+        [(e.date, e.value) for e in weights if e.date <= today],
+        points(HealthMetric.calories_out),
+        today,
+        gaps,
+    )
 
     return p.AthleteProfile(
         state=p.ProfileState.ok,
@@ -838,7 +936,7 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
             for b in file.tournament.bout
         ],
         watch=_watch(repo, today),
-        weight=_weight(file, repo.health_series(HealthMetric.weight, 400), today),
+        weight=_weight(file, weights, today),
         regions=regions,
         constraints=constraints,
         flags=_test_flags(cfg, feeds, file, days),
@@ -851,7 +949,10 @@ def profile(cfg: Settings, repo: Repository, today: dt.date) -> p.AthleteProfile
             points(HealthMetric.calories_out),
             points(HealthMetric.sweat_loss_ml),
             today,
+            gaps,
+            plan,
         ),
+        fuel_plan=plan,
         stats=defs,
     )
 
