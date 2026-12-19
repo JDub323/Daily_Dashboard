@@ -2125,10 +2125,38 @@ class Quota(Base):
     timer), which `done` cannot include."""
 
 
+class QuotaRun(Base):
+    """One of the week's runs, as the miles card lists it to be corrected.
+
+    Miles both ways because miles is what the strip counts in; the server
+    stores metres. `override_mi` is None where the watch's figure stands."""
+
+    id: int
+    date: dt.date
+    started: ClockTime
+    treadmill: bool
+    """No GPS under it: the distance is the wrist's guess."""
+    seconds: int
+    watch_mi: float | None = None
+    override_mi: float | None = None
+
+
 class QuotaWeek(Base):
     start: dt.date
     """The Sunday the week opens on."""
     quotas: list[Quota] = Field(default_factory=list)
+    runs: list[QuotaRun] = Field(default_factory=list)
+    """This week's runs, earliest first -- what the miles card opens to."""
+
+
+class RunDistanceRequest(DateBody):
+    """His distance for one run, typed over the watch's: the treadmill's
+    console beats the wrist. `miles` None takes the override back off.
+
+    `date` is the browser's today, which picks the week that comes back."""
+
+    activity_id: int = Field(ge=1)
+    miles: float | None = Field(default=None, ge=0, le=300)
 
 
 class BreakRules(Base):

@@ -784,6 +784,11 @@ class WatchActivity(Base):
     laps: list[WatchLap] | None = Field(default=None, max_length=200)
     """Only for an activity with more than one lap: an interval run's reps."""
 
+    # Migration 52: his typed distance, over the watch's. Never synced.
+    distance_override_m: float | None = Field(default=None, ge=0, le=500_000)
+    """The treadmill's figure where the watch's guess was wrong. Read through
+    `quotas.run_distance_m`, never directly."""
+
     @computed_field  # type: ignore[prop-decorator]
     @property
     def minutes(self) -> int:

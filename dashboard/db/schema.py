@@ -2990,6 +2990,23 @@ MIGRATIONS: list[tuple[int, str]] = [
         CREATE INDEX goal_progress_key ON goal_progress (season, goal_id, field, id);
         """,
     ),
+    (
+        52,
+        """
+        -- A run's distance, typed over the watch's. Asked for 2026-12-19.
+        --
+        -- The FR165 guesses treadmill distance from wrist swing and guesses
+        -- short: 23:31 on the treadmill on 2026-12-05 read 2.74 km. The
+        -- treadmill's own console is the better number, so he types it here.
+        -- A column of its own rather than an edit to `distance_m`, because
+        -- the sync rewrites `distance_m` on every pull and would put the
+        -- watch's guess straight back; the upsert never names this column,
+        -- so a re-sync leaves it alone. NULL is "the watch's figure stands".
+        -- Read only through `quotas.run_distance_m`.
+        ALTER TABLE watch_activity ADD COLUMN distance_override_m REAL
+            CHECK (distance_override_m IS NULL OR distance_override_m BETWEEN 0 AND 500000);
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

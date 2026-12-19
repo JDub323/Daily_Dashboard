@@ -42,7 +42,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, ValidationError, field_validator, model_validator
 
-from . import activities, filecache, health
+from . import activities, filecache, health, quotas
 from .config import Settings
 from .db.repository import Repository
 from .models import domain as d
@@ -226,17 +226,21 @@ def best_5k(runs: Sequence[d.WatchActivity], start: dt.date, end: dt.date) -> fl
     A longer run counts at its average pace: a 6 km run in 24:00 is a 20:00
     5k. That flatters nobody -- holding a pace for longer is harder."""
     times = [
-        a.seconds * 5000.0 / a.distance_m
+        a.seconds * 5000.0 / metres
         for a in runs
-        if is_run(a) and a.distance_m and a.distance_m >= RUN_5K_MIN_M and start <= a.date <= end
+        if is_run(a)
+        and start <= a.date <= end
+        and (metres := quotas.run_distance_m(a)) >= RUN_5K_MIN_M
     ]
     return round(min(times), 1) if times else None
 
 
 def run_miles(runs: Sequence[d.WatchActivity], start: dt.date, end: dt.date) -> float:
     """Miles run between `start` and `end` inclusive. Zero is an answer: a
-    week with no run in it is a week of no miles, not a missing reading."""
-    metres = sum(a.distance_m or 0.0 for a in runs if is_run(a) and start <= a.date <= end)
+    week with no run in it is a week of no miles, not a missing reading.
+    A typed treadmill figure counts over the watch's -- see
+    `quotas.run_distance_m`, which both of these read through."""
+    metres = sum(quotas.run_distance_m(a) for a in runs if is_run(a) and start <= a.date <= end)
     return round(metres / M_PER_MILE, 1)
 
 

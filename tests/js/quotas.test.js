@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { dayTasks, required } from "../../web/app/day.js";
-import { matches, readQuota } from "../../web/app/quotas.js";
+import { duration, matches, milesInput, parseMiles, readQuota, runMiles } from "../../web/app/quotas.js";
 
 const RULES = {
   starts: "2026-12-21",
@@ -145,5 +145,34 @@ describe("a quota read against the week", () => {
     const read = readQuota(miles, events, today);
     assert.equal(read.onCal, 1);
     assert.equal(read.short, false);
+  });
+});
+
+describe("the miles card's runs", () => {
+  const treadmill = { watch_mi: 1.7, override_mi: null, seconds: 1411 };
+
+  it("counts the typed figure over the watch's, and says nothing where neither is", () => {
+    assert.equal(runMiles(treadmill), 1.7);
+    assert.equal(runMiles({ ...treadmill, override_mi: 2.5 }), 2.5);
+    assert.equal(runMiles({ ...treadmill, override_mi: 0 }), 0);
+    assert.equal(runMiles({ watch_mi: null, override_mi: null }), null);
+  });
+
+  it("prefills the input without trailing zeros", () => {
+    assert.equal(milesInput(treadmill), "1.7");
+    assert.equal(milesInput({ ...treadmill, override_mi: 2 }), "2");
+    assert.equal(milesInput({ watch_mi: null, override_mi: null }), "");
+  });
+
+  it("draws the timer as a clock", () => {
+    assert.equal(duration(1411), "23:31");
+    assert.equal(duration(3725), "1:02:05");
+    assert.equal(duration(59), "0:59");
+  });
+
+  it("takes only a distance a run could have", () => {
+    assert.equal(parseMiles(" 2.5 "), 2.5);
+    assert.equal(parseMiles("0"), 0);
+    for (const bad of ["", "  ", "abc", "-1", "301", null]) assert.equal(parseMiles(bad), null);
   });
 });

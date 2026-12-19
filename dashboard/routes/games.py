@@ -215,4 +215,3 @@ def trick_archive(repo: Repo, date: Today) -> api.TrickArchiveResponse:
     the browser knows which row is today's.
     """
     return state.trick_archive(repo, date)
-

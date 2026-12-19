@@ -333,6 +333,21 @@ def test_run_miles_sums_the_runs_since_sunday() -> None:
     assert goals.run_miles([], sunday, TODAY) == 0.0
 
 
+def test_a_typed_treadmill_distance_moves_the_5k_and_the_miles() -> None:
+    """The watch read 2.74 km for a treadmill run; the console said more. The
+    typed figure is the one both goals count -- see `quotas.run_distance_m`."""
+    sunday = dt.date(2026, 12, 20)
+    short = run(dt.date(2026, 12, 22), 2740, 20 * 60, 1, type="treadmill_running")
+    assert goals.best_5k([short], sunday, TODAY) is None
+    assert goals.run_miles([short], sunday, TODAY) == 1.7
+    typed = short.model_copy(update={"distance_override_m": 5000.0})
+    assert goals.best_5k([typed], sunday, TODAY) == 1200.0
+    assert goals.run_miles([typed], sunday, TODAY) == 3.1
+    # And down: an outdoor run typed short no longer makes the cut.
+    trimmed = run(sunday, 5000, 20 * 60, 2).model_copy(update={"distance_override_m": 4000.0})
+    assert goals.best_5k([trimmed], sunday, TODAY) is None
+
+
 def test_weight_7d_is_the_rails_trend_and_needs_ten_weigh_ins() -> None:
     def entry(i: int, lb: float) -> d.HealthEntry:
         return d.HealthEntry(

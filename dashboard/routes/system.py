@@ -266,7 +266,6 @@ def usage_add(cfg: Cfg, body: api.UsageRequest) -> api.UsageReply:
     return api.UsageReply(usage_days=usage.merge(cfg.path("usage"), body.days))
 
 
-
 @router.post("/api/completion")
 def completion(repo: Repo, body: api.CompletionRequest) -> api.DayCompletion:
     return repo.set_completion(body.date, body.done, body.total, body.bonus)

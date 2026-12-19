@@ -35,8 +35,8 @@ import { el, mount } from "../dom.js";
 import { feedStamp, refreshAfter } from "../freshness.js";
 import { openCalendarHelp } from "../modals/calhelp.js";
 import { get as getPanel, rerender } from "../panel.js";
-import { figure, readQuota } from "../quotas.js";
-import { store } from "../store.js";
+import { duration, figure, milesInput, parseMiles, readQuota } from "../quotas.js";
+import { put, store } from "../store.js";
 import { toast } from "../ui.js";
 
 export { hueMap, outsiders, pack };
@@ -403,7 +403,7 @@ export default {
     mount(node,
       header(this, node, days),
       // This week only: the done half is the server's, and it knows one week.
-      this.offset === 0 ? quotaStrip(store.state?.quotas, events) : null,
+      this.offset === 0 ? quotaStrip(this, store.state?.quotas, events) : null,
       el("div.cal-scroll", null,
         el("div.cal",
           {
@@ -520,30 +520,108 @@ function header(panel, node, days) {
   );
 }
 
+/** Whether the miles card is open to its runs. Module state, like the goals
+ *  board's open rows: a save repaints the grid, and a list that snapped shut
+ *  under the number you just typed would be a card that fights you. */
+let runsOpen = false;
+
 /**
  * The week's quotas, one line: `LIFT 1 / 3 · 3 on cal`.
  *
  * Done comes from the server, placed is counted off the week on screen — see
  * `quotas.js`. Red when what is done plus what is still placed ahead cannot
  * reach the target, which is the Sunday-night question: is the week placed?
+ *
+ * The miles card is a button: it opens, under the line, to this week's runs,
+ * each distance an input for the treadmill's own figure — the FR165 guesses
+ * treadmill distance from the wrist and guesses short.
  */
-function quotaStrip(week, events) {
+function quotaStrip(panel, week, events) {
   if (!week?.quotas?.length) return null;
   const today = api.today();
-  return el("div.quotas", null,
-    ...week.quotas.map((quota) => {
-      const read = readQuota(quota, events, today);
-      const unit = quota.unit ? ` ${quota.unit}` : "";
-      const untimed = quota.untimed ? ` +${quota.untimed} untimed` : "";
-      return el(`div.quota${read.full ? ".full" : ""}${read.short ? ".short" : ""}`, {
-        title: quota.keywords.length ? `on cal: titles starting ${quota.keywords.join(", ")}` : "",
+  const runs = week.runs ?? [];
+  const cards = week.quotas.map((quota) => {
+    const read = readQuota(quota, events, today);
+    const unit = quota.unit ? ` ${quota.unit}` : "";
+    const untimed = quota.untimed ? ` +${quota.untimed} untimed` : "";
+    const edited = quota.key === "miles" && runs.some((r) => r.override_mi != null);
+    const body = [
+      el("span.quota-k", { text: quota.key }),
+      el("span.quota-v", null,
+        el("b", { text: figure(quota.done, quota.unit) }),
+        ` / ${figure(quota.target, quota.unit)}${unit}${untimed}`,
+      ),
+      el("span.quota-p", { text: `${read.onCal} on cal${edited ? " · edited" : ""}` }),
+    ];
+    const cls = `.quota${read.full ? ".full" : ""}${read.short ? ".short" : ""}`;
+    const title = quota.keywords.length ? `on cal: titles starting ${quota.keywords.join(", ")}` : "";
+    if (quota.key !== "miles") return el(`div${cls}`, { title }, ...body);
+    return el(`button${cls}.quota-open${runsOpen ? ".open" : ""}`, {
+      title: runsOpen ? "close the week's runs" : "the week's runs — type a treadmill's distance",
+      "aria-expanded": runsOpen ? "true" : "false",
+      onclick: () => {
+        runsOpen = !runsOpen;
+        panel.repaint();
       },
-        el("span.quota-k", { text: quota.key }),
-        el("span.quota-v", null,
-          el("b", { text: figure(quota.done, quota.unit) }),
-          ` / ${figure(quota.target, quota.unit)}${unit}${untimed}`,
-        ),
-        el("span.quota-p", { text: `${read.onCal} on cal` }),
+    }, ...body);
+  });
+  return [
+    el("div.quotas.cal-quotas", null, ...cards),
+    runsOpen ? runList(panel, runs) : null,
+  ];
+}
+
+/** The miles card, opened: one row a run, its distance typed over. */
+function runList(panel, runs) {
+  if (!runs.length) return el("div.cal-runs.faint.small", { text: "no runs this week" });
+  const save = async (run, miles) => {
+    try {
+      put("quotas", await api.post("/api/watch/distance", { activity_id: run.id, miles }));
+      panel.repaint();
+    } catch (error) {
+      toast(`distance not saved: ${error.message}`);
+    }
+  };
+  return el("div.cal-runs", null,
+    ...runs.map((run) => {
+      const day = parseISO(run.date);
+      const input = el("input.cal-run-mi", {
+        type: "number",
+        step: "0.01",
+        min: "0",
+        value: milesInput(run),
+        placeholder: "mi",
+        "aria-label": `miles for the ${run.date} run`,
+      });
+      const set = () => {
+        const miles = parseMiles(input.value);
+        if (miles == null) return toast("distance: a number of miles, 0 to 300");
+        save(run, miles);
+      };
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") set();
+      });
+      const edited = run.override_mi != null;
+      return el(`div.cal-run${edited ? ".edited" : ""}`, null,
+        el("span.cal-run-day", { text: `${DAY_NAMES[(day.getDay() + 6) % 7]} ${day.getDate()}` }),
+        el("span.cal-run-type", { text: run.treadmill ? "treadmill" : "outdoor" }),
+        el("span.cal-run-time", { text: duration(run.seconds) }),
+        el("span.cal-run-in", null, input, " mi"),
+        el("button.tiny.cal-run-save", { text: "save", onclick: set }),
+        edited
+          ? el("span.cal-run-note", null,
+            el("span", {
+              text: "(edited)",
+              title: `watch: ${run.watch_mi == null ? "no distance" : `${run.watch_mi} mi`}`,
+            }),
+            el("button.tiny", {
+              text: "×",
+              title: "clear — the watch's figure counts again",
+              "aria-label": "clear the typed distance",
+              onclick: () => save(run, null),
+            }),
+          )
+          : null,
       );
     }),
   );

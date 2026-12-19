@@ -16,6 +16,7 @@ from .. import (
     logs,
     plates,
     practice,
+    quotas,
     state,
     testday,
     trainplan,
@@ -177,6 +178,25 @@ def session_claim(cfg: Cfg, repo: Repo, body: api.ClaimRequest) -> api.HealthPan
         note=body.note,
     )
     return state.health_panel(cfg, repo, body.date)
+
+
+@router.post("/api/watch/distance")
+def watch_distance(cfg: Cfg, repo: Repo, body: api.RunDistanceRequest) -> api.QuotaWeek:
+    """A run's distance typed over the watch's -- the treadmill's console
+    beats the FR165's wrist guess. Stored as metres in its own column, which
+    the sync never writes; `miles` null gives the watch's figure back.
+
+    Returns the week's quotas, because the miles card is where it is typed
+    and the strip is what it moves. A run only: a typed distance on a lift
+    would count for nothing and mean nothing, so it is a 409."""
+    activity = repo.activity(body.activity_id)
+    if activity is None:
+        raise LookupError(f"no activity {body.activity_id}")
+    if not quotas.is_run(activity):
+        raise ValueError(f"activity {body.activity_id} is a {activity.type}, not a run")
+    metres = round(body.miles * quotas.METRES_PER_MILE, 1) if body.miles is not None else None
+    repo.set_distance_override(activity.id, metres)
+    return quotas.week(cfg, repo, body.date)
 
 
 @router.post("/api/practice")

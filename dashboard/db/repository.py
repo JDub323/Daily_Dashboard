@@ -1989,6 +1989,16 @@ class Repository:
         ).fetchone()
         return self._activity(row) if row else None
 
+    def set_distance_override(self, activity_id: int, metres: float | None) -> bool:
+        """His typed distance for one activity, or None to give the watch's
+        back. The only write to `distance_override_m` -- `upsert_activity`
+        never names it, which is what lets it outlive the next sync."""
+        cur = self.conn.execute(
+            "UPDATE watch_activity SET distance_override_m = ? WHERE id = ?",
+            (metres, activity_id),
+        )
+        return cur.rowcount > 0
+
     def activities_between(self, start: dt.date, end: dt.date) -> list[d.WatchActivity]:
         """Inclusive both ends, earliest first."""
         rows = self.conn.execute(
@@ -2135,8 +2145,7 @@ class Repository:
         """One tick, typed number, choice or done-mark. Append-only: the
         latest row for a (season, goal, field) is the answer."""
         self.conn.execute(
-            "INSERT INTO goal_progress (season, goal_id, field, value, at)"
-            " VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO goal_progress (season, goal_id, field, value, at) VALUES (?, ?, ?, ?, ?)",
             (season, goal_id, field, value, at.isoformat(timespec="seconds")),
         )
 

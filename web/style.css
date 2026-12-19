@@ -1119,19 +1119,41 @@ table.holdings td:first-child .small { max-width: 22ch; overflow-wrap: anywhere;
 .cal-span { font-size: var(--t-lede); color: var(--fg); }
 
 /* The week's quotas: one line over the grid. Done / target, then how many are
-   placed. Red is "done + placed ahead cannot reach it"; gold is met. */
-.quotas { display: flex; gap: var(--s2); flex-wrap: nowrap; overflow: hidden;
-          margin: var(--s1) 0 var(--s2); font-size: var(--t-meta); line-height: 1.6; }
-.quota { display: inline-flex; align-items: baseline; gap: var(--s2); white-space: nowrap;
-         border: 1px solid var(--border); padding: 0 var(--s2); }
+   placed. Red is "done + placed ahead cannot reach it"; gold is met.
+   Scoped to `.cal-quotas` because the fighter tab's `.quotas` / `.quota` (a
+   grid of stacked counters, further down) used to win here and fold this
+   strip into three lines. Hence the explicit flex-direction and radius. */
+.cal-quotas { display: flex; gap: var(--s2); flex-wrap: nowrap; overflow: hidden;
+              margin: var(--s1) 0 var(--s2); font-size: var(--t-meta); line-height: 1.6; }
+.cal-quotas .quota { display: inline-flex; flex-direction: row; align-items: baseline;
+                     gap: var(--s2); white-space: nowrap; min-width: 0; border-radius: 0;
+                     border: 1px solid var(--border); padding: 0 var(--s2); }
+.cal-quotas button.quota { font: inherit; font-size: inherit; color: inherit; background: transparent;
+                           line-height: inherit; cursor: pointer; }
+.cal-quotas button.quota:hover:not(:disabled) { border-color: var(--accent); }
+.cal-quotas button.quota.open { border-color: var(--accent-dim); }
 .quota-k { font-family: var(--font-display); font-size: 9px; letter-spacing: .18em;
            text-transform: uppercase; color: var(--faint); }
 .quota-v { color: var(--fg); }
 .quota-v b { color: var(--gold-text); font-weight: 700; }
 .quota-p { color: var(--faint); }
-.quota.full { border-color: var(--gold-dim); }
-.quota.short { border-color: var(--bad); }
+.cal-quotas .quota.full { border-color: var(--gold-dim); }
+.cal-quotas .quota.short { border-color: var(--bad); }
 .quota.short .quota-p { color: var(--bad); }
+
+/* The miles card, opened: the week's runs, each distance typed over the
+   watch's. Same left rule as an opened goal row. */
+.cal-runs { margin: 0 0 var(--s2); padding-left: var(--s3); border-left: 1px solid var(--border);
+            font-size: var(--t-meta); display: flex; flex-direction: column; gap: 2px; }
+.cal-run { display: flex; align-items: baseline; gap: var(--s3); white-space: nowrap; }
+.cal-run-day { width: 6ch; color: var(--fg); }
+.cal-run-type { width: 9ch; color: var(--faint); }
+.cal-run-time { width: 7ch; color: var(--dim); font-variant-numeric: tabular-nums; }
+.cal-run-in { color: var(--faint); }
+.cal-run-mi { width: 8ch; padding: 0 var(--s1); font-size: var(--t-meta); line-height: 1.5; }
+.cal-run.edited .cal-run-mi { border-color: var(--gold-dim); color: var(--gold-text); }
+.cal-run-note { color: var(--gold-text); display: inline-flex; align-items: baseline; gap: var(--s1); }
+button.tiny.cal-run-save:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
 button.ghost { border-color: transparent; color: var(--faint); padding: var(--s1) var(--s2); }
 button.ghost:hover:not(:disabled) { border-color: var(--border); color: var(--accent); }
 
