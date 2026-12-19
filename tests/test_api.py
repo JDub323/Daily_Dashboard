@@ -346,6 +346,38 @@ def test_an_empty_deck_draws_nothing_rather_than_failing(client):
     assert panel["deck_size"] == 0
 
 
+def test_a_paused_recall_draws_nothing_and_says_so_to_both_clients(settings, monkeypatch):
+    """`[theorems] recall = false` pauses the recall without deleting it.
+
+    Builds its own app, as the pause test does: a test about a switch sets the
+    switch rather than inheriting this week's `config.toml`.
+    """
+    from fastapi.testclient import TestClient
+
+    from dashboard.db import Repository
+    from dashboard.server import create_app
+
+    _calendar(monkeypatch, [])
+    off = settings.model_copy(
+        update={"theorems": settings.theorems.model_copy(update={"recall": False})}
+    )
+    with TestClient(create_app(off), raise_server_exceptions=False) as client:
+        repo = Repository(client.app.state.db.conn)
+        _card(repo, "a card that must not be drawn")
+
+        assert client.get("/api/config", params={"date": DATE}).json()["theorem_recall"] is False
+        response = client.get("/api/theorem/today", params={"date": DATE})
+        assert response.status_code == 404
+        assert "config.toml" in response.json()["error"]
+        assert repo.draw(TODAY) is None
+
+        boot = client.get("/api/state", params={"date": DATE}).json()
+        assert boot["theorems"]["enabled"] is False
+        assert boot["theorems"]["deck_size"] == 1, "paused, not deleted"
+        day = client.get("/api/day", params={"date": DATE}).json()["state"]
+        assert day["theorems"]["enabled"] is False
+
+
 def test_the_day_draws_one_theorem_and_keeps_it_across_reloads(client, repo):
     for n in "abcdef":
         _card(repo, n)

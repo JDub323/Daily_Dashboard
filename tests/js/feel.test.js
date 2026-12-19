@@ -103,3 +103,16 @@ describe("the pings on the day's list", () => {
     assert.equal(dayTasks(state([])).filter((t) => t.id.startsWith("feel:")).length, 0);
   });
 });
+
+describe("the theorem recall on the day's list", () => {
+  it("is a required task while the recall is on", () => {
+    const tasks = dayTasks(state([]));
+    assert.ok(tasks.some((task) => task.id === "theorem" && !task.points));
+  });
+
+  it("leaves the list while `[theorems] recall` is off, rather than sitting red", () => {
+    const s = state([]);
+    s.theorems = { recalled: null, enabled: false };
+    assert.ok(!dayTasks(s).some((task) => task.id === "theorem"));
+  });
+});

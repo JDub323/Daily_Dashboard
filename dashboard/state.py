@@ -481,7 +481,7 @@ def deck_view(repo: Repository, today: dt.date, deck: Deck) -> DeckView:
     )
 
 
-def theorems_panel(repo: Repository, today: dt.date) -> api.TheoremsPanel:
+def theorems_panel(repo: Repository, today: dt.date, enabled: bool = True) -> api.TheoremsPanel:
     view = deck_view(repo, today, Deck.math)
     return api.TheoremsPanel(
         today=view.today,
@@ -490,6 +490,7 @@ def theorems_panel(repo: Repository, today: dt.date) -> api.TheoremsPanel:
         delta=view.delta,
         deck=view.entries,
         deck_size=view.size,
+        enabled=enabled,
     )
 
 
@@ -911,7 +912,7 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         spelling=spelling_panel(cfg, repo, today),
         tricks=tricks_panel(cfg, repo, today),
         word=repo.word(today),
-        theorems=theorems_panel(repo, today),
+        theorems=theorems_panel(repo, today, cfg.theorems.recall),
         health=health_panel(cfg, repo, today),
         completion=repo.completions(),
         perfect_day_streak=scoring.streak(repo.perfect_days(), today),

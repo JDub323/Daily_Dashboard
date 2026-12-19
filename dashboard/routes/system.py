@@ -120,6 +120,7 @@ def config(cfg: Cfg, date: Today) -> api.ConfigResponse:
         phase=program.phase if program else "",
         tickers=cfg.markets.tickers,
         paused=cfg.paused,
+        theorem_recall=cfg.theorems.recall,
     )
 
 

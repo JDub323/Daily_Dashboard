@@ -722,6 +722,17 @@ class TrickSettings(Base):
 class TheoremSettings(Base):
     """How the day's theorem is drawn. See `scoring.draw_weight`."""
 
+    recall: bool = True
+    """The daily recall, and the deck behind it. Off pauses both without
+    deleting either: no card is drawn or gathered, the `theorem` task leaves
+    the day (rather than sitting there red), and the laptop does not mount the
+    recall panel or the deck panel. The cards, the draws and their ratings stay
+    in the database, so setting this back to true is the whole of resuming.
+
+    Paused 2026-12-19: he had stopped learning new theorems, and the deck kept
+    serving ones he did not know.
+    """
+
     cooldown_days: int = Field(default=1, ge=0, le=30)
     """Days after an appearance during which a card cannot be drawn at all.
     1 means "not the same theorem two days running", which is the rule that

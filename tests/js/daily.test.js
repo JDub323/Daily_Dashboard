@@ -52,6 +52,13 @@ describe("missing", () => {
     assert.ok(!missing(open).includes("chess"));
   });
 
+  it("skips the theorem draw while the recall is paused", () => {
+    // `[theorems] recall = false`: the server refuses the draw, so asking would
+    // only put an error under a panel that is not mounted.
+    const off = state({ theorems: { deck_size: 12, today: null, enabled: false } });
+    assert.deepEqual(missing(off), ["word", "spelling", "chess", "tricks"]);
+  });
+
   it("skips the bee when it is not configured", () => {
     // Unconfigured is not a failure to report — the panel says to look at
     // config.toml — so asking anyway would put an error under that line.

@@ -78,6 +78,10 @@ def settings(tmp_path) -> Settings:
             # code. A suite run while the dashboard is paused must test the
             # dashboard, not the pause.
             "paused": False,
+            # Same for the theorem recall: paused in the real file, and the
+            # tests of the feature must still test the feature. The test of
+            # the pause sets the switch itself.
+            "theorems": cfg.theorems.model_copy(update={"recall": True}),
         }
     )
 

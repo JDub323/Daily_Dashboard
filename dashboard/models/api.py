@@ -1415,6 +1415,11 @@ class TheoremsPanel(Base):
     deck_size: int = 0
     """Active cards only. `len(deck)` includes the archived ones."""
 
+    enabled: bool = True
+    """`[theorems] recall`. False while the recall is paused: the day drops the
+    `theorem` task and nothing gathers a draw. Read by `day.js`, so the phone
+    hears the pause from the same payload as the laptop."""
+
 
 class FoulCount(Base):
     kind: str
@@ -2125,6 +2130,9 @@ class ConfigResponse(Base):
     tickers: list[str]
     #: `paused` in config.toml: the laptop draws the home tab and nothing else.
     paused: bool = False
+    #: `[theorems] recall` in config.toml. Off, the laptop does not mount the
+    #: theorem recall panel or the deck panel. Code and data stay.
+    theorem_recall: bool = True
 
 
 # --- spend -----------------------------------------------------------------

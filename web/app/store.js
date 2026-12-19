@@ -21,6 +21,14 @@ export const store = {
  */
 export const paused = () => Boolean(store.config.paused);
 
+/**
+ * Is the theorem recall on? `[theorems] recall` in config.toml. Off, the recall
+ * panel and the deck panel are not mounted; their code and data stay. True
+ * until the config has loaded, on `paused`'s rule: a dashboard that could not
+ * be told shows everything.
+ */
+export const theoremRecall = () => store.config.theorem_recall !== false;
+
 const listeners = new Set();
 
 /** Panels that must re-render when a *different* panel changes shared data. */

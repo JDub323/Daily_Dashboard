@@ -413,6 +413,12 @@ medium = 1450
 challenge = 1750
 
 [theorems]
+# The daily theorem recall and the deck behind it. Paused 2026-12-19: no new
+# theorems are being learned, and the deck kept serving ones he did not know.
+# Off, nothing is drawn or gathered, the `theorem` task leaves the day, and the
+# recall and deck panels are not mounted. Cards, draws and ratings all stay;
+# `recall = true` brings the whole thing back.
+recall = false
 cooldown_days = 1
 recency_exponent = 2.0
 

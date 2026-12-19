@@ -35,7 +35,7 @@ import word from "./panels/word.js";
 import { initPulse } from "./pulse.js";
 import { initRestart, justRestarted } from "./restart.js";
 import { initSplash, liftSplash, onSplashDismiss, paintSplash, showSplash } from "./splash.js";
-import { dayHasTurned, loadState, paused, store, subscribe } from "./store.js";
+import { dayHasTurned, loadState, paused, store, subscribe, theoremRecall } from "./store.js";
 import { initTabs, onTabChange } from "./tabs.js";
 import { initModal, onModalClose, toast } from "./ui.js";
 
@@ -146,6 +146,9 @@ async function loadConfig() {
 
 /** The home tab, alone, while the dashboard is paused — see `paused`. */
 const HOME = ["home"];
+
+/** The panels `[theorems] recall = false` leaves unmounted — see `theoremRecall`. */
+const THEOREM_PANELS = ["theorem", "deck"];
 
 /**
  * Topic links, in the background.
@@ -314,7 +317,15 @@ async function boot() {
   // Paused, only the home tab's panels are registered: the others have no pane
   // to mount into, and a panel that is not registered is one every `rerender`
   // and `focusPanel` aimed at it already passes over.
-  register(...(paused() ? PANELS.filter((panel) => HOME.includes(panel.tab)) : PANELS));
+  //
+  // The theorem recall and its deck are left out the same way while
+  // `[theorems] recall` is off (paused 2026-12-19). Not registering them is
+  // the whole of hiding them: the math tab closes up around the gap, and
+  // flipping the switch back brings both panels back untouched.
+  const shown = theoremRecall()
+    ? PANELS
+    : PANELS.filter((panel) => !THEOREM_PANELS.includes(panel.id));
+  register(...(paused() ? shown.filter((panel) => HOME.includes(panel.tab)) : shown));
   mountAll();
   resetToTab();
 

@@ -36,8 +36,10 @@
 //
 //   required   the math tab minus the deck — the problem, the trick, the
 //              theorem — plus the morning check-in and three logged meals.
-//              Five things. This is the ring, this is what `perfect ✦` means,
-//              and this is the only thing the streak is counted off. Small on
+//              Five things (four while the theorem recall is paused in
+//              config.toml: its task leaves the list rather than sitting
+//              red). This is the ring, this is what `perfect ✦` means, and
+//              this is the only thing the streak is counted off. Small on
 //              purpose: a floor you can hold every day is worth more than a
 //              ceiling you reach twice a month.
 //
@@ -294,7 +296,10 @@ export function dayTasks(s) {
     (task) =>
       // A feature switched off in config.toml is not a day you have failed.
       (task.id !== "spelling" || s.spelling.enabled)
-      && (task.id !== "tricks" || s.tricks.enabled),
+      && (task.id !== "tricks" || s.tricks.enabled)
+      // `[theorems] recall = false` pauses the recall (2026-12-19). `!== false`
+      // so a phone holding a payload from before the switch keeps the task.
+      && (task.id !== "theorem" || s.theorems.enabled !== false),
   );
 }
 

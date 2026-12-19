@@ -72,6 +72,18 @@ router = APIRouter()
 # -- theorems ----------------------------------------------------------
 
 
+def _require_recall(cfg: Settings) -> None:
+    """Refuse while `[theorems] recall` is off.
+
+    Only the calls that change the deck or the rating: drawing a card,
+    adding one, and grading one. The laptop does not mount either panel while
+    it is paused and `daily.js` does not gather, so nothing should reach these
+    -- this is what keeps a stale tab from drawing behind the switch's back.
+    """
+    if not cfg.theorems.recall:
+        raise LookupError("theorem recall is paused -- see [theorems] recall in config.toml")
+
+
 @router.get("/api/theorem/today")
 def theorem_today(cfg: Cfg, repo: Repo, date: Today) -> api.TheoremsPanel:
     """Today's theorem, drawn on first ask and fixed from then on.
@@ -84,18 +96,21 @@ def theorem_today(cfg: Cfg, repo: Repo, date: Today) -> api.TheoremsPanel:
     age the deck, and the card that would have come up is still waiting.
     The lapse rule in `scoring` makes the same call about math problems.
     """
+    _require_recall(cfg)
     _draw_card(cfg, repo, date, Deck.math)
     return state.theorems_panel(repo, date)
 
 
 @router.post("/api/theorem/add")
 def theorem_add(cfg: Cfg, repo: Repo, body: api.TheoremAddRequest) -> api.TheoremsPanel:
+    _require_recall(cfg)
     repo.add_card(content.theorem_from_prompt(cfg, body.date, body.prompt))
     return state.theorems_panel(repo, body.date)
 
 
 @router.post("/api/theorem/new")
 def theorem_new(cfg: Cfg, repo: Repo, body: api.TheoremNewRequest) -> api.TheoremsPanel:
+    _require_recall(cfg)
     repo.add_card(content.theorem_card(cfg, body.date))
     return state.theorems_panel(repo, body.date)
 
@@ -197,6 +212,7 @@ def theorem_recall(cfg: Cfg, repo: Repo, body: api.TheoremRecallRequest) -> api.
     rejected -- which costs a fraction of a cent and cannot corrupt
     anything.
     """
+    _require_recall(cfg)
     drawn = repo.draw(body.date)
     if drawn is None:
         raise LookupError(f"no theorem drawn on {body.date}")

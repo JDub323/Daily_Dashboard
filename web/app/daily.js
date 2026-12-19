@@ -88,7 +88,11 @@ const DAILIES = [
     busy: "drawing…",
     // An empty deck has nothing to draw, and asking anyway would put an error
     // under a panel whose real answer is "add a theorem below".
-    needed: (state) => state.theorems.deck_size > 0 && !state.theorems.today,
+    // Nor while the recall is paused in config.toml: the server refuses the draw,
+    // and the panel is not mounted to show it. `!== false` so a payload from
+    // before the switch existed still gathers.
+    needed: (state) =>
+      state.theorems.enabled !== false && state.theorems.deck_size > 0 && !state.theorems.today,
     open: () => api.get("/api/theorem/today", { date: api.today() }),
   },
   {
