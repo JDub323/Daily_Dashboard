@@ -52,9 +52,12 @@ item waits for its trigger. Nothing here is decided in detail.
 - **Phone "day" button.** Room tick, fight tick plus a one-line takeaway, Lean
   minutes, and coding minutes per project. Coding minutes answer "how much time
   can I give side projects next semester".
-- **Family calendar gating.** Show the family calendar only between set dates,
-  and add a `busy_blocks()` helper next to `feeds._fetch_calendar` for
-  automatic quota placement.
+- **Family calendar.** Done differently (f87a12d): there is no secret iCal address,
+  so the break's family events were copied from his screenshots into the
+  gitignored `family_calendar.toml` (`dashboard/localcal.py`), drawn on the
+  dashboard only. Its events are dated, so the gating is free. Still open: a
+  `busy_blocks()` helper for automatic quota placement. Family green and
+  "Graham 2b" green look alike in the legend.
 - **Technique recording feedback.** Either his own notes, or AI review of
   stills pulled from the video.
 - **Theorem recall and deck.** Paused, not deleted. Bring them back when he
