@@ -2955,6 +2955,41 @@ MIGRATIONS: list[tuple[int, str]] = [
         ) STRICT;
         """,
     ),
+    (
+        51,
+        """
+        -- The goals board's progress. Asked for 2026-12-18 with the winter
+        -- break redesign. What a goal *is* -- its target, its steps, its
+        -- options -- is the hand-edited goals.toml; this is only what he did
+        -- about it on the dash.
+        --
+        -- Append-only: one row per tick, typed number, chosen option or
+        -- done-mark, and the latest row for a (season, goal, field) is the
+        -- answer. Unticking is a row too, so the history of a goal is all
+        -- here and nothing is ever updated in place.
+        --
+        -- `field` is `value` (a typed number), `choice` (a decision's
+        -- option, '' for none), `done` ('1' / '0'), or `step:<text>` -- a
+        -- step is keyed by its words, so reordering the file keeps every
+        -- tick on its step, and rewording one starts it unticked. `season`
+        -- is in the key so a goal id reused next season starts clean.
+        -- Neither is CHECKed against the file: the file is the list, and it
+        -- changes without a migration; the server refuses a goal or a step
+        -- the file does not name.
+        CREATE TABLE goal_progress (
+            id       INTEGER PRIMARY KEY,
+            season   TEXT NOT NULL CHECK (length(season) BETWEEN 1 AND 64),
+            goal_id  TEXT NOT NULL CHECK (length(goal_id) BETWEEN 1 AND 64),
+            field    TEXT NOT NULL CHECK (
+                field IN ('value', 'choice', 'done')
+                OR (field GLOB 'step:?*' AND length(field) <= 205)
+            ),
+            value    TEXT NOT NULL CHECK (length(value) <= 200),
+            at       TEXT NOT NULL
+        ) STRICT;
+        CREATE INDEX goal_progress_key ON goal_progress (season, goal_id, field, id);
+        """,
+    ),
 ]
 
 SCHEMA_VERSION = max(v for v, _ in MIGRATIONS)

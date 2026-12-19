@@ -16,6 +16,7 @@ need an order -- the `/api/*` 404 and the static mount, both last -- is in
 from . import (
     agenda,
     games,
+    goals,
     markets,
     maths,
     portfolio,
@@ -35,4 +36,5 @@ ROUTERS = (
     theorems.router,
     training.router,
     quicklogs.router,
+    goals.router,
 )

@@ -53,6 +53,9 @@ def settings(tmp_path) -> Settings:
                     # suite that read it would pass in one checkout and fail in
                     # the next.
                     "athlete": str(ROOT / "athlete.example.toml"),
+                    # Same for the goals board: personal, gitignored, and the
+                    # example is the shape the suite can rely on.
+                    "goals": str(ROOT / "goals.example.toml"),
                     # Written by every test that posts a tally.
                     "usage": str(tmp_path / "usage.json"),
                     # Made on first use by anything that asks for the push key,

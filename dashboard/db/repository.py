@@ -2118,6 +2118,31 @@ class Repository:
         ).fetchone()
         return d.PracticeNote(**dict(row))
 
+    # -- the goals board -------------------------------------------------------
+
+    def add_goal_progress(
+        self, season: str, goal_id: str, field: str, value: str, at: dt.datetime
+    ) -> None:
+        """One tick, typed number, choice or done-mark. Append-only: the
+        latest row for a (season, goal, field) is the answer."""
+        self.conn.execute(
+            "INSERT INTO goal_progress (season, goal_id, field, value, at)"
+            " VALUES (?, ?, ?, ?, ?)",
+            (season, goal_id, field, value, at.isoformat(timespec="seconds")),
+        )
+
+    def goal_progress(self, season: str) -> dict[str, dict[str, str]]:
+        """`{goal_id: {field: value}}` for one season, latest row winning."""
+        rows = self.conn.execute(
+            "SELECT goal_id, field, value FROM goal_progress WHERE id IN ("
+            " SELECT max(id) FROM goal_progress WHERE season = ? GROUP BY goal_id, field)",
+            (season,),
+        ).fetchall()
+        found: dict[str, dict[str, str]] = {}
+        for row in rows:
+            found.setdefault(row["goal_id"], {})[row["field"]] = row["value"]
+        return found
+
     # -- the camp stopping and starting -------------------------------------
     #
     # Read whole, like `sessions` and for a smaller version of the same reason:

@@ -24,6 +24,7 @@ from . import (
     content,
     feel,
     garmin,
+    goals,
     health,
     menu,
     plates,
@@ -914,6 +915,7 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         word=repo.word(today),
         theorems=theorems_panel(repo, today, cfg.theorems.recall),
         health=health_panel(cfg, repo, today),
+        goals=goals.panel(cfg, repo, today),
         completion=repo.completions(),
         perfect_day_streak=scoring.streak(repo.perfect_days(), today),
     )

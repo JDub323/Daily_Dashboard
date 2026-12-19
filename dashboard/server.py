@@ -36,6 +36,7 @@ from . import (
     athlete,
     feel,
     garmin,
+    goals,
     logs,
     routes,
     webauthn,
@@ -97,6 +98,8 @@ async def lifespan(app: FastAPI):
     # never stops the boot: the profile names the fault, and the fight date
     # falls back to training.toml until it is fixed.
     athlete.check(cfg.path("athlete"))
+    # The same for goals.toml: logged, and shown on the board, never fatal.
+    goals.check(cfg.path("goals"))
     # Both stores are per-process and in memory, so a restart re-locks the
     # portfolio. That is the intent, not a limitation: nothing about a
     # five-minute unlock should outlive the process that granted it.

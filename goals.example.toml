@@ -1,0 +1,72 @@
+# The shape of goals.toml, with placeholder goals.
+#
+# goals.toml itself is ignored by git. Copy this file to goals.toml and edit
+# it while the server runs: a refresh picks it up. The server reads it and
+# never writes it -- ticks, typed numbers and choices live in the database.
+#
+# The board shows the season containing today. A goal that is missing a
+# target, a date or a next step shows "unclear: needs ..." until it has one.
+
+[[season]]
+key = "example"                   # lower case; goals name their season by it
+name = "example season"
+starts = 2026-01-01
+ends = 2026-12-31
+
+# --- number: a figure to reach -------------------------------------------------
+# source: weight7d (the scale's 7-day trend) | best5k (fastest run of 4.9 km
+# or more this season, scaled to 5 km, in seconds) | miles_week (run miles
+# since Sunday) | manual (typed on the board).
+# lower_is_better is optional: target below start means lower is better.
+
+[[goal]]
+id = "weight"
+season = "example"
+title = "Reach 170.0 lb"
+kind = "number"
+source = "weight7d"
+start = 175.0
+target = 170.0
+by = 2026-06-30
+unit = "lb"
+
+[[goal]]
+id = "5k"
+season = "example"
+title = "Sub-25 5k"
+kind = "number"
+source = "best5k"
+target = 1500                     # seconds: 25:00
+by = 2026-09-30
+
+# --- steps: a done-condition and the steps to it -------------------------------
+# Needs done_when, a by-date, and a by-date on the next undone step.
+
+[[goal]]
+id = "garage"
+season = "example"
+title = "Clear out the garage"
+kind = "steps"
+done_when = "the car fits"
+by = 2026-03-31
+
+[[goal.step]]
+text = "book the skip"
+by = 2026-03-07
+
+[[goal.step]]
+text = "sort the shelves"
+by = 2026-03-21
+
+# --- decision: a question with a date to answer it by --------------------------
+# Needs decide_by, two or more options, and at least one criterion.
+
+[[goal]]
+id = "laptop"
+season = "example"
+title = "Pick a new laptop"
+kind = "decision"
+question = "Which laptop to buy?"
+decide_by = 2026-02-28
+options = ["keep the old one", "buy a new one"]
+criteria = ["under budget", "lasts four years"]

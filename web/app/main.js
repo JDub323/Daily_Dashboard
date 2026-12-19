@@ -23,11 +23,11 @@ import chess from "./panels/chess.js";
 import deck from "./panels/deck.js";
 import health from "./panels/health.js";
 import fighter from "./panels/fighter.js";
+import goals from "./panels/goals.js";
 import markets from "./panels/markets.js";
 import math from "./panels/math.js";
 import portfolio from "./panels/portfolio.js";
 import spelling from "./panels/spelling.js";
-import { activity } from "./panels/stats.js";
 import theorem from "./panels/theorem.js";
 import todo from "./panels/todo.js";
 import tricks from "./panels/tricks.js";
@@ -52,9 +52,10 @@ import { initModal, onModalClose, toast } from "./ui.js";
  * again when the streaks panel itself went and took `metrics: ["games"]`.
  */
 const WATCHES = {
-  // Generating a problem is the one action in the app that spends real money,
-  // and the spend strip lives in this panel.
-  activity: ["math"],
+  // The goals board redraws from its own writes, which `put` its slice. It
+  // watches `math` too because its last line is the llm spend, and drawing a
+  // problem is where money gets spent.
+  goals: ["goals", "math"],
   // The trick panel is the one that watches its *own* slice. The work happens
   // in a modal, so the write that changes the panel's progress line comes from
   // outside it — without this the sheet says 6/8 and the card behind it still
@@ -76,10 +77,10 @@ const WATCHES = {
  * layout — there is no separate ordering table to disagree with it.
  */
 const PANELS = [
-  // home — the year, and then the two cards about the day as a whole. The
+  // home — the week, what is owed, and the goals board. The
   // checklist that used to head this tab is gone: the chips said the same thing
-  // the statusline's ring says on every tab, and the heatmap under them was
-  // already the better answer to "did I keep this up". `renderChips` still runs
+  // the statusline's ring says on every tab, and the heatmap under them (gone too
+  // now) was the better answer to "did I keep this up". `renderChips` still runs
   // on every store change — it owns the completion write and the statusline —
   // it simply has no panel to draw into now.
   // The week leads, and is the tab's hero: it is the only panel here that says
@@ -89,13 +90,13 @@ const PANELS = [
   // the grid says when things happen, this says what is owed and lets it be
   // ticked off. Both are filled from the same box.
   //
-  // It shares that second row with the year rather than taking a row of its
-  // own. Neither fills the width, so stacked they were two cards each with an
-  // empty half beside it, and the year — the one you look at least — was what
-  // you had to scroll past. What is owed goes on the left of the pair: it is
-  // the half you can still act on, and the heatmap is a record of halves you
-  // cannot.
-  calendar, todo, activity,
+  // It shares that second row with the goals board rather than taking a row
+  // of its own. Neither fills the width, so stacked they were two cards each
+  // with an empty half beside it. The board took the year-so-far heatmap's
+  // half (2026-12-19): the heatmap said "did I keep it up", which the
+  // statusline's ring says every day, and nothing said whether any of it
+  // was adding up to a result.
+  calendar, todo, goals,
   // math — the problem is the hero; the trick and the deck are the two things
   // that make the next one easier.
   math, tricks, theorem, deck,

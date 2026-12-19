@@ -107,6 +107,13 @@ class PathSettings(Base):
     holds weight and injury history; `athlete.example.toml` is its shape. See
     `dashboard/athlete.py`."""
 
+    goals: str = "goals.toml"
+    """The goals board: what each season's results are -- a number to reach,
+    steps to a done-condition, a decision to make by a date. Read-only and
+    optional like `athlete`, and gitignored for the same reason;
+    `goals.example.toml` is its shape. What has been ticked, typed or chosen
+    is in the database. See `dashboard/goals.py`."""
+
     stats: str = "stats.toml"
     """The six stats on the profile's hexes, and which training feeds which.
     Read-only and tracked. See `dashboard/athlete.py`."""

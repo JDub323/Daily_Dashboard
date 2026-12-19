@@ -93,6 +93,7 @@ from .domain import (
     WordOfDay,
     Workout,
 )
+from .goals import GoalsPanel
 
 # --- requests --------------------------------------------------------------
 
@@ -2117,6 +2118,7 @@ class DashboardState(Base):
     word: WordOfDay | None = None
     theorems: TheoremsPanel
     health: HealthPanel = Field(default_factory=HealthPanel)
+    goals: GoalsPanel = Field(default_factory=GoalsPanel)
     completion: list[DayCompletion] = Field(default_factory=list)
     perfect_day_streak: int = 0
 
