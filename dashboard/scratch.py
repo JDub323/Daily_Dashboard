@@ -3,8 +3,8 @@ r"""A recall answer, as a file an editor can open.
 Theorem recall asks two questions and gives you two textareas. A textarea is
 where the LaTeX half of that goes wrong: `$|\langle x,y\rangle| \le \|x\|\,\|y\|$`
 is a line you proofread character by character, and proofreading is the thing
-a browser text box is worst at. `dashboard/term.py` already forks a real
-editor onto a pty for the investigation write-up, and the reasoning there --
+a browser text box is worst at. `dashboard/term.py` forks a real
+editor onto a pty instead, and the reasoning there --
 an emulation is always a subset, and the subset you notice missing is whichever
 motion you reached for without thinking -- applies here twice over.
 
@@ -26,7 +26,7 @@ sitting; a lossy step anywhere in that loop would eat a sentence a keystroke
 at a time and look like nothing at all until the answer was submitted.
 
 Nothing here is ever submitted. This is a scratchpad for the boxes, not a
-document the way an investigation's file is -- the server never reads it as an
+document -- the server never reads it as an
 answer, and what gets graded is still what the panel posts.
 """
 
@@ -125,9 +125,7 @@ def split(text: str) -> tuple[str, str]:
 def ensure_file(path: Path, header: str, explanation: str = "", application: str = "") -> Path:
     """Put the boxes on disk for the editor to open.
 
-    Not `investigate.ensure_file`'s rule, and the difference is deliberate. A
-    write-up is a document the server may only ever create; this is a
-    scratchpad the panel owns both ends of, and the panel is the newer of the
+    This is a scratchpad the panel owns both ends of, and the panel is the newer of the
     two whenever it has anything to say -- its boxes were last filled *from*
     this file when the editor exited.
 

@@ -38,12 +38,9 @@ the level quickly at K=96 and then settle.
 """
 
 INVESTIGATE_SEED = 1400
-"""Below `[investigate].anchor`, deliberately.
-
-Starting level with the anchor would make the first month read as "about as
-good as a competent write-up", which is a claim nothing has evidence for yet.
-A hundred below means the early ballots have somewhere to move from, and K=96
-finds the real level inside a fortnight either way.
+"""Where the investigate track started. The politics tab that rated into it is
+gone (2026-12-19) and nothing writes the track now, but its rating rows are
+history, and reading one back still needs the seed it was counted from.
 """
 
 THEOREM_K = 6

@@ -61,8 +61,8 @@
 // file is the safest thing there is to require.
 //
 // The weights are a judgement call and meant to be edited. The rule they follow
-// is minutes-and-attention, not importance: the ballot is an evening, the chess
-// puzzle and the word are a real sitting each, and a feel ping is one tap.
+// is minutes-and-attention, not importance: the chess puzzle and the word are
+// a real sitting each, and a feel ping is one tap.
 
 import { squareMeals } from "./logs.js";
 
@@ -277,30 +277,6 @@ export function dayTasks(s) {
       panel: "spelling",
       points: 1,
     },
-    {
-      // Done means graded, not merely written. The write-up is the work, but
-      // the grade is what checks it — and it is the one step that can tell you
-      // a claim you were pleased with is false, which is the whole point of
-      // the exercise.
-      //
-      // The heaviest thing on the list, and priced like it: an afternoon of
-      // reading and a page of prose is the biggest single thing a day here
-      // asks for.
-      id: "investigate",
-      label: "investigation",
-      done: Boolean(s.investigate.day?.ballot),
-      panel: "investigate",
-      points: 3,
-    },
-    {
-      // Same rule as the theorem task: done means answered, not merely drawn.
-      // Hidden when the deck is empty rather than permanently red.
-      id: "patterns",
-      label: "argument pattern",
-      done: s.patterns.recalled !== null,
-      panel: "patterns",
-      points: 1,
-    },
     // The feel pings, a point each. The log exists to be correlated, and a log
     // answered only on bad afternoons has no baseline to correlate against —
     // so answering on the fine ones is the part worth paying for. A window
@@ -316,11 +292,8 @@ export function dayTasks(s) {
     })),
   ].filter(
     (task) =>
-      // Nothing drawn means nothing owed: a day with an empty pool, or one
-      // where the button has not been pressed, is not a day you have failed.
-      (task.id !== "investigate" || Boolean(s.investigate.today))
-      && (task.id !== "patterns" || s.patterns.deck_size > 0)
-      && (task.id !== "spelling" || s.spelling.enabled)
+      // A feature switched off in config.toml is not a day you have failed.
+      (task.id !== "spelling" || s.spelling.enabled)
       && (task.id !== "tricks" || s.tricks.enabled),
   );
 }

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import random
 import sqlite3
 from collections.abc import Callable, Iterable, Sequence
 from typing import Any
@@ -66,26 +65,11 @@ SEEDS = {
     Track.investigate: scoring.INVESTIGATE_SEED,
 }
 
-ARGUMENT_AREA = "argument-patterns"
-"""The bucket an argument-pattern recall rates into, on the investigate track.
-
-Deliberately not one of the subject folders, and that is the whole design. A
-pattern like principal-agent is not *about* immigration or Taiwan -- it applies
-everywhere -- so filing it under whichever folder the day's topic happened to
-land in would be an arbitrary attribution that then shows up in the per-folder
-breakdown as evidence about that subject.
-
-Being outside the folder list also keeps it out of the panel's rating strip,
-which reads `investigation_folders()`. It is read in one place, the argument
-deck's own panel, which is where "do I actually know my patterns" is the
-question being asked.
-"""
-
 TRICK_AREA = "tricks"
 """The bucket a trick-of-the-day result rates into, on the math track.
 
-`ARGUMENT_AREA`'s move, made for the same two reasons and one more. It is not
-one of the `[math.areas]` buckets, so it stays out of the per-area strip and
+Deliberately an area of its own, and for two reasons. It is not one of the
+`[math.areas]` buckets, so it stays out of the per-area strip and
 the retrospective chart, both of which iterate `cfg.math.area_names`. And
 because the pooled rating is `area IS NULL`, writing only an area row leaves
 the headline math rating untouched -- which is the important one: this fires
@@ -300,8 +284,8 @@ class Repository:
         which is what lets the panel show the whole breakdown from day one
         instead of hiding five of six buckets for six months.
 
-        `track` because the investigation folders are the same idea in a second
-        bucket space: one row per (track, area), read the same way.
+        `track` so any track's areas read the same way: one row per
+        (track, area).
         """
         return [
             (area, self.current_rating(track, area), self.event_count(track, area))
@@ -855,8 +839,7 @@ class Repository:
         rather than trusted. Plotting them would draw a line through numbers
         nobody measured.
 
-        `track` because the investigation folders are the same idea in a second
-        bucket space, and its per-issue chart wants exactly this query.
+        `track` so any track's areas read the same way.
         """
         rows = self.conn.execute(
             "SELECT area, date, rating_after FROM rating_event "
@@ -1432,281 +1415,6 @@ class Repository:
         ).fetchone()
         return row[0]
 
-    # -- investigations -----------------------------------------------------
-
-    #: What "still in the pool" means, in the one place it is spelled.
-    _OPEN = "used_on IS NULL AND cleared_on IS NULL"
-
-    def pool(self) -> list[d.Investigation]:
-        """Everything still open, oldest first.
-
-        Insertion order rather than `added_on` order: a paste puts five topics
-        on the same day and the order they were typed is the only thing that
-        separates them, so ordering by the date would shuffle each day's list
-        on every read.
-        """
-        rows = self.conn.execute(
-            f"SELECT * FROM investigation WHERE {self._OPEN} ORDER BY id"
-        ).fetchall()
-        return [d.Investigation(**dict(r)) for r in rows]
-
-    def investigation(self, investigation_id: int) -> d.Investigation | None:
-        row = self.conn.execute(
-            "SELECT * FROM investigation WHERE id = ?", (investigation_id,)
-        ).fetchone()
-        return d.Investigation(**dict(row)) if row else None
-
-    def investigation_folders(self) -> list[str]:
-        """Folders that actually hold a graded write-up, alphabetically.
-
-        Read off the rows rather than off config, so the strip shows what you
-        have written about rather than what you might. A seeded folder nothing
-        has been filed under has no rating and would only be a line of 1500s.
-        """
-        rows = self.conn.execute(
-            "SELECT DISTINCT folder FROM investigation WHERE folder IS NOT NULL ORDER BY folder"
-        ).fetchall()
-        return [r["folder"] for r in rows]
-
-    def investigated_count(self) -> int:
-        """Topics carried to a grade. Struck-off ones are deliberately not
-        counted -- clearing the pool is tidying, not work."""
-        return self.conn.execute(
-            "SELECT COUNT(*) FROM investigation WHERE used_on IS NOT NULL"
-        ).fetchone()[0]
-
-    def _add_investigation(self, topic: str, on: dt.date) -> d.Investigation | None:
-        """One topic, or None if an identical one is already open.
-
-        None rather than an exception: the caller is reading a pasted box and a
-        line already in the pool is the ordinary case, not a failure -- the
-        same list gets pasted twice far more often than it gets typed twice.
-
-        The case-folded uniqueness is the partial index's, not this method's.
-        Spelling the rule again here would be a second copy that could disagree
-        with the first under a race.
-        """
-        try:
-            row = self.conn.execute(
-                "INSERT INTO investigation (added_on, topic) VALUES (?, ?) RETURNING *",
-                (_iso(on), topic),
-            ).fetchone()
-        except sqlite3.IntegrityError:
-            return None
-        return d.Investigation(**dict(row))
-
-    def add_investigations(
-        self, topics: Sequence[str], on: dt.date
-    ) -> list[d.Investigation | None]:
-        """A pasted list, added in one transaction, in order.
-
-        One transaction for the paste rather than one per line: the insert is
-        guarded by a partial unique index, so two tabs pasting the same handout
-        at once would otherwise interleave into a pool half-filled from each.
-
-        The result is positional -- None where the topic was already open -- so
-        the caller can report per line without matching anything back up.
-        """
-        with transaction(self.conn):
-            return [self._add_investigation(topic, on) for topic in topics]
-
-    def clear_investigation(self, investigation_id: int, on: dt.date) -> d.Investigation:
-        """Strike one topic off without spending a day on it.
-
-        Guarded on `used_on IS NULL`: an investigated topic is history, and
-        history does not get struck off. Clearing an already-cleared row is a
-        no-op that hands it back unchanged.
-        """
-        with transaction(self.conn):
-            self.conn.execute(
-                "UPDATE investigation SET cleared_on = ? "
-                "WHERE id = ? AND used_on IS NULL AND cleared_on IS NULL",
-                (_iso(on), investigation_id),
-            )
-            row = self.investigation(investigation_id)
-        if row is None:
-            raise LookupError(f"no investigation {investigation_id}")
-        return row
-
-    def set_investigation_path(self, investigation_id: int, path: str) -> d.Investigation:
-        """Record where a topic's write-up lives, once.
-
-        `WHERE path IS NULL` because the path is the handle on hours of typing:
-        a second call is either a race between two tabs opening the editor or a
-        bug, and in both cases the file that already exists is the right
-        answer. The caller re-reads rather than trusting its own argument.
-        """
-        with transaction(self.conn):
-            self.conn.execute(
-                "UPDATE investigation SET path = ? WHERE id = ? AND path IS NULL",
-                (path, investigation_id),
-            )
-            row = self.investigation(investigation_id)
-        if row is None:
-            raise LookupError(f"no investigation {investigation_id}")
-        return row
-
-    def relocate_investigation(self, investigation_id: int, path: str) -> None:
-        """Point a topic at where its file moved to.
-
-        Unguarded, unlike `set_investigation_path`: that one refuses to
-        overwrite because it is claiming a file for the first time, and this
-        one is recording that a file the server just moved is somewhere else
-        now. Refusing here would leave the row pointing at nothing.
-        """
-        with transaction(self.conn):
-            self.conn.execute(
-                "UPDATE investigation SET path = ? WHERE id = ?", (path, investigation_id)
-            )
-
-    def record_write_up(self, date: dt.date, text: str) -> d.InvestigationDay:
-        """Snapshot what the file said, as the day's submission.
-
-        Overwrites a previous snapshot on purpose: reading the file back again
-        after another half hour of editing is the ordinary way this is reached,
-        and the last read before the ballot is what the ballot answers.
-        """
-        with transaction(self.conn):
-            self.conn.execute(
-                "UPDATE investigation_day SET write_up = ?, "
-                "written_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE date = ?",
-                (text, _iso(date)),
-            )
-            row = self.investigation_day(date)
-        if row is None:
-            raise LookupError(f"nothing was drawn on {date}")
-        return row
-
-    def score_investigation(
-        self, date: dt.date, ballot: d.InvestigationBallot, score: float, anchor: int, folder: str
-    ) -> tuple[d.InvestigationDay, d.RatingEvent]:
-        """Close the day on a pasted ballot, spend the topic, apply the elo.
-
-        Three things in one transaction, and the ordering is the point. The
-        `WHERE ballot IS NULL` is the double-submit guard -- two tabs pasting
-        the same result update zero rows on the second and raise, rather than
-        rating one afternoon twice.
-
-        This is also the only place `used_on` is ever set: a topic leaves the
-        pool when it has been graded and at no other moment, which is the whole
-        of the "returns to the pool" rule stated as one UPDATE.
-        """
-        with transaction(self.conn):
-            day = self.investigation_day(date)
-            if day is None:
-                raise LookupError(f"nothing was drawn on {date}")
-            if day.ballot is not None:
-                raise ValueError(f"the investigation on {date} is already graded")
-            if day.write_up is None:
-                raise ValueError("nothing has been read back to grade")
-
-            row = self.conn.execute(
-                "UPDATE investigation_day SET ballot = ?, score = ? "
-                "WHERE date = ? AND ballot IS NULL RETURNING *",
-                (_json(ballot), score, _iso(date)),
-            ).fetchone()
-            if row is None:
-                raise ValueError(f"the investigation on {date} was graded concurrently")
-            closed = self._investigation_day(row)
-
-            self.conn.execute(
-                "UPDATE investigation SET used_on = ?, folder = ? WHERE id = ?",
-                (_iso(date), folder, day.investigation_id),
-            )
-            topic = self.investigation(day.investigation_id)
-            assert topic is not None  # it is what the day points at
-
-            event = self._rate_investigation(date, topic.topic, anchor, score, area=None)
-            # The same result inside its folder, second and in the same
-            # transaction -- `_close_math`'s rule, for its reason: the pooled
-            # row is what the panel reads, so it must never be able to exist
-            # without its partner.
-            self._rate_investigation(date, topic.topic, anchor, score, area=folder)
-            return closed, event
-
-    def _rate_investigation(
-        self, date: dt.date, topic: str, anchor: int, score: float, *, area: str | None
-    ) -> d.RatingEvent:
-        """One elo row against the fixed anchor. Caller holds the transaction;
-        `area=None` is the pooled investigation rating."""
-        n = self.event_count(Track.investigate, area)
-        before = self.current_rating(Track.investigate, area)
-        k = scoring.k_factor(n)
-        after = scoring.elo_update(before, anchor, score, n)
-        row = self.conn.execute(
-            "INSERT INTO rating_event "
-            "(track, date, ref, opponent, score, k, rating_before, rating_after, "
-            "provenance, area) "
-            "VALUES ('investigate', ?, ?, ?, ?, ?, ?, ?, 'measured', ?) RETURNING *",
-            (_iso(date), topic[:300], anchor, score, k, before, after, area),
-        ).fetchone()
-        return d.RatingEvent(**dict(row))
-
-    def last_investigation_ballot(self) -> d.InvestigationBallot | None:
-        """The most recent graded ballot, whenever it was.
-
-        Undated on purpose. The argument deck reads this for the reasoning
-        moves it offers to add, and an offer is worth making until it is taken
-        -- scoping it to today would mean a pattern named on Tuesday quietly
-        stops being offered on Wednesday morning, which is exactly when you
-        would have got round to adding it.
-        """
-        row = self.conn.execute(
-            "SELECT ballot FROM investigation_day WHERE ballot IS NOT NULL "
-            "ORDER BY date DESC LIMIT 1"
-        ).fetchone()
-        if row is None:
-            return None
-        return d.InvestigationBallot(**json.loads(row["ballot"]))
-
-    @staticmethod
-    def _investigation_day(row: sqlite3.Row) -> d.InvestigationDay:
-        return d.InvestigationDay(**_unpack(row, "ballot"))
-
-    def investigation_day(self, date: dt.date) -> d.InvestigationDay | None:
-        row = self.conn.execute(
-            "SELECT * FROM investigation_day WHERE date = ?", (_iso(date),)
-        ).fetchone()
-        return self._investigation_day(row) if row else None
-
-    def draw_investigation(
-        self, date: dt.date, rng: random.Random | None = None
-    ) -> d.InvestigationDay | None:
-        """Claim the day for a topic, or hand back the one that already has it.
-
-        Uniform over the open pool. Not weighted by age the way `_draw_card` is
-        -- that curve exists to space out *repeats*, and a topic here is drawn
-        at most once, so there is nothing to space.
-
-        `ON CONFLICT DO NOTHING` and a re-read rather than check-then-write,
-        for the reason `record_draw` gives: two tabs loading at once both see
-        no draw, and the loser of that race should get today's actual topic
-        rather than an IntegrityError.
-
-        None when the pool is empty, which is a state and not an error -- the
-        panel says so and offers the box.
-        """
-        with transaction(self.conn):
-            existing = self.investigation_day(date)
-            if existing is not None:
-                return existing
-
-            rows = self.conn.execute(
-                f"SELECT id FROM investigation WHERE {self._OPEN} ORDER BY id"
-            ).fetchall()
-            if not rows:
-                return None
-            chosen = (rng or random).choice([r["id"] for r in rows])
-
-            self.conn.execute(
-                "INSERT INTO investigation_day (date, investigation_id) VALUES (?, ?) "
-                "ON CONFLICT (date) DO NOTHING",
-                (_iso(date), chosen),
-            )
-            drawn = self.investigation_day(date)
-        assert drawn is not None  # just inserted, or already there
-        return drawn
-
     # -- word ---------------------------------------------------------------
 
     def word(self, date: dt.date) -> d.WordOfDay | None:
@@ -1788,19 +1496,6 @@ class Repository:
         row = self.conn.execute("SELECT * FROM theorem_card WHERE id = ?", (card_id,)).fetchone()
         return d.TheoremCard(**dict(row)) if row else None
 
-    def card_named(self, name: str, deck: Deck = Deck.math) -> d.TheoremCard | None:
-        """By name within a deck, case-insensitively.
-
-        Used by seeding and by the add box: adding "tragedy of the commons"
-        twice should find the card you already have rather than pay for a
-        second one and put both in the rotation.
-        """
-        row = self.conn.execute(
-            "SELECT * FROM theorem_card WHERE deck = ? AND name = ? COLLATE NOCASE",
-            (Deck(deck).value, name),
-        ).fetchone()
-        return d.TheoremCard(**dict(row)) if row else None
-
     def cards(
         self, deck: Deck = Deck.math, *, include_archived: bool = False
     ) -> list[d.TheoremCard]:
@@ -1819,23 +1514,6 @@ class Repository:
             "SELECT COUNT(*) FROM theorem_card WHERE deck = ? AND archived = 0",
             (Deck(deck).value,),
         ).fetchone()[0]
-
-    def seed_cards(self, cards: list[d.TheoremCard]) -> int:
-        """Insert any card whose name is not already in its deck. Returns how
-        many landed.
-
-        Matched on name rather than upserted on content, and that is the whole
-        rule: editing a statement in config.toml must not rewrite a card you
-        have already been graded on, because the archive would then show you
-        recalling something you were never asked. Archive the card in the panel
-        and it comes back with the new text.
-        """
-        added = 0
-        for card in cards:
-            if self.card_named(card.name, Deck(card.deck)) is None:
-                self.add_card(card)
-                added += 1
-        return added
 
     def set_archived(self, card_id: int, archived: bool) -> d.TheoremCard:
         row = self.conn.execute(
@@ -1919,13 +1597,8 @@ class Repository:
         area's theorem comes round, which is roughly weekly, and it moves the
         number that is actually asking the related question: how well do you
         know this topic.
-
-        An argument-deck recall lands on the investigate track and on
-        `ARGUMENT_AREA`, which is deliberately not one of the subject folders
-        -- see that constant. Everything else about the write is identical,
-        which is the whole point of the shared table.
         """
-        track = Track.investigate if Deck(deck) is Deck.argument else Track.math
+        track = Track.math
         with transaction(self.conn):
             row = self.conn.execute(
                 "UPDATE theorem_draw SET recalled = ?, explanation = ?, application = ?, "
@@ -1981,7 +1654,7 @@ class Repository:
         is what happened, and a second calculation of it here would be a second
         place for the +/-3 to be decided.
         """
-        track = Track.investigate if Deck(deck) is Deck.argument else Track.math
+        track = Track.math
         row = self.conn.execute(
             "SELECT rating_after - rating_before FROM rating_event "
             "WHERE track = ? AND date = ? AND provenance = ? "
@@ -2015,52 +1688,6 @@ class Repository:
             (Deck(deck).value,),
         ).fetchall()
         return {r[0]: (r[1], r[2]) for r in rows}
-
-    # -- seen links ---------------------------------------------------------
-
-    def seen_links(self, since: dt.date, before: dt.date | None = None) -> set[str]:
-        """Normalised links last shown in `[since, before)`.
-
-        `before` exists so today's own picks can be excluded from today's
-        filter. Without it the panel is unreadable: showing a headline records
-        it, so the next request filters out what the previous one just
-        displayed and a refresh silently swaps every story. Suppression is a
-        between-days rule, not a within-day one.
-
-        Returned whole rather than queried per candidate: a fetch checks a
-        couple of hundred items against a table growing by a handful of rows a
-        day, so one query and a set beats N indexed lookups by enough that the
-        difference is not worth thinking about again.
-        """
-        if before is None:
-            return {
-                r[0]
-                for r in self.conn.execute(
-                    "SELECT link FROM seen_link WHERE last_seen >= ?", (_iso(since),)
-                )
-            }
-        return {
-            r[0]
-            for r in self.conn.execute(
-                "SELECT link FROM seen_link WHERE last_seen >= ? AND last_seen < ?",
-                (_iso(since), _iso(before)),
-            )
-        }
-
-    def record_seen(self, links: list[str], on: dt.date) -> None:
-        """Mark links as shown today. `first_seen` is never moved forward --
-        it is the answer to "how long have I been ignoring this"."""
-        self.conn.executemany(
-            "INSERT INTO seen_link (link, first_seen, last_seen) VALUES (?, ?, ?) "
-            "ON CONFLICT (link) DO UPDATE SET last_seen = excluded.last_seen",
-            [(link, _iso(on), _iso(on)) for link in links],
-        )
-
-    def prune_seen(self, before: dt.date) -> int:
-        """Drop links outside the window. Bounded storage is the point: this
-        table would otherwise grow forever to answer a 30-day question."""
-        cur = self.conn.execute("DELETE FROM seen_link WHERE last_seen < ?", (_iso(before),))
-        return cur.rowcount
 
     # -- health / log / completion -----------------------------------------
 

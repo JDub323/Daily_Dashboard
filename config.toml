@@ -57,10 +57,6 @@ spelling = "spelling.json"  # the hand-curated word pool, read-only to the serve
 training = "training.toml"
 # What those blocks consist of: the day tables, with each week's loads.
 workouts = "workouts.toml"
-# The write-ups, one markdown file per topic. The one directory here that is a
-# source rather than an export: they are opened in a real editor, and the server
-# only ever creates one that is missing -- it never rewrites one that exists.
-investigations = "investigations"
 # Scratch buffers for the recall boxes -- what the embedded editor opens when
 # you write a theorem out in nvim instead of in the textarea. Working files,
 # not records: the graded answer is a database row, and these are gitignored.
@@ -96,13 +92,6 @@ web_search_cost_usd = 0.01
 # every day, so the difference compounds.
 [llm.models]
 theorem-grade = "claude-haiku-4-5"
-# The same argument, for the same shape of job: grading a recalled argument
-# pattern is a comparison against a statement already on file.
-pattern-grade = "claude-haiku-4-5"
-# Filing a write-up under a subject folder: a short list in, one name out. The
-# smallest job in the app by a wide margin -- a few hundred tokens once a day,
-# which is well under a cent a year.
-investigate-file = "claude-haiku-4-5"
 # Rating a problem you brought yourself: one statement in, a tier out. The only
 # paid call the math problem still makes, and it fires when you paste something
 # rather than when a page loads -- which is the property that made the old
@@ -394,8 +383,7 @@ impossible = 1750
 # Costs nothing per day if you let it. Three ways in, cheapest first: the
 # overnight file (`./batch.sh --trick-context` at 3am, unattended); the prompt
 # the panel hands you to paste into the Claude app, which runs on the
-# subscription rather than the API — the same split that makes the investigation
-# free; and, last and only if you press it, a live generation at ~$0.02-0.04.
+# subscription rather than the API; and, last and only if you press it, a live generation at ~$0.02-0.04.
 # The optional challenge is graded by a much smaller call, and only if you
 # actually attempt it.
 #
@@ -635,53 +623,12 @@ os = { name = "Operating Systems" }
 alg = { name = "Abstract Algebra" }
 oop = { name = "Object Oriented SWE" }
 
-[news]
-cache_seconds = 900
-proxy_prefix = "https://login.proxy.library.nd.edu/login?url="
-paywalled = [
-    "wsj.com",
-    "ft.com",
-    "nytimes.com",
-    "economist.com",
-    "bloomberg.com",
-    "washingtonpost.com",
-]
-# How many headlines to take from each category, in order.
-quotas = [
-    { cat = "uspolitics", n = 2 },
-    { cat = "world", n = 1 },
-    { cat = "finance", n = 1 },
-    { cat = "other", n = 1 },
-]
-feeds = [
-    { cat = "uspolitics", url = "https://rss.politico.com/politics-news.xml" },
-    { cat = "uspolitics", url = "https://feeds.npr.org/1014/rss.xml" },
-    { cat = "world", url = "https://feeds.bbci.co.uk/news/world/rss.xml" },
-    { cat = "finance", url = "https://www.cnbc.com/id/100003114/device/rss/rss.html" },
-    { cat = "finance", url = "https://www.ft.com/rss/home" },
-    { cat = "other", url = "https://feeds.arstechnica.com/arstechnica/index" },
-]
-
-# ---------------------------------------------------------------------------
-# The investigation of the day.
-#
-# The politics class hands out things to look into. They go in a pool, one is
-# drawn a day, it is written up in a real editor, and the result is graded in
-# the Claude app and pasted back.
-#
-# Nothing here costs an API call except the one-line filing call below: the
-# prompt is assembled from a rubric and your own text, and the ballot is JSON
-# you paste back. Use a *dedicated Claude Project* for the grading -- project
-# memory is isolated from your global chat memory and from other projects, so a
-# semester of foreign-policy write-ups does not leak into everything else you
-# ask Claude.
 # ---------------------------------------------------------------------------
 # The embedded editor.
 #
-# Two panels fork one: the investigation write-up below, and the two theorem
-# recall boxes on the math tab. Both get a real terminal editor on a real pty
-# -- this is not an emulation, so your own config, your plugins and your
-# muscle memory all arrive with it.
+# The two theorem recall boxes on the math tab fork one. They get a real
+# terminal editor on a real pty -- this is not an emulation, so your own
+# config, your plugins and your muscle memory all arrive with it.
 [editor]
 # Editors to try, in order; the first one on PATH wins.
 editor = ["nvim", "vim"]
@@ -692,7 +639,7 @@ editor = ["nvim", "vim"]
 # reserves Ctrl-R and will not give it to a page, so vim's redo cannot be
 # reached inside the panel however this is wired; `U` is the nearest free key.
 # Ctrl-W is reserved the same way and window commands are simply unavailable
-# in a browser tab -- which is why both files are real files you can also open
+# in a browser tab -- which is why the file is a real file you can also open
 # from a terminal, where none of this applies.
 #
 # Empty the list for vim exactly as you configured it.
@@ -701,147 +648,6 @@ commands = ["nnoremap U <C-r>"]
 # Lines of terminal scrollback. Only ever reached by `:!` output; a buffer
 # scrolls inside the editor, not into the terminal's history.
 scrollback = 1000
-
-[investigate]
-# The opponent rating every investigation is scored against. One number, not a
-# table: the topics differ in subject, not in difficulty, so there is nothing
-# for a second anchor to mean. Fixed, so the scale cannot drift when the
-# grading model changes.
-anchor = 1500
-
-# The subject folders write-ups are filed under, and the list the classifier
-# chooses from. Broad on purpose and not limited to foreign policy -- the class
-# is one source of topics, not the only one.
-#
-# A seeded list rather than an empty directory, because the cold start is
-# exactly when a classifier invents near-duplicates. It may still add folders
-# beyond these; this is a floor, not a whitelist. Renaming one here does not
-# move anything already filed.
-folders = [
-    "national security and defense",
-    "foreign policy and diplomacy",
-    "trade and the global economy",
-    "immigration",
-    "health policy",
-    "climate and energy",
-    "civil rights and liberties",
-    "gender and family policy",
-    "race and inequality",
-    "elections and democracy",
-    "courts and the constitution",
-    "technology, speech and privacy",
-    "education",
-    "crime and policing",
-    "taxes and the budget",
-    "labor and welfare",
-]
-
-# Once a folder holds this many write-ups, new ones are filed into a sub-folder
-# of it -- so "national security and defense" grows a `ukraine/`, a `middle
-# east/` and so on rather than becoming a directory of sixty files.
-#
-# Only ever affects the file being placed now. Nothing already written is
-# moved: a bulk re-file of your own prose, decided by a model, is not something
-# this should do unasked.
-split_at = 25
-
-# ---------------------------------------------------------------------------
-# The starter argument deck.
-#
-# The same recall machinery as the theorem deck, pointed at argument patterns
-# instead: one card a day, drawn by how long since it last came up, answered
-# in two boxes before anything is revealed, graded, worth +/-3.
-#
-# Hand-written rather than generated, for the reason `[topic_library]` is: a
-# card that costs nothing and is wrong only in ways you can see beats one
-# regenerated at a fraction of a cent a time. These are seeded into the deck at
-# startup if a card of the same name is not already there, so editing a
-# statement here does *not* rewrite a card you have already been graded on --
-# archive it in the panel and it will come back with the new text.
-#
-# You will not learn a pattern from a card. You learn it by being hit with one
-# and not seeing it coming, which is why the ballot is asked to name the
-# patterns that showed up and the panel offers to add them.
-
-[[investigate.patterns]]
-name = "Principal-agent problem"
-topic = "incentives"
-statement = "Whenever one party acts on another's behalf, their interests diverge and the principal cannot fully observe the agent. Most 'why doesn't the agency just do X' arguments die here: the agency's incentives are not the public's."
-
-[[investigate.patterns]]
-name = "Tragedy of the commons"
-topic = "incentives"
-statement = "A shared resource with private benefit and socialised cost gets over-consumed, even when every user knows it. The argument is about which of the three fixes applies — property rights, regulation, or community norms — not whether the problem is real."
-
-[[investigate.patterns]]
-name = "Base-rate neglect"
-topic = "statistics"
-statement = "Judging how likely something is from how vivid or representative the evidence is, ignoring how common it is to begin with. The tell is a striking anecdote standing in for a rate."
-
-[[investigate.patterns]]
-name = "Concentrated benefits, diffuse costs"
-topic = "incentives"
-statement = "A policy costing everyone a little and paying a few a lot will be defended far harder than it is opposed, regardless of whether it is good. Explains persistence, not merit — using it to argue a policy is *wrong* is the mistake."
-
-[[investigate.patterns]]
-name = "Baptists and bootleggers"
-topic = "incentives"
-statement = "A restriction backed at once by those who think it moral and those who profit from it. The coalition tells you nothing about whether the restriction is right, and everything about why it is hard to remove."
-
-[[investigate.patterns]]
-name = "Seen and unseen (opportunity cost)"
-topic = "economics"
-statement = "The visible effect of a policy is not its net effect: what the same money, time or attention would otherwise have done is invisible and usually uncounted. Every 'this created N jobs' claim owes an account of the unseen."
-
-[[investigate.patterns]]
-name = "Chesterton's fence"
-topic = "reasoning"
-statement = "Do not remove a rule until you can state why it was put there. A burden-of-proof move, not a conservative one — it is discharged by giving the reason, and it fails when the reason is known and bad."
-
-[[investigate.patterns]]
-name = "Motte and bailey"
-topic = "rhetoric"
-statement = "Arguing a strong, useful claim (the bailey) and retreating under fire to a weak, obvious one (the motte) as though they were the same claim. Caught by asking which version is being defended right now."
-
-[[investigate.patterns]]
-name = "Isolated demand for rigor"
-topic = "rhetoric"
-statement = "Applying a standard of evidence to an opponent's claim that you do not apply to your own. Not a fallacy in the claim attacked — the attack may be correct — but a reason to check the symmetry."
-
-[[investigate.patterns]]
-name = "Negative externality"
-topic = "economics"
-statement = "A cost of a transaction borne by someone outside it, so the price is wrong and too much of the thing gets produced. The argument is over the size of the cost and who should internalise it, rarely over whether it exists."
-
-[[investigate.patterns]]
-name = "Regulatory capture"
-topic = "institutions"
-statement = "A regulator comes to serve the industry it regulates, because that industry supplies its information, its staff and its political cover. Predicts that a rule will be written to raise rivals' costs rather than to protect anyone."
-
-[[investigate.patterns]]
-name = "Second-best, and the nirvana fallacy"
-topic = "reasoning"
-statement = "Comparing a real policy against a perfect alternative that is not on the table. The comparison that matters is against the other thing that could actually happen, including doing nothing."
-
-[[investigate.patterns]]
-name = "Selection effect"
-topic = "statistics"
-statement = "The sample was not drawn at random from the population the claim is about — people selected into it, or out of it, for reasons related to the outcome. Ask how someone got into the data before asking what the data says."
-
-[[investigate.patterns]]
-name = "Revealed versus stated preference"
-topic = "reasoning"
-statement = "What people say they want and what they choose under real constraints diverge. Powerful against survey evidence and easy to over-apply: a constrained choice reveals the constraint as much as the preference."
-
-[[investigate.patterns]]
-name = "Rights as trumps"
-topic = "ethics"
-statement = "A rights claim refuses the trade-off rather than losing it — it says the aggregate calculation does not get to run. Recognising it is what stops a utilitarian and a deontologist arguing past each other for an hour."
-
-[[investigate.patterns]]
-name = "Slippery slope, valid and invalid"
-topic = "reasoning"
-statement = "Valid when a mechanism carries you down the slope — a precedent, an incentive, an institution. Invalid when the slope is asserted. Always ask for the step, not the destination."
 
 # Hand-curated theorem lists + free textbook links, so the LLM never has to
 # regenerate them. Unknown topics get generated once and cached in SQLite.

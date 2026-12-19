@@ -80,8 +80,6 @@ function state(pings) {
     chess: { status: "open" },
     word: null,
     spelling: { status: "open", enabled: false },
-    investigate: { today: null, day: null },
-    patterns: { recalled: null, deck_size: 0 },
     health: {
       series: [], readiness_today: null, meals_today: [], sessions_today: [], plan: null,
       feel: { pings },

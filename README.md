@@ -34,7 +34,7 @@ A few rules shaped every feature:
 ## What's in it
 
 The dashboard is six tabs, each with one main panel that says what the tab is
-for and smaller panels beneath it. NOTE: Politics tab is set for removal.
+for and smaller panels beneath it.
 
 ### Home: calendar and coursework
 
@@ -99,18 +99,6 @@ theorems as I meet them.
 drift toward problems that feel productive but are too easy. Proofs are rated
 in their own bucket so that honest proof scores don't drag down the ratings
 that set the difficulty of the computational days.
-
-### Politics: a weekly issue
-
-Each week covers one current policy issue. The panel assembles a reading list
-and a prompt; I argue the issue in the Claude app and paste back a graded
-write-up, which is filed by subject and rated. A deck of named argument
-patterns (principal–agent problems, base-rate neglect and so on) is drilled
-like the theorem deck.
-
-*Why:* to practise forming and defending a position, not just reading about
-one. The argument happens on a subscription, so the loop costs nothing per
-day.
 
 ### Dailies
 

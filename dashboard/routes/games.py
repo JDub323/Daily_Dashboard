@@ -63,8 +63,8 @@ def word_check(cfg: Cfg, repo: Repo, body: api.WordCheckRequest) -> api.WordChec
 
 # -- spelling ----------------------------------------------------------
 #
-# Free, like the investigation: five words come off a curated pool, and the only
-# work here is choosing them and comparing strings.
+# Free: five words come off a curated pool, and the only work here is choosing
+# them and comparing strings.
 
 
 @router.post("/api/spelling/new")

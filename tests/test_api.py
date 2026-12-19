@@ -319,10 +319,7 @@ def test_sentences_autosave_without_grading(client, repo):
     assert body["grade"] is None
 
 
-# --- news dedupe -----------------------------------------------------------
-
-
-CATS = ["uspolitics", "world", "finance", "other"]
+# --- feed stubs -----------------------------------------------------------
 
 
 def _cached(value):
@@ -332,104 +329,6 @@ def _cached(value):
     able to say when the data was fetched and whether the source answered.
     """
     return feeds.Cached(value, time.time(), 60)
-
-
-def _headlines(client, date):
-    """GET /api/news, unwrapped — the response is an envelope now."""
-    return client.get("/api/news", params={"date": date}).json()["items"]
-
-
-def _serve(monkeypatch, *links):
-    """Stub `Feeds.news`, not `http_get`.
-
-    The fetch is memoised for `cache_seconds`, so patching the transport only
-    reaches the first call in a test and every later one silently re-reads the
-    first response -- which looks exactly like the filter failing.
-    """
-    items = [
-        feeds.NewsItem(
-            title=f"Story {i}", link=link, cat=CATS[i % len(CATS)], key=feeds.normalize_link(link)
-        )
-        for i, link in enumerate(links)
-    ]
-    monkeypatch.setattr(feeds.Feeds, "news", lambda self: _cached(items))
-
-
-def test_a_headline_shown_today_is_gone_tomorrow(client, monkeypatch):
-    """The dominant duplicate: an RSS feed carries a story for days, so the
-    same link came back every morning until you stopped opening the panel."""
-    # More stories than one day's quotas can take, so tomorrow has somewhere
-    # to go. A feed offering only what you have already read is the separate
-    # exhausted case below.
-    _serve(monkeypatch, *[f"https://ex.com/{n}" for n in range(8)])
-    first = _headlines(client, DATE)
-    assert first
-
-    tomorrow = (TODAY + dt.timedelta(days=1)).isoformat()
-    second = _headlines(client, tomorrow)
-    assert second
-    assert not ({i["key"] for i in first} & {i["key"] for i in second})
-
-
-def test_the_same_day_reload_is_stable(client, monkeypatch):
-    """Refreshing must not swap your headlines.
-
-    Showing a story records it, so a filter that looked at everything seen
-    "in the last 30 days" would exclude what it had just displayed and serve
-    the *next* five instead -- glance at the panel, reload for the markets,
-    and the news is gone. Caught live; the pool has to exceed one day's
-    quotas for a test to see it at all.
-    """
-    _serve(monkeypatch, *[f"https://ex.com/{n}" for n in range(8)])
-    first = _headlines(client, DATE)
-    second = _headlines(client, DATE)
-    third = _headlines(client, DATE)
-    assert [i["key"] for i in first] == [i["key"] for i in second] == [i["key"] for i in third]
-
-
-def test_a_tracking_parameter_does_not_make_a_story_new(client, monkeypatch):
-    _serve(monkeypatch, "https://ex.com/a")
-    client.get("/api/news", params={"date": DATE})
-
-    # Tomorrow the feed re-lists the same story with a campaign tag, plus one
-    # genuinely new item. Only the new one should come back.
-    _serve(monkeypatch, "https://ex.com/a?utm_source=rss", "https://ex.com/b")
-    tomorrow = (TODAY + dt.timedelta(days=1)).isoformat()
-    again = _headlines(client, tomorrow)
-    assert {i["key"] for i in again} == {"https://ex.com/b"}
-
-
-def test_an_exhausted_feed_shows_repeats_rather_than_nothing(client, monkeypatch):
-    """Stale feeds are the usual cause, and a blank panel reads as a fetch
-    failure rather than as "you have read everything"."""
-    _serve(monkeypatch, "https://ex.com/only")
-    assert _headlines(client, DATE)
-    tomorrow = (TODAY + dt.timedelta(days=1)).isoformat()
-    assert _headlines(client, tomorrow)
-
-
-def test_news_requires_a_date(client):
-    assert client.get("/api/news").status_code == 422
-
-
-def test_links_outside_the_window_are_pruned(client, repo, monkeypatch, settings):
-    """A link that stops being offered eventually leaves the table.
-
-    The second fetch serves a *different* story on purpose: showing the same
-    one again refreshes `last_seen`, which is correct -- you saw it again --
-    and would keep it alive forever, which is not what pruning is for.
-    """
-    _serve(monkeypatch, "https://ex.com/old")
-    client.get("/api/news", params={"date": DATE})
-    assert "https://ex.com/old" in repo.seen_links(TODAY - dt.timedelta(days=365))
-
-    _serve(monkeypatch, "https://ex.com/new")
-    beyond = (TODAY + dt.timedelta(days=settings.news.repeat_window_days + 1)).isoformat()
-    client.get("/api/news", params={"date": beyond})
-
-    remaining = repo.seen_links(TODAY - dt.timedelta(days=365))
-    assert "https://ex.com/old" not in remaining
-    assert "https://ex.com/new" in remaining
 
 
 # --- theorems --------------------------------------------------------------
@@ -1165,9 +1064,9 @@ def test_day_touches_nothing(client, monkeypatch):
     """Side-effect free, which is why it is a second route and not a parameter
     on `/api/state`.
 
-    That one reconciles lapsed math attempts, seeds the pattern deck and kicks
-    off a Garmin sync, all of it justified by "a page load is a person who
-    wants this morning's numbers". A phone opening a screen to read its todo
+    That one reconciles lapsed math attempts and kicks off a Garmin sync, all
+    of it justified by "a page load is a person who wants this morning's
+    numbers". A phone opening a screen to read its todo
     list is not that person.
     """
     synced: list = []
@@ -1184,7 +1083,7 @@ def test_day_touches_nothing(client, monkeypatch):
 
     assert synced == [], "the phone must not be able to start a watch sync"
     after = client.get("/api/day", params={"date": DATE}).json()["state"]
-    for slice_ in ("math", "patterns", "theorems", "tricks"):
+    for slice_ in ("math", "theorems", "tricks"):
         assert after[slice_] == before[slice_], f"{slice_} moved under a read"
 
 
@@ -1383,10 +1282,7 @@ def _boom():
     raise OSError("connection reset")
 
 
-def test_news_and_calendar_carry_freshness_too(client, monkeypatch):
-    _serve(monkeypatch, "https://ex.com/a")
-    assert client.get("/api/news", params={"date": DATE}).json()["feed"]["ttl_seconds"] == 60
-
+def test_the_calendar_carries_freshness_too(client, monkeypatch):
     monkeypatch.setattr(
         feeds.Feeds, "calendar", lambda self, start, days=7: _cached(feeds.CalendarResponse())
     )
@@ -1401,12 +1297,12 @@ def test_news_and_calendar_carry_freshness_too(client, monkeypatch):
 
 def test_a_feed_outage_is_a_503_with_a_readable_message(client, monkeypatch):
     def boom(self):
-        raise feeds.FeedError("all news feeds failed")
+        raise feeds.FeedError("every ticker failed: down")
 
-    monkeypatch.setattr(feeds.Feeds, "news", boom)
-    response = client.get("/api/news", params={"date": DATE})
+    monkeypatch.setattr(feeds.Feeds, "markets", boom)
+    response = client.get("/api/markets")
     assert response.status_code == 503
-    assert response.json()["error"] == "all news feeds failed"
+    assert response.json()["error"] == "every ticker failed: down"
 
 
 def test_an_llm_failure_is_a_502(client, monkeypatch):

@@ -1,5 +1,5 @@
 """The embedded editor: one websocket, one nvim, on a file the server picked.
-Shared by the investigation write-up and the theorem scratch file.
+Used by the theorem scratch file.
 """
 
 from __future__ import annotations
@@ -24,10 +24,9 @@ async def serve_editor(
 ) -> None:
     """One websocket, one editor, on a file the *server* picked.
 
-    Shared by the investigation write-up and the theorem recall boxes, which
-    differ in nothing but which file they open -- so `open_file` is the whole
-    of the difference, and it is handed the config, a repository and the query
-    string rather than anything the client could shape into a path.
+    Used by the theorem recall boxes. `open_file` is the only thing a caller
+    supplies -- which file to open -- and it is handed the config, a repository
+    and the query string rather than anything the client could shape into a path.
 
     The protocol is deliberately tiny and one-directional in each shape: the
     client sends JSON (`in` for keystrokes, `resize` for a window size), and

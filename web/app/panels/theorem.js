@@ -31,17 +31,16 @@ const MIN_ANSWER = 3;
 /**
  * The editor, if one is open, and the file it is on. At most one, ever.
  *
- * Module-level for the same reason the investigation's is: this panel is
- * rebuilt by any store change at all, and a terminal rebuilt underneath you is
- * a lost buffer. The node is kept and re-attached; only closing it disposes it.
+ * Module-level because this panel is rebuilt by any store change at all, and
+ * a terminal rebuilt underneath you is a lost buffer. The node is kept and
+ * re-attached; only closing it disposes it.
  *
  * Why an editor at all, for two textareas. Half of a good answer here is
  * `$|\langle x,y\rangle| \le \|x\|\,\|y\|$`, and a browser text box is the
  * worst place there is to proofread a line like that — no motions, no undo
- * tree, no matchparen, and a cursor you move with the arrow keys. The pty is
- * already here for the write-up, so this is the same real nvim, with the same
- * config and the same plugins, pointed at a file that is a form of these two
- * boxes rather than a document. See `dashboard/scratch.py`.
+ * tree, no matchparen, and a cursor you move with the arrow keys. So this is a
+ * real nvim on a pty, with your own config and plugins, pointed at a file
+ * that is a form of these two boxes rather than a document. See `dashboard/scratch.py`.
  */
 let editor = null;
 let scratchPath = "";

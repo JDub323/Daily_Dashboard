@@ -31,10 +31,6 @@
 # run is a morning with no trick, and the panel says so and names these two
 # commands.
 #
-# The debate's two jobs used to live here as well. The debate is gone, and the
-# investigation that replaced it needs no overnight anything: its topics come
-# from the class, not from a generator.
-#
 # Deliberately a script rather than a `python -m ...` command line the task
 # writes out for itself. The task reaches this repo as
 #

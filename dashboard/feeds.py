@@ -1,5 +1,4 @@
-"""Everything that reaches outside the process: RSS, Yahoo, lichess,
-gcalcli.
+"""Everything that reaches outside the process: Yahoo, lichess, gcalcli.
 
 The important change here is `cached`. The old one caught *every* exception
 and served stale on failure, so a `KeyError` from our own Yahoo parser was
@@ -22,7 +21,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import xml.etree.ElementTree as ET
 from collections.abc import Callable
 from typing import Any, Generic, NamedTuple, TypeVar
 
@@ -34,7 +32,6 @@ from .models.api import (
     CalendarResponse,
     FeedMeta,
     MarketRow,
-    NewsItem,
 )
 from .models.domain import ChessPuzzle
 
@@ -51,72 +48,9 @@ TRANSPORT_ERRORS = (
     OSError,
     TimeoutError,
     http.client.HTTPException,
-    ET.ParseError,
     json.JSONDecodeError,
     UnicodeDecodeError,
 )
-
-
-# Query parameters that identify a *referral*, never an article. Feeds vary
-# these between fetches, so a byte-comparison of two URLs for the same story
-# can differ on nothing but the campaign tag.
-TRACKING_PARAMS = ("fbclid", "gclid", "igshid", "mc_cid", "mc_eid", "at_medium", "at_campaign")
-TRACKING_PREFIXES = ("utm_",)
-
-
-def normalize_link(url: str) -> str:
-    """The identity of a story: same article, same site, same author.
-
-    Deliberately conservative. The whole query string is *not* dropped --
-    plenty of sites carry the article id there (`?id=`, `?storyId=`), and
-    dropping it would collapse a whole publication into one key. Only known
-    referral parameters go, plus the fragment, plus case in the scheme and
-    host (which are case-insensitive per RFC 3986; the path is not).
-
-    Trailing slashes are left alone. They are a real difference in the URL,
-    and the case they would fix -- two *different* feeds carrying the same
-    story -- is not one this can solve anyway: different publications mean
-    different domains, so no normalisation makes those equal. That is fine.
-    The same story from two outlets is two stories here, by request.
-    """
-    try:
-        parts = urllib.parse.urlsplit(url.strip())
-    except ValueError:
-        return url.strip()
-    if not parts.scheme or not parts.netloc:
-        return url.strip()
-
-    kept = [
-        (k, v)
-        for k, v in urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-        if k.lower() not in TRACKING_PARAMS
-        and not any(k.lower().startswith(p) for p in TRACKING_PREFIXES)
-    ]
-    return urllib.parse.urlunsplit(
-        (
-            parts.scheme.lower(),
-            parts.netloc.lower(),
-            parts.path,
-            urllib.parse.urlencode(kept),
-            "",  # the fragment is a position in the page, not a document
-        )
-    )
-
-
-def apply_quotas(items: list[NewsItem], quotas: list[Any]) -> list[NewsItem]:
-    """Take the first `n` of each category, in the order the quotas are written.
-
-    Split out of `_fetch_news` so it runs *after* the seen-link filter. Pure,
-    and module-level rather than a method, because the filtering between the
-    fetch and this needs a database and `Feeds` has no connection.
-    """
-    by_cat: dict[str, list[NewsItem]] = {}
-    for item in items:
-        by_cat.setdefault(item.cat, []).append(item)
-    picks: list[NewsItem] = []
-    for quota in quotas:
-        picks += by_cat.get(quota.cat, [])[: quota.n]
-    return picks
 
 
 class FeedError(RuntimeError):
@@ -246,63 +180,6 @@ class Feeds:
     def invalidate(self, prefix: str) -> None:
         for key in [k for k in self._cache if k == prefix or k.startswith(f"{prefix}:")]:
             del self._cache[key]
-
-    # -- news ---------------------------------------------------------------
-
-    def proxify(self, link: str) -> str:
-        if any(d in link for d in self.settings.news.paywalled):
-            return self.settings.news.proxy_prefix + urllib.parse.quote(link, safe="")
-        return link
-
-    def news(self) -> Cached[list[NewsItem]]:
-        """Every item every feed offered, in feed order. *Not* quota-sliced.
-
-        The quotas moved to `apply_quotas`, downstream of the seen-link
-        filter, and that ordering is the whole point: slicing to two politics
-        headlines and *then* dropping the ones already read leaves you with
-        one. Filtering first and slicing second keeps the category full.
-        """
-        return self.cached("news", self.settings.news.cache_seconds, self._fetch_news)
-
-    def _rss(self, sources: list[tuple[str, str]], label: str) -> list[NewsItem]:
-        """`(url, category)` pairs -> every item they offered, in source order.
-
-        Shared by every RSS source the app reads. One dead
-        feed is normal and is logged rather than raised; every feed dead is a
-        `FeedError`, which is what `cached` needs to see before it will serve a
-        stale copy.
-        """
-        items: list[NewsItem] = []
-        seen_in_fetch: set[str] = set()
-        failures: list[str] = []
-        for url, cat in sources:
-            try:
-                root = ET.fromstring(http_get(url).encode())
-            except TRANSPORT_ERRORS as e:
-                failures.append(f"{url}: {e}")
-                continue
-            for item in root.iter("item"):
-                title = (item.findtext("title") or "").strip()
-                link = (item.findtext("link") or "").strip()
-                if not (title and link):
-                    continue
-                key = normalize_link(link)
-                # Within one fetch as well as across days: a feed that lists
-                # an item twice, or two feeds on the same site, would
-                # otherwise put the identical URL on screen twice at once.
-                if key in seen_in_fetch:
-                    continue
-                seen_in_fetch.add(key)
-                items.append(NewsItem(title=title, link=self.proxify(link), cat=cat, key=key))
-        if failures:
-            log.info("%d/%d %s feeds failed: %s", len(failures), len(sources), label, failures)
-        if not items:
-            raise FeedError(f"all {label} feeds failed")
-        return items
-
-    def _fetch_news(self) -> list[NewsItem]:
-        cfg = self.settings.news
-        return self._rss([(str(f.url), f.cat) for f in cfg.feeds], "news")
 
     # -- markets ------------------------------------------------------------
 

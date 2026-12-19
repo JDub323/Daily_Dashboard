@@ -75,8 +75,9 @@ describe("the two alphabets under f", () => {
     }
   });
 
-  it("leaves enough letters to hint a headline list", () => {
-    // The news panels run to twenty links. A hint alphabet shorter than that
+  it("leaves enough letters to hint a twenty-link list", () => {
+    // The headline panels ran to twenty links, and a list that long is the
+    // budget the hint layer keeps. A hint alphabet shorter than that
     // silently truncates the list rather than failing.
     assert.ok(HINT_KEYS.length >= 20, `only ${HINT_KEYS.length} hint letters left`);
   });

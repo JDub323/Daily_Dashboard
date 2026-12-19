@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
-from pathlib import Path
 from typing import NamedTuple
 
 from . import (
@@ -26,7 +25,6 @@ from . import (
     feel,
     garmin,
     health,
-    investigate,
     menu,
     plates,
     recall,
@@ -38,7 +36,7 @@ from . import (
     workouts,
 )
 from .config import Settings
-from .db.repository import ARGUMENT_AREA, PROOF_AREA, TRICK_AREA, Repository
+from .db.repository import PROOF_AREA, TRICK_AREA, Repository
 from .models import api
 from .models import domain as d
 from .models.common import (
@@ -414,11 +412,8 @@ def trick_archive(repo: Repository, today: dt.date) -> api.TrickArchiveResponse:
 class DeckView(NamedTuple):
     """One deck's projection: today's card, the list, and what was written.
 
-    Extracted when the argument deck arrived. The two panels differ in what
-    they hang off this -- the theorem panel has no rating of its own, the
-    pattern panel has no archive modal -- but the draw, the blanking invariant
-    and the seen/recalled counts are the same job done twice, and doing it
-    twice is how the invariant below gets broken in one of them.
+    Extracted when a second deck (argument patterns, since removed) shared the
+    machinery; the theorem panel is its only reader now.
     """
 
     today: d.TheoremCard | None
@@ -495,99 +490,6 @@ def theorems_panel(repo: Repository, today: dt.date) -> api.TheoremsPanel:
         delta=view.delta,
         deck=view.entries,
         deck_size=view.size,
-    )
-
-
-def patterns_panel(repo: Repository, today: dt.date) -> api.PatternsPanel:
-    """The argument deck, plus the rating it moves and what to add next.
-
-    `suggested` is the answer to the real problem with any curated deck: you
-    cannot add a card for a pattern you did not know existed. The last ballot
-    was asked to name the ones that showed up, and the ones not already in the
-    deck become buttons here.
-    """
-    view = deck_view(repo, today, Deck.argument)
-    have = {entry.card.name.casefold() for entry in view.entries}
-    latest = repo.last_investigation_ballot()
-    suggested = [
-        name for name in (latest.patterns if latest else []) if name.casefold() not in have
-    ]
-    return api.PatternsPanel(
-        today=view.today,
-        recalled=view.recalled,
-        written=view.written,
-        delta=view.delta,
-        deck=view.entries,
-        deck_size=view.size,
-        rating=repo.current_rating(Track.investigate, ARGUMENT_AREA),
-        events=repo.recall_total(Deck.argument),
-        suggested=suggested,
-    )
-
-
-def investigate_panel(
-    repo: Repository,
-    today: dt.date,
-    root: Path,
-    scrollback: int = 1000,
-    folders: list[str] | None = None,
-) -> api.InvestigatePanel:
-    """Today's topic, if one has been drawn, and the pool behind it.
-
-    Read-only, like everything in this module: it reports the draw, it does not
-    make one. Drawing spends a topic, and a boot payload that drew would mean
-    the day's topic depended on whether the dashboard happened to be opened --
-    the same rule that keeps the theorem draw off this path.
-
-    A `investigation_day` row pointing at a topic that has since been struck off
-    is possible -- draw it in the morning, clear it in the evening -- and is
-    reported as drawn anyway. The day did draw it, and rewriting that after the
-    fact would make the panel disagree with its own history.
-    """
-    day = repo.investigation_day(today)
-    pool = repo.pool()
-    topic = repo.investigation(day.investigation_id) if day else None
-
-    # The file, read on every render. It is a few KB and the alternative is a
-    # panel that believes a `written` flag while the buffer behind it has been
-    # emptied in a terminal the app knows nothing about -- which is a state
-    # this feature invites, because the file is deliberately openable from
-    # outside it.
-    on_disk = ""
-    if topic and topic.path:
-        on_disk = investigate.read_file(root / topic.path)
-
-    # Assembled off the *snapshot*, not off the file. What you hand to the
-    # grader has to be what the grade will be recorded against, and the file
-    # goes on being editable in a terminal this app cannot see.
-    prompt = None
-    if topic is not None and day is not None and day.write_up:
-        prompt = investigate.build_prompt(
-            topic.topic, day.write_up, investigate.known_folders(root, folders or [])
-        )
-
-    return api.InvestigatePanel(
-        today=topic,
-        drawn_on=day.date if day else None,
-        day=day,
-        scrollback=scrollback,
-        file_body=investigate.body(on_disk),
-        prompt=prompt,
-        rubric=[api.RubricLine(key=c.key, label=c.label, asks=c.asks) for c in investigate.RUBRIC],
-        summary=track_summary(repo, Track.investigate),
-        delta=repo.rating_delta(Track.investigate, today),
-        folders=sorted(
-            (
-                api.AreaRating(area=name, rating=rating, events=n)
-                for name, rating, n in repo.area_ratings(
-                    repo.investigation_folders(), Track.investigate
-                )
-            ),
-            key=lambda x: -x.rating,
-        ),
-        pool=pool,
-        pool_size=len(pool),
-        investigated=repo.investigated_count(),
     )
 
 
@@ -1006,14 +908,6 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         date=today,
         math=math_panel(cfg, repo, today),
         chess=chess_panel(repo, today),
-        investigate=investigate_panel(
-            repo,
-            today,
-            cfg.path("investigations"),
-            cfg.editor.scrollback,
-            cfg.investigate.folders,
-        ),
-        patterns=patterns_panel(repo, today),
         spelling=spelling_panel(cfg, repo, today),
         tricks=tricks_panel(cfg, repo, today),
         word=repo.word(today),

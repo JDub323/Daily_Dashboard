@@ -165,7 +165,7 @@ function pointsLine(rows, today) {
   return el("div.faint.small", {
     text: `+${week} pts this week · ${total} all time`,
     title: "points come from the optional half of the day — the puzzle, the "
-      + "word, the ballot. The ring above counts the required half.",
+      + "word, the bee. The ring above counts the required half.",
   });
 }
 

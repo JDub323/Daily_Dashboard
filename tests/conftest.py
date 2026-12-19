@@ -48,10 +48,6 @@ def settings(tmp_path) -> Settings:
                     "metrics": str(tmp_path / "metrics.jsonl"),
                     "problems": str(tmp_path / "problems.json"),
                     "batches": str(tmp_path / "batches"),
-                    # Redirected for the same reason as `db`: the app writes
-                    # here, and these hold hours of typing. A suite run must
-                    # not be able to touch the real write-ups.
-                    "investigations": str(tmp_path / "investigations"),
                     # The committed shape, never the real file: athlete.toml
                     # is gitignored and holds weight and injury history, and a
                     # suite that read it would pass in one checkout and fail in

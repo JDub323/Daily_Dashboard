@@ -40,8 +40,7 @@ a:hover { text-decoration: underline; }
 
    It is a constellation per tab now, which is the title screen's starfield
    continuing underneath the dashboard rather than a separate idea: the Plough
-   and the pointers for home, Libra for politics, Taurus for markets, Orion for
-   health, a sigma and a 3-4-5 for math, seven stars for the seven days.
+   and the pointers for home, Taurus for markets, Orion for health, a sigma and a 3-4-5 for math, seven stars for the seven days.
 
    .07 was right for continuous line art and is not right for this. A stroke a
    pixel wide holds together at that opacity because it is long; a 3px dot has
@@ -61,7 +60,6 @@ a:hover { text-decoration: underline; }
 @keyframes skyBreathe { 0%, 100% { opacity: .105; } 50% { opacity: .135; } }
 body[data-tab="home"]     #bg { background-image: url("/assets/bg/home.svg"); }
 body[data-tab="math"]     #bg { background-image: url("/assets/bg/math.svg"); }
-body[data-tab="politics"] #bg { background-image: url("/assets/bg/politics.svg"); }
 body[data-tab="dailies"]  #bg { background-image: url("/assets/bg/dailies.svg"); }
 body[data-tab="markets"]  #bg { background-image: url("/assets/bg/markets.svg"); }
 body[data-tab="health"]   #bg { background-image: url("/assets/bg/health.svg"); }
@@ -493,11 +491,6 @@ input.paper-box { margin-left: 1.9em; width: calc(100% - 1.9em); max-width: 22em
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 
-/* One line of the ballot. Bordered like `.recall-half` because it is the same
-   kind of object — a graded part of an answer, with what it scored beside it. */
-.ballot-line { border-top: 1px solid var(--border-soft); padding: var(--s2) 0 var(--s1); }
-.ballot-line > .row { margin: 0; }
-
 /* The overnight resolution. Bordered on the left rather than boxed: it is a
    quotation of what the 3am task decided, and it sits inside a panel that is
    already a card. */
@@ -527,7 +520,7 @@ button.tiny.read:hover:not(:disabled) { border-color: var(--gold); color: var(--
 .bar-fill { height: 100%; border-radius: var(--r-mark); transition: width .25s ease; }
 .bar-ok { background: var(--ok); } .bar-gold { background: var(--gold); } .bar-bad { background: var(--bad); }
 
-/* A retired card in the argument deck. Dimmed rather than hidden: the list is
+/* A retired card in the theorem deck. Dimmed rather than hidden: the list is
    also where you restore one, and something you cannot see is something you
    cannot take back. */
 .archive-item.retired { opacity: .5; }
@@ -1717,7 +1710,7 @@ input:focus, textarea:focus {
    should. The scanline is the real question for this panel, and the answer is
    that --crt-scan is a token in `chrome.css` for exactly that reason. */
 
-/* --- the investigation editor ---------------------------------------------
+/* --- the embedded editor -------------------------------------------------
 
    xterm.js draws into `.term`; everything here is the frame around it. The
    height is fixed rather than fluid on purpose: a terminal that grows with its
@@ -1733,30 +1726,6 @@ input:focus, textarea:focus {
    cursor, which is how you tell insert mode from normal mode. */
 .term .xterm { height: 100%; }
 .term .xterm-viewport { background: transparent !important; }
-
-/* What is in the file, shown under the panel once there is something in it.
-   Same treatment as `.prompt` — a block of your own prose, read rather than
-   edited here — but capped shorter, because this one sits above the pool and
-   a long write-up should not push the list off the card. */
-.write-up {
-  margin: var(--s2) 0 var(--s1); padding: var(--s3); max-height: 220px; overflow: auto;
-  background: var(--bg); border: 1px solid var(--border-soft); border-radius: var(--r-sm);
-  font: inherit; font-size: var(--t-meta); color: var(--dim);
-  white-space: pre-wrap; overflow-wrap: anywhere;
-}
-
-/* One corrected claim: what I wrote, what is actually so, and where that was
-   checked. Bordered on the left rather than boxed, like `.motion` — it is a
-   quotation from the ballot, not a control. This is the part of the grade
-   worth the most, so it is the one thing on the card that is not dimmed. */
-.correction {
-  border-left: 2px solid var(--bad); padding: 0 0 0 var(--s3);
-  margin: var(--s2) 0;
-}
-
-/* The prose half of the ballot. Wider line height than the rest of the panel
-   because this is read as paragraphs rather than scanned as a row. */
-.feedback { white-space: pre-wrap; line-height: 1.55; }
 
 /* The camp's pause control, in the foot of the training panel. Sized to look
    like a footnote rather than a thing to press: it fires a few times a year

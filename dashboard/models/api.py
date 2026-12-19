@@ -71,8 +71,6 @@ from .domain import (
     DayCompletion,
     DrinkLog,
     FeelLog,
-    Investigation,
-    InvestigationDay,
     LiftLog,
     Macros,
     MathProblem,
@@ -231,69 +229,6 @@ class CalendarAddRequest(Base):
     Set only when the user cycled the target away from the prediction, which
     is exactly the signal worth learning from -- the route records it.
     """
-
-
-class PatternAddRequest(DateBody):
-    """ "add motte and bailey" — a name, not a statement. Same bargain the
-    theorem deck makes: adding costs one phrase, and the LLM writes it out."""
-
-    prompt: str = Field(min_length=2, max_length=200)
-
-
-class PatternRecallRequest(DateBody):
-    explanation: str = Field(min_length=3, max_length=2000)
-    application: str = Field(min_length=3, max_length=2000)
-
-
-class PatternArchiveRequest(DateBody):
-    card_id: int
-    archived: bool = True
-
-
-class InvestigateAddRequest(DateBody):
-    """The day's list, pasted whole.
-
-    One topic per line, and the box is the unit rather than the line -- the
-    class hands out five or six at a time and typing them in one at a time is
-    how a pool stops being filled. Same bargain `TodoWriteRequest` makes, and
-    the same failure mode it avoids: a line that cannot be written comes back
-    carrying its own reason rather than failing the other five.
-    """
-
-    text: str = Field(min_length=3, max_length=8000)
-
-
-class InvestigateDrawRequest(DateBody):
-    """No body beyond the date. The draw takes no argument -- picking is the
-    server's job, and a client that could name the topic would be a reroll."""
-
-
-class InvestigateClearRequest(DateBody):
-    investigation_id: int
-
-
-class InvestigateOpenRequest(DateBody):
-    """No body beyond the date.
-
-    Which file is opened is worked out from the day's draw. A client that could
-    name a path would be naming the argument to an editor, which is the one
-    thing this feature must never accept -- see `dashboard/term.py`.
-    """
-
-
-class InvestigateReadRequest(DateBody):
-    """Take the file in as today's submission. No body beyond the date."""
-
-
-class InvestigateBallotRequest(DateBody):
-    """The graded result, pasted back whole.
-
-    The whole reply rather than the JSON block, because asking for the block
-    means asking you to find it -- the parser hunts for it, which is cheaper
-    for you and no harder for it.
-    """
-
-    text: str = Field(min_length=2, max_length=60_000)
 
 
 class TheoremNewRequest(DateBody):
@@ -1302,8 +1237,7 @@ class TheoremScratch(Base):
 
     path: str
     """Where it is on disk, so the panel can say so. The file is a real file
-    and opening it in a real terminal is a supported way to use this, which is
-    the same bargain the investigation write-up makes."""
+    and opening it in a real terminal is a supported way to use this."""
 
     scrollback: int
     explanation: str
@@ -1455,40 +1389,6 @@ class TrickArchiveResponse(Base):
     entries: list[TrickArchiveEntry] = Field(default_factory=list)
 
 
-class PatternsPanel(Base):
-    """The argument deck: today's card, the deck, and the pattern rating.
-
-    Its own payload rather than a second `TheoremsPanel`, because the two
-    panels ask about different things and share only their machinery. This one
-    carries a rating (the theorem panel reads its area rating off the math
-    panel, which has nowhere to put an investigate-track number) and the moves
-    the last ballot named, which is where most cards come from.
-    """
-
-    today: TheoremCard | None = None
-    """[Invariant] `statement` is blanked until the day is graded, exactly as
-    `TheoremsPanel.today` is and for the same reason."""
-
-    recalled: bool | None = None
-    written: TheoremWritten | None = None
-    delta: int | None = None
-
-    deck: list[TheoremDeckEntry] = Field(default_factory=list)
-    deck_size: int = 0
-
-    rating: Rating
-    """The pattern-recall rating: the investigate track's `argument-patterns`
-    bucket. Deliberately not one of the folders — see `ARGUMENT_AREA`."""
-
-    events: int = 0
-    """Graded recalls behind that rating. Zero means it is the pooled
-    investigation rating standing in, not something earned."""
-
-    suggested: list[str] = Field(default_factory=list)
-    """Patterns the most recent ballot named that are not in the deck yet.
-    Offered as buttons; nothing is added without a press."""
-
-
 class TheoremsPanel(Base):
     today: TheoremCard | None = None
     """Null until the day's draw happens, which is a GET of its own rather
@@ -1514,127 +1414,6 @@ class TheoremsPanel(Base):
     deck: list[TheoremDeckEntry] = Field(default_factory=list)
     deck_size: int = 0
     """Active cards only. `len(deck)` includes the archived ones."""
-
-
-class RubricLine(Base):
-    """One ballot line, as the panel needs it to render a result back.
-
-    Shipped rather than duplicated in JavaScript for the reason the time bonus
-    is: the eight labels and their band descriptors are the rubric, and a second
-    copy in the browser is a second thing to keep in step with the prompt.
-    """
-
-    key: str
-    label: str
-    asks: str
-
-
-class InvestigatePanel(Base):
-    """Today's investigation: what was drawn, and what is left to draw from.
-
-    Two states so far -- nothing drawn, and drawn -- which is why `today` is
-    nullable rather than the panel carrying a status enum. The states the
-    write-up and the ballot add hang off the same row, so the shape holds.
-
-    The whole pool travels with the payload. It is a few hundred short strings
-    at the very most and the panel lists them so they can be struck off, which
-    is the only way the pool ever shrinks without a day being spent.
-    """
-
-    today: Investigation | None = None
-    """The topic this day drew, or None before the button is pressed.
-
-    [Invariant] Drawing is a button. A panel that drew on render would spend a
-    topic every morning the politics tab was painted, which is every morning --
-    the rule the theorem draw and the math problem both hold.
-    """
-
-    drawn_on: dt.date | None = None
-    """The date `today` was drawn for. Echoed back so the panel can tell "drawn
-    this morning" from a stale payload it is about to replace."""
-
-    day: InvestigationDay | None = None
-    """The draw row, carrying the submitted snapshot if there is one."""
-
-    scrollback: int = 1000
-    """Lines the embedded terminal keeps. Carried on the panel rather than in
-    `/api/config` because this panel is its only reader, and a global config
-    field with one consumer is a field nobody can safely change."""
-
-    file_body: str = ""
-    """What is in the file right now, minus the scaffolded heading.
-
-    Read from disk on every render rather than cached. The file is deliberately
-    openable from a terminal the app knows nothing about, so a stored "written"
-    flag would go on claiming a write-up that had since been emptied.
-    """
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def written(self) -> bool:
-        """Whether there is anything to submit. The file, not the snapshot --
-        a day is written when you have typed something, not when the panel
-        last noticed."""
-        return bool(self.file_body)
-
-    prompt: str | None = None
-    """The assembled prompt, or None before anything has been read back.
-
-    Sent with the panel rather than fetched on click, so
-    the copy button is instant and what you copy is what you were looking at.
-    """
-
-    rubric: list[RubricLine] = Field(default_factory=list)
-    """The five lines, so the panel can label a ballot it did not assemble."""
-
-    summary: TrackSummary
-    delta: int | None = None
-    """What today's ballot did to the pooled investigation rating."""
-
-    folders: list[AreaRating] = Field(default_factory=list)
-    """Per-folder ratings, strongest first — the investigation track's answer
-    to `MathPanel.areas`, and read the same way: the last line is the weak one."""
-
-    pool: list[Investigation] = Field(default_factory=list)
-    """Everything still open, oldest first -- the order they were handed out,
-    which is the only order the list has ever had."""
-
-    pool_size: int = 0
-    investigated: int = 0
-    """Topics carried all the way to a grade. Not `len(pool)`'s complement:
-    struck-off topics are neither."""
-
-
-class InvestigateLine(Base):
-    """What one pasted line became.
-
-    Exactly one of `topic` and `error` is set. The box needs both halves: a
-    paste of six where the fourth was a stray page number should say so, and a
-    paste where every line was already in the pool should not look like a
-    success.
-    """
-
-    raw: str
-    topic: str | None = None
-    error: str | None = None
-
-
-class InvestigateAddResponse(Base):
-    """The panel, plus what the box did with each line.
-
-    Two fields rather than folding the report into the panel: the report is
-    about one request and is gone on the next render, while the panel is the
-    state of the world. A panel carrying the last paste's errors would show
-    them again after an unrelated redraw.
-    """
-
-    panel: InvestigatePanel
-    lines: list[InvestigateLine] = Field(default_factory=list)
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def added(self) -> int:
-        return sum(1 for line in self.lines if line.error is None)
 
 
 class FoulCount(Base):
@@ -2328,8 +2107,6 @@ class DashboardState(Base):
     date: dt.date
     math: MathPanel
     chess: ChessPanel
-    investigate: InvestigatePanel
-    patterns: PatternsPanel
     spelling: SpellingPanel
     tricks: TricksPanel
     word: WordOfDay | None = None
@@ -2461,24 +2238,6 @@ class FeedMeta(Base):
     """The refetch was attempted and the source did not answer."""
 
 
-class NewsItem(Base):
-    title: str
-    link: Url
-    """What the browser opens -- proxied through the library for a paywalled
-    domain, so not the same string as `key`."""
-
-    cat: str
-
-    key: str = ""
-    """The story's identity: the normalised link *before* proxying.
-
-    Keyed on the original because `[news].paywalled` is config. Keying on the
-    proxied URL would mean adding a domain to that list silently changes the
-    identity of every story from it, and the whole back catalogue reappears
-    once as new.
-    """
-
-
 class MarketRow(Base):
     ticker: str
     price: float | None = None
@@ -2543,11 +2302,6 @@ class MarketsResponse(Base):
     to live -- a list has no room for anything about itself."""
 
     rows: list[MarketRow] = Field(default_factory=list)
-    feed: FeedMeta
-
-
-class NewsResponse(Base):
-    items: list[NewsItem] = Field(default_factory=list)
     feed: FeedMeta
 
 

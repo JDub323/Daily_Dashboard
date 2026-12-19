@@ -16,9 +16,8 @@ need an order -- the `/api/*` 404 and the static mount, both last -- is in
 from . import (
     agenda,
     games,
-    investigate,
+    markets,
     maths,
-    news,
     portfolio,
     quicklogs,
     system,
@@ -28,11 +27,10 @@ from . import (
 
 ROUTERS = (
     system.router,
-    news.router,
+    markets.router,
     portfolio.router,
     agenda.router,
     maths.router,
-    investigate.router,
     games.router,
     theorems.router,
     training.router,

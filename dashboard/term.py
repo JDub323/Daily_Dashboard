@@ -68,7 +68,7 @@ def resolve_editor(candidates: list[str]) -> str:
             return found
     raise TerminalError(
         f"none of {', '.join(candidates) or '(nothing)'} is on PATH — "
-        "install one, or set [investigate].editor in config.toml"
+        "install one, or set [editor].editor in config.toml"
     )
 
 

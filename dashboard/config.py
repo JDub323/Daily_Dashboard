@@ -23,7 +23,7 @@ from typing import ClassVar, Literal
 
 from pydantic import Field, field_validator, model_validator
 
-from .models.common import Base, DayMode, Rating, Url
+from .models.common import Base, DayMode, Rating
 from .models.domain import Link
 from .todo import RESERVED as _RESERVED_ALIASES
 
@@ -67,16 +67,6 @@ class PathSettings(Base):
     batches: str = "batches"
     """Where the overnight scheduled task drops `<date>.json`. Serving one is
     free; generating one costs an API call. See `dashboard/batch.py`."""
-
-    investigations: str = "investigations"
-    """Where the write-ups live, one markdown file per topic.
-
-    The one directory in this config that is a *source* rather than an export.
-    These are opened in a real editor, they are what you typed, and the
-    database holds a snapshot of one taken when it was submitted rather than
-    the other way round. Nothing here is ever regenerated, so nothing here may
-    be overwritten by the server -- see `investigate.ensure_file`.
-    """
 
     scratch: str = "scratch"
     """Where the recall boxes' buffer goes while it is being typed in.
@@ -742,28 +732,12 @@ class TheoremSettings(Base):
     draw over everything off cooldown; 2 is the default steep curve."""
 
 
-class ArgumentPattern(Base):
-    """One hand-written card for the argument deck.
-
-    Hand-written for the reason `[topic_library]` is: a card that costs nothing
-    and is wrong only in ways you can see beats one regenerated at a fraction
-    of a cent a time. `statement` is prose and deliberately not LaTeX -- this
-    deck shares a table with the theorem cards and nothing else about them.
-    """
-
-    name: str = Field(min_length=2, max_length=120)
-    topic: str = Field(min_length=2, max_length=60)
-    statement: str = Field(min_length=20, max_length=1000)
-
-
 class EditorSettings(Base):
     """The embedded editor: which one, and how it is told to behave.
 
-    Its own section rather than `[investigate]`'s, which is where these three
-    started. Two panels fork an editor now -- the write-up on the politics tab
-    and the theorem recall boxes on the math one -- and a setting that governs
-    the math tab out of the politics feature's config is a setting nobody finds
-    when they go looking for it.
+    Its own section because it governs the theorem recall boxes on the math
+    tab, and that is where somebody looks for it. (It started under the
+    politics tab's investigation, which forked the same editor and is gone.)
     """
 
     editor: list[str] = Field(default_factory=lambda: ["nvim", "vim"])
@@ -791,46 +765,6 @@ class EditorSettings(Base):
     scrollback: int = Field(default=1000, ge=0, le=100_000)
     """Lines the terminal keeps. Only reached with `:!` output -- a buffer
     scrolls inside the editor, not into the terminal's own history."""
-
-
-class InvestigateSettings(Base):
-    """The write-up: what it is rated against, and where it is filed."""
-
-    anchor: int = Field(default=1500, ge=100, le=4000)
-    """The opponent rating every investigation is scored against.
-
-    One number, not a table per format, because an investigation has no
-    format and no assigned side -- the topics differ in subject, not in
-    difficulty, so there is nothing for a second anchor to mean. Fixed, so the
-    scale cannot drift when the grading model changes.
-    """
-
-    folders: list[str] = Field(default_factory=list)
-    """The subject areas write-ups are filed under, seeded.
-
-    A starting list rather than an empty directory, because the cold start is
-    exactly when a classifier forks near-duplicates: asked to invent a folder
-    with nothing to choose from, it produces "US-China trade" in September and
-    "China trade policy" in October, and now there are two. It may still add
-    beyond this list -- the seed is a floor, not a whitelist.
-    """
-
-    patterns: list[ArgumentPattern] = Field(default_factory=list)
-    """The starter argument deck, seeded at startup. Empty is fine -- the deck
-    then starts bare and fills from the ballot and the add box.
-
-    Here rather than in a table of its own because the deck rates into this
-    track's `argument-patterns` bucket: the panel is its own card, but the
-    number it moves is this one."""
-
-    split_at: int = Field(default=25, ge=2, le=1000)
-    """How many write-ups a folder may hold before new ones are filed into a
-    sub-folder of it.
-
-    Only ever affects the file being placed now. Nothing already written is
-    moved -- a bulk re-file of a directory of your own prose, decided by a
-    model, is not something this should do without being asked each time.
-    """
 
 
 class MarketSettings(Base):
@@ -1160,33 +1094,6 @@ class TodoSettings(Base):
         return out
 
 
-class Feed(Base):
-    cat: str
-    url: Url
-
-
-class Quota(Base):
-    cat: str
-    n: int = Field(ge=0)
-
-
-class NewsSettings(Base):
-    cache_seconds: int = Field(default=900, ge=0)
-    proxy_prefix: str = ""
-    paywalled: list[str] = Field(default_factory=list)
-    quotas: list[Quota] = Field(default_factory=list)
-    feeds: list[Feed] = Field(default_factory=list)
-
-    repeat_window_days: int = Field(default=30, ge=0, le=365)
-    """How long a headline stays suppressed after it has been shown.
-
-    30 rather than forever. A URL that surfaced during a broken fetch would
-    otherwise be invisible permanently, and a story genuinely re-reported
-    months later is news again. 0 disables the filter without removing the
-    table.
-    """
-
-
 class TopicEntry(Base):
     """A hand-curated entry in [topic_library]. Same shape as `TopicInfo`
     minus the topic name, which is the table key."""
@@ -1220,7 +1127,6 @@ class Settings(Base):
     llm: LlmSettings
     math: MathSettings
     editor: EditorSettings = Field(default_factory=EditorSettings)
-    investigate: InvestigateSettings = Field(default_factory=InvestigateSettings)
     spelling: SpellingSettings = Field(default_factory=SpellingSettings)
     tricks: TrickSettings = Field(default_factory=TrickSettings)
     theorems: TheoremSettings = Field(default_factory=TheoremSettings)
@@ -1233,7 +1139,6 @@ class Settings(Base):
     ask: AskSettings = Field(default_factory=AskSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
-    news: NewsSettings = Field(default_factory=NewsSettings)
     topic_library: dict[str, TopicEntry] = Field(default_factory=dict)
 
     root: Path = Field(default_factory=project_root, exclude=True)

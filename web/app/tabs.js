@@ -9,7 +9,7 @@
 // Panes are all built up front and shown by toggling `hidden`, never rebuilt
 // on switch. Panels hold live timers, streaming generations and half-typed
 // inputs; tearing their DOM down on every tab change would drop all three.
-// Six hidden panes cost nothing and switching is then instant.
+// Five hidden panes cost nothing and switching is then instant.
 //
 // `dailies` is the exception to the hero rule, on purpose. Games, newsletters
 // and hobbies were three tabs of one or two cards each, and each had to
@@ -42,12 +42,13 @@ export let TABS = [
   // that is worth the same seat.
   { id: "health", label: "health", blurb: "the block, and whether you're recovering from it" },
   { id: "math", label: "math", blurb: "problem of the day, and the theorem deck" },
-  { id: "politics", label: "politics", blurb: "the week's issue, the prep, and the argument" },
   { id: "dailies", label: "dailies", blurb: "the word, the bee, the puzzle" },
-  { id: "markets", label: "markets", blurb: "quotes and the money pages" },
-  // Last, at 7, so adding it moved no other tab's digit. Its own tab by his
-  // choice (2026-11-18) over a zoom on health or a second section there: the
-  // profile is a page of slow facts, read now and then, and it wanted the room.
+  { id: "markets", label: "markets", blurb: "the portfolio and the quotes" },
+  // Last, so adding it moved no other tab's digit. It was 7 until the politics
+  // tab went (2026-12-19), which moved dailies, markets and fighter up one.
+  // Its own tab by his choice (2026-11-18) over a zoom on health or a second
+  // section there: the profile is a page of slow facts, read now and then,
+  // and it wanted the room.
   { id: "fighter", label: "fighter", blurb: "the tape, the card, the body" },
 ];
 

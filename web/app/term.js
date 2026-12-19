@@ -18,9 +18,8 @@
 // browser tab. The file is a real file on disk, so the answer to wanting them
 // is to open it in a real terminal, where none of this applies.
 //
-// Two panels open one of these: the investigation write-up, where the file is
-// the work, and the theorem recall boxes, where the file is a form of two
-// textareas. Which is which is entirely the caller's business — everything
+// The theorem recall boxes open one of these, on a file that is a form of two
+// textareas. What the file is for is entirely the caller's business — everything
 // below is a screen and a keyboard, and it does not know what is in the buffer.
 
 import { el } from "./dom.js";

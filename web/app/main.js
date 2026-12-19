@@ -23,11 +23,8 @@ import chess from "./panels/chess.js";
 import deck from "./panels/deck.js";
 import health from "./panels/health.js";
 import fighter from "./panels/fighter.js";
-import investigate from "./panels/investigate.js";
 import markets from "./panels/markets.js";
 import math from "./panels/math.js";
-import { finance, politics } from "./panels/news.js";
-import patterns from "./panels/patterns.js";
 import portfolio from "./panels/portfolio.js";
 import spelling from "./panels/spelling.js";
 import { activity } from "./panels/stats.js";
@@ -58,9 +55,6 @@ const WATCHES = {
   // Generating a problem is the one action in the app that spends real money,
   // and the spend strip lives in this panel.
   activity: ["math"],
-  // A graded ballot names the reasoning moves the argument deck offers to
-  // add, so that panel has to redraw when one lands.
-  patterns: ["investigate"],
   // The trick panel is the one that watches its *own* slice. The work happens
   // in a modal, so the write that changes the panel's progress line comes from
   // outside it — without this the sheet says 6/8 and the card behind it still
@@ -105,10 +99,6 @@ const PANELS = [
   // math — the problem is the hero; the trick and the deck are the two things
   // that make the next one easier.
   math, tricks, theorem, deck,
-  // politics — the class's daily assignment is the hero, the deck of reasoning
-  // moves is the thing that makes the next one sharper, and the headlines are
-  // the frame both are read against.
-  investigate, patterns, politics,
   // dailies — no hero: the two vocabulary cells lead as a pair, then the chess
   // puzzle across the row under them.
   //
@@ -118,7 +108,10 @@ const PANELS = [
   spelling, word, chess,
   // markets — the portfolio is the hero; the movements list is the frame it
   // is read against.
-  portfolio, markets, finance,
+  //
+  // The politics tab is gone too (2026-12-19): the investigation, the argument
+  // deck and the headlines, which took the money pages off this tab with them.
+  portfolio, markets,
   // health — one panel, and it is the whole tab.
   //
   // It was seven: a hero, the plan on the left, and on the right one card that

@@ -14,51 +14,10 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from .. import content, feeds, garmin, logs, spend, state, trainplan, usage, webauthn
-from ..config import Settings
-from ..db import Repository
 from ..deps import Cfg, Fetch, Repo, Today
 from ..models import api
-from ..models import domain as dom
-from ..models.common import Deck
 
 log = logs.get(__name__)
-
-
-def _seed_patterns(cfg: Settings, repo: Repository, date: dt.date) -> None:
-    """Put the hand-written argument cards in the deck, once.
-
-    Matched on name, so this is idempotent across restarts and does not rewrite
-    a card you have already been graded on -- see `Repository.seed_cards`. A
-    card you archive stays archived, because the row still exists.
-
-    `date` is the browser's, not the server's, and that is why this is called
-    from `/api/state` rather than from `lifespan` where it started: [Invariant
-    1] says the server never asks its own clock what day it is, and `added` is
-    a date on a row. There is no browser at startup, so there is no honest
-    answer to "what day is it" there.
-
-    Failure is logged and swallowed. A starter deck is a convenience, and a
-    convenience that can take the boot payload down is not one.
-    """
-    if not cfg.investigate.patterns:
-        return
-    cards = [
-        dom.TheoremCard(
-            name=pattern.name,
-            statement=pattern.statement,
-            topic=pattern.topic,
-            added=date,
-            deck=Deck.argument,
-        )
-        for pattern in cfg.investigate.patterns
-    ]
-    try:
-        added = repo.seed_cards(cards)
-    except Exception:
-        log.exception("could not seed the argument deck; continuing without it")
-        return
-    if added:
-        log.info("seeded %d argument pattern(s) into the deck", added)
 
 
 #: New in every process, so it changes across a re-exec. See `/api/boot`.
@@ -173,7 +132,6 @@ def dashboard_state(request: Request, cfg: Cfg, repo: Repo, date: Today) -> api.
     # clock. It is idempotent and a no-op on all but the first load of the
     # day, and doing it here means the rating in the payload already
     # accounts for it rather than being a figure the next reload contradicts.
-    _seed_patterns(cfg, repo, date)
     # The watch, pulled in behind this response rather than inside it.
     #
     # This is the whole of the "it syncs itself" promise, and it lives here

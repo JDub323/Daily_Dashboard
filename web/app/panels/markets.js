@@ -30,9 +30,10 @@ export default {
   tab: "markets",
   // Demoted from hero when the portfolio arrived. The tab's point is now what
   // you actually own; the index and the majors are the frame it is read
-  // against, which is a supporting role and reads better as one.
+  // against, which is a supporting role and reads better as one. The full
+  // width since the money pages beside it went with the headlines (2026-12-19).
   slot: "grid",
-  span: 3,
+  span: 6,
   live: true,
 
   async render(node) {

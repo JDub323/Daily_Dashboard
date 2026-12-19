@@ -69,10 +69,9 @@ class Track(StrEnum):
     than one problem."""
 
     investigate = "investigate"
-    """The politics class's daily investigation, rated per subject folder in
-    `area`. Its own track rather than a third area of math because `n` -- and
-    so K -- must be counted separately: a year of math results should not make
-    the investigation rating confident."""
+    """The politics class's daily investigation and the argument deck, both
+    removed 2026-12-19. Nothing writes this track now; it stays so the rows it
+    left in `rating_event` still parse."""
 
 
 class Provenance(StrEnum):
@@ -146,8 +145,9 @@ class Deck(StrEnum):
     """Theorems. Rated into the math track's area buckets."""
 
     argument = "argument"
-    """Argument patterns and fallacies -- principal-agent, tragedy of the
-    commons, base-rate neglect. Rated into the investigate track."""
+    """Argument patterns and fallacies. The deck was removed with the politics
+    tab (2026-12-19); its cards and draws stay in the table as history, and
+    nothing draws from it now."""
 
 
 class DayMode(StrEnum):

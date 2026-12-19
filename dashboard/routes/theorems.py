@@ -1,4 +1,4 @@
-"""Theorem and argument-pattern recall: today's card, adding one, the scratch
+"""Theorem recall: today's card, adding one, the scratch
 file in the editor, and grading a recall.
 """
 
@@ -11,16 +11,13 @@ from typing import Any
 
 from fastapi import APIRouter, WebSocket
 
-from .. import content, logs, scoring, scratch, state
+from .. import content, scoring, scratch, state
 from ..config import Settings
 from ..db import Repository
-from ..db.repository import ARGUMENT_AREA
 from ..deps import Cfg, Repo, Today
 from ..models import api
 from ..models.common import Deck
 from .editor import serve_editor
-
-log = logs.get(__name__)
 
 
 def _draw_card(
@@ -44,9 +41,8 @@ def _draw_card(
 
     Everything after that is `scoring.draw_weight` over the active deck.
 
-    `deck` is a parameter rather than two copies of this function: the argument
-    deck wants the identical scheduler, and the recency curve is the one piece
-    of this feature that has already been tuned once.
+    `deck` is a parameter because the `theorem_draw` table is keyed on it; the
+    math deck is the only one drawn from now.
     """
     if repo.draw(date, deck) is not None:
         return
@@ -111,8 +107,7 @@ def theorem_new(cfg: Cfg, repo: Repo, body: api.TheoremNewRequest) -> api.Theore
 # `scratch` reads it back when the editor exits. Nothing here grades
 # anything and nothing here is submitted: the file is a form of the two
 # boxes, not a document, and `/api/theorem/recall` below is still the only
-# way an answer is handed in. That is the difference from the investigation
-# write-up, where the file *is* the work.
+# way an answer is handed in.
 
 
 def _theorem_scratch_file(cfg: Settings, repo: Repository, date: dt.date) -> tuple[Path, Any]:
@@ -135,8 +130,7 @@ def _theorem_scratch_file(cfg: Settings, repo: Repository, date: dt.date) -> tup
 def theorem_open(cfg: Cfg, repo: Repo, body: api.TheoremOpenRequest) -> api.TheoremScratch:
     """Seed the file from the boxes, before the terminal attaches to it.
 
-    Separate from the websocket for the same reason the investigation's
-    open is: the file is on disk whether or not an editor can start, so a
+    Separate from the websocket because the file is on disk whether or not an editor can start, so a
     machine without `nvim` loses the panel's terminal and nothing else --
     the path comes back either way and a real terminal still works.
     """
@@ -162,8 +156,7 @@ def theorem_scratch(cfg: Cfg, repo: Repo, date: Today) -> api.TheoremScratch:
 
     A read, and only a read -- the panel puts what comes back in the
     textareas and the submit button is still a submit button. Writing in
-    the editor is therefore never the same act as handing in, which is the
-    rule the investigation's "read it back" exists to keep too.
+    the editor is therefore never the same act as handing in.
     """
     path, _ = _theorem_scratch_file(cfg, repo, date)
     explanation, application = scratch.read_file(path)
@@ -238,85 +231,3 @@ def theorem_recall(cfg: Cfg, repo: Repo, body: api.TheoremRecallRequest) -> api.
 def theorem_archive(repo: Repo, body: api.TheoremArchiveRequest) -> api.TheoremsPanel:
     repo.set_archived(body.card_id, body.archived)
     return state.theorems_panel(repo, body.date)
-
-
-# -- argument patterns -------------------------------------------------
-#
-# The theorem deck's machinery pointed at a second deck. The routes are
-# separate rather than a `deck` parameter on the theorem ones because they
-# return different payloads and because a client that could pass the deck
-# in could pass the wrong one -- and the wrong one here means a pattern
-# recall moving a math area rating.
-
-
-@router.get("/api/pattern/today")
-def pattern_today(cfg: Cfg, repo: Repo, date: Today) -> api.PatternsPanel:
-    """Today's pattern, drawn on first ask and fixed from then on.
-
-    A GET that writes, exactly as `/api/theorem/today` is, and for the
-    identical reason: the draw is the act of surfacing, and surfacing has
-    to be idempotent per day or a reload rerolls it.
-    """
-    _draw_card(cfg, repo, date, Deck.argument)
-    return state.patterns_panel(repo, date)
-
-
-@router.post("/api/pattern/add")
-def pattern_add(cfg: Cfg, repo: Repo, body: api.PatternAddRequest) -> api.PatternsPanel:
-    """Add a card by name, generating its statement.
-
-    A name already in the deck is a no-op rather than a second card and a
-    second generation: the usual way this is reached is pressing a button
-    beside a pattern the ballot named, and the same pattern gets named on
-    plenty of nights.
-    """
-    existing = repo.card_named(body.prompt, Deck.argument)
-    if existing is None:
-        card = content.pattern_from_prompt(cfg, body.date, body.prompt)
-        if repo.card_named(card.name, Deck.argument) is None:
-            repo.add_card(card)
-        else:
-            # The generation resolved a phrase to a card already held --
-            # "the commons thing" to "Tragedy of the commons". Paid for,
-            # and worth it: the alternative is a duplicate in the rotation.
-            log.info("%r resolved to %r, already in the deck", body.prompt, card.name)
-    return state.patterns_panel(repo, body.date)
-
-
-@router.post("/api/pattern/recall")
-def pattern_recall(cfg: Cfg, repo: Repo, body: api.PatternRecallRequest) -> api.PatternsPanel:
-    """Grade a written recall, and let it move the pattern rating.
-
-    The grading happens before the transaction, as `/api/theorem/recall`
-    does: it is a network call of a few seconds, and holding SQLite's write
-    lock across one would block every other write in the app for its
-    duration. The double-submit guard is in the UPDATE's WHERE clause.
-    """
-    drawn = repo.draw(body.date, Deck.argument)
-    if drawn is None:
-        raise LookupError(f"no pattern drawn on {body.date}")
-    if drawn.explained is not None:
-        raise ValueError(f"the pattern drawn on {body.date} was already graded")
-
-    card = repo.card(drawn.card_id)
-    if card is None:
-        raise LookupError(f"pattern card {drawn.card_id} is missing")
-
-    grade = content.grade_pattern(cfg, body.date, card, body.explanation, body.application)
-    repo.record_recall(
-        body.date,
-        explanation=body.explanation,
-        application=body.application,
-        grade=grade,
-        # Fixed, not chosen: a pattern applies everywhere, so there is no
-        # issue it belongs to and nothing for the grader to pick.
-        area=ARGUMENT_AREA,
-        deck=Deck.argument,
-    )
-    return state.patterns_panel(repo, body.date)
-
-
-@router.post("/api/pattern/archive")
-def pattern_archive(repo: Repo, body: api.PatternArchiveRequest) -> api.PatternsPanel:
-    repo.set_archived(body.card_id, body.archived)
-    return state.patterns_panel(repo, body.date)

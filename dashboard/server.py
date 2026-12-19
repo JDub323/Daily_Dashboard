@@ -36,7 +36,6 @@ from . import (
     athlete,
     feel,
     garmin,
-    investigate,
     logs,
     routes,
     webauthn,
@@ -154,14 +153,6 @@ def _register_errors(app: FastAPI) -> None:
     def _content(request: Request, exc: ContentError) -> JSONResponse:
         log.exception("%s: unusable generated content", request.url.path)
         return JSONResponse({"error": str(exc)}, status_code=502)
-
-    @app.exception_handler(investigate.InvestigateError)
-    def _ballot(request: Request, exc: investigate.InvestigateError) -> JSONResponse:
-        # 400, not 502: nothing upstream failed. A ballot that will not parse is
-        # a paste that went wrong, and the message says which way -- so it is
-        # logged at info without a traceback, like the other client mistakes.
-        log.info("%s: unusable ballot: %s", request.url.path, exc)
-        return JSONResponse({"error": str(exc)}, status_code=400)
 
     @app.exception_handler(garmin.GarminError)
     def _garmin(request: Request, exc: garmin.GarminError) -> JSONResponse:

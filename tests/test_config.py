@@ -81,13 +81,6 @@ def test_an_empty_anchor_table_is_rejected(tmp_path):
         load_settings(write(tmp_path, body))
 
 
-def test_a_non_http_feed_url_is_rejected(tmp_path):
-    with pytest.raises(ValidationError):
-        load_settings(
-            write(tmp_path, MINIMAL + '\n[news]\nfeeds = [{cat="x", url="file:///etc/passwd"}]\n')
-        )
-
-
 def test_a_missing_file_says_so(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_settings(tmp_path / "nope.toml")
