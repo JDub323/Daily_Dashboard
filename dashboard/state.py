@@ -599,18 +599,13 @@ def papers_panel(repo: Repository, today: dt.date) -> api.PapersPanel:
     )
 
 
-DAYLOG_LIMIT = 180
-"""Day logs sent to the history modal. Six months, which is as far back as
-"what was I doing then" reaches before it becomes a different question."""
-
-
 def history(cfg: Settings, repo: Repository) -> api.HistoryResponse:
-    """The retrospective view: per-area elo lines and the day-log archive.
+    """The retrospective view: per-area elo lines.
 
     Undated, unlike almost everything else here, and that is not an oversight.
-    Nothing in it is relative to today -- a rating trajectory and a pile of
-    dated log entries mean the same thing whichever day you open them on, so
-    there is no "today" for the browser to be the authority on.
+    Nothing in it is relative to today -- a rating trajectory means the same
+    thing whichever day you open it on, so there is no "today" for the browser
+    to be the authority on.
 
     Areas with no measured results are dropped rather than drawn flat. A line
     through a rating that was only ever the pooled figure standing in would
@@ -627,10 +622,6 @@ def history(cfg: Settings, repo: Repository) -> api.HistoryResponse:
         # Strongest first, matching the panel strip's order so the two surfaces
         # agree about which area is which.
         areas=sorted(areas, key=lambda a: -a.points[-1][1]),
-        daylogs=[
-            api.DayLogEntry(date=entry.date, text=entry.text)
-            for entry in repo.daylogs(DAYLOG_LIMIT)
-        ],
     )
 
 
@@ -1037,7 +1028,6 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         theorems=theorems_panel(repo, today),
         papers=papers_panel(repo, today),
         health=health_panel(cfg, repo, today),
-        daylog=repo.daylog(today),
         completion=repo.completions(),
         perfect_day_streak=scoring.streak(repo.perfect_days(), today),
     )

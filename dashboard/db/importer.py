@@ -270,10 +270,6 @@ def import_state(repo: Repository, state: dict, problems: list[dict]) -> ImportR
             repo.log_health(metric, _date(e["date"]), e["v"])
             rep.count("health_entry")
 
-    for date_str, text in state.get("daylog", {}).items():
-        repo.set_daylog(_date(date_str), text)
-        rep.count("daylog")
-
     for date_str, c in state.get("completion", {}).items():
         repo.set_completion(_date(date_str), c["done"], c["total"])
         rep.count("day_completion")
@@ -363,9 +359,6 @@ def verify(repo: Repository, state: dict, problems: list[dict], rep: ImportRepor
         got = next((x for x in repo.completions() if x.date.isoformat() == date_str), None)
         eq(f"completion {date_str} done", got.done if got else None, c["done"])
         eq(f"completion {date_str} pct", round(got.pct, 6) if got else None, round(c["pct"], 6))
-
-    for date_str, text in state.get("daylog", {}).items():
-        eq(f"daylog {date_str}", repo.daylog(_date(date_str)), text)
 
     return rep
 

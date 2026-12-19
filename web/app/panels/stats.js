@@ -12,9 +12,9 @@
 // cost sit with it.
 //
 // The two deeper reads that used to sit below it are both gone: the day-log
-// archive is a modal off the log cell (`modals/daylogs.js`), and the per-area
-// elo chart went with every other rating chart in the app. `/api/history` still
-// serves both halves; only the day logs are read now.
+// archive went with the day log, and the per-area elo chart went with every
+// other rating chart in the app. `/api/history` still serves the elo half, and
+// nothing here reads it.
 
 import * as api from "../api.js";
 import { el } from "../dom.js";

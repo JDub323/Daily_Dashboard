@@ -102,6 +102,8 @@ STATE = {
             }
         ]
     },
+    # The day log is no longer imported; the key stays to prove a legacy file
+    # carrying it still imports cleanly.
     "daylog": {"2026-07-25": "shipped something"},
     "papers": {
         "current": {

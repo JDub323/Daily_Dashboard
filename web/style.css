@@ -232,7 +232,7 @@ body::before {
    all want every pixel; so the cap goes on the blocks that hold sentences and
    nothing else. Everything not named here keeps the full width by default. */
 .statement, .prompt, .paper-statement, .paper-prompt, .paper-solution,
-.trick-prompt, .trick-solution, .sentence, .motion, .daylog-text,
+.trick-prompt, .trick-solution, .sentence, .motion,
 .paper-idea, .recall-box, .hints > div, ul.clean li {
   max-width: var(--measure-text);
 }
@@ -636,8 +636,6 @@ kbd { font: inherit; font-size: var(--t-meta); border: 1px solid var(--border); 
 .hm-4 { background: var(--gold); border-color: transparent; }
 /* Days that have not happened yet are absent, not empty. */
 .hm-future { background: transparent; border-color: transparent; }
-.daylog-text { margin: var(--s1) 0 0; }
-.archive-item .daylog-text { color: var(--fg); }
 
 /* ---- modal ---- */
 #modal-overlay { position: fixed; inset: 0; background: rgba(4,6,10,.72);

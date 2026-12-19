@@ -83,7 +83,6 @@ function state(pings) {
     investigate: { today: null, day: null },
     patterns: { recalled: null, deck_size: 0 },
     papers: { surfaced: null },
-    daylog: null,
     health: {
       series: [], readiness_today: null, meals_today: [], sessions_today: [], plan: null,
       feel: { pings },

@@ -1350,11 +1350,6 @@ class CampBreak(Base):
     reason: str = Field(min_length=1, max_length=200)
 
 
-class DayLog(Base):
-    date: dt.date
-    text: str = Field(max_length=2000)
-
-
 class DayCompletion(Base):
     date: dt.date
     done: int = Field(ge=0)

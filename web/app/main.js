@@ -14,14 +14,12 @@ import { renderChips } from "./chips.js";
 import { gatherDailies } from "./daily.js";
 import { $ } from "./dom.js";
 import { initKeys } from "./keys.js";
-import { invalidateHistory } from "./modals/daylogs.js";
 import { invalidateTrickArchive } from "./modals/tricks.js";
 import { focusedPanel, initNav, resetToTab } from "./nav.js";
 import { checkNudges, clearNudges, initNudges } from "./nudges.js";
 import { mountAll, refreshLive, register, rerender, rerenderAll, resetCollapse } from "./panel.js";
 import calendar from "./panels/calendar.js";
 import chess from "./panels/chess.js";
-import daylog from "./panels/daylog.js";
 import deck from "./panels/deck.js";
 import health from "./panels/health.js";
 import fighter from "./panels/fighter.js";
@@ -78,9 +76,6 @@ const WATCHES = {
   health: ["health"],
 };
 
-/** Store keys whose writes make the cached /api/history fetch stale. */
-const HISTORY_KEYS = ["math", "chess", "daylog"];
-
 /**
  * The panel set, in the order each tab lays them out.
  *
@@ -116,12 +111,11 @@ const PANELS = [
   // the frame both are read against.
   investigate, patterns, politics,
   // dailies — no hero: the two vocabulary cells lead as a pair, then the chess
-  // puzzle across a row, then the day's line about itself across a whole row,
-  // and the article across the bottom.
+  // puzzle across a row, and the article across the bottom.
   //
   // `metrics` is gone from here, and so are the Wordle/Pokedoku panel it
-  // counted and the piano: none had been touched in months.
-  spelling, word, chess, daylog, reading,
+  // counted, the piano and the day log: none had been touched in months.
+  spelling, word, chess, reading,
   // markets — the portfolio is the hero; the movements list is the frame it
   // is read against.
   portfolio, markets, finance,
@@ -212,7 +206,6 @@ async function rollOver() {
   // busy line rather than showing a button for the second it takes the answer
   // to arrive. This is also the retry for a gather that failed yesterday.
   if (!paused()) gatherDailies();
-  invalidateHistory();
   invalidateTrickArchive();
   resetCollapse();
   rerenderAll();
@@ -347,7 +340,6 @@ async function boot() {
     // this line is what turns it into "lunch is not logged" being struck out
     // on the shelf rather than sitting there being wrong until it is dismissed.
     checkNudges();
-    if (keys.some((key) => HISTORY_KEYS.includes(key))) invalidateHistory();
     // The archive caches past sets for the session, and today's row is one of
     // them the moment the set is marked.
     if (keys.includes("tricks")) invalidateTrickArchive();

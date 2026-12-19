@@ -1,8 +1,8 @@
 // Word of the day: Claude picks one, you write sentences, Claude grades them.
 //
 // On the home tab rather than with math. It is vocabulary, not problem
-// solving, and the thing it actually has in common with the heatmap and the
-// day log is that it is part of the morning rather than part of a subject.
+// solving, and the thing it actually has in common with the heatmap is that it
+// is part of the morning rather than part of a subject.
 
 import * as api from "../api.js";
 import { opener } from "../daily.js";

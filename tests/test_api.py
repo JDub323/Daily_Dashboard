@@ -886,11 +886,6 @@ def test_completion_rejects_more_done_than_total(client):
     assert "cannot exceed total" in response.text
 
 
-def test_the_daylog_round_trips(client):
-    client.post("/api/daylog", json={"date": DATE, "text": "shipped the rewrite"})
-    assert client.get("/api/state", params={"date": DATE}).json()["daylog"] == "shipped the rewrite"
-
-
 def _no_gcalcli(monkeypatch, writable=("Special Events", "Tests", "Homework")):
     """Stub the two gcalcli reads the quick-add path makes, and capture the write."""
     written: dict = {}
@@ -1625,14 +1620,7 @@ def test_spend_survives_a_corrupt_log(client, settings):
 
 def test_history_is_empty_but_well_formed_with_no_data(client):
     body = client.get("/api/history").json()
-    assert body == {"areas": [], "daylogs": []}
-
-
-def test_history_returns_day_logs_newest_first(client, repo):
-    repo.set_daylog(TODAY - dt.timedelta(days=2), "older")
-    repo.set_daylog(TODAY, "newer")
-    body = client.get("/api/history").json()
-    assert [e["text"] for e in body["daylogs"]] == ["newer", "older"]
+    assert body == {"areas": []}
 
 
 def test_history_plots_only_areas_with_measured_results(client, repo, settings):

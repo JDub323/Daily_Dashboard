@@ -1,6 +1,6 @@
 """The routes about the dashboard itself: which process is answering, the
-restart control, the boot payload, and the small dated writes (usage, the day
-log, completion) that belong to no one panel.
+restart control, the boot payload, and the small dated writes (usage,
+completion) that belong to no one panel.
 """
 
 from __future__ import annotations
@@ -243,7 +243,8 @@ def spend_summary(cfg: Cfg, repo: Repo, date: Today) -> api.SpendResponse:
 
 @router.get("/api/history")
 def history(cfg: Cfg, repo: Repo) -> api.HistoryResponse:
-    """Per-area elo trajectories and the day-log archive.
+    """Per-area elo trajectories. Nothing in the browser reads them now; the
+    day-log archive that was the other half of this response is gone.
 
     The one GET in this app with no `date` parameter. Nothing it returns is
     relative to today, so asking the browser for a day it would not use
@@ -305,11 +306,6 @@ def usage_add(cfg: Cfg, body: api.UsageRequest) -> api.UsageReply:
     """The phone's screen-open counts. See `dashboard/usage.py`."""
     return api.UsageReply(usage_days=usage.merge(cfg.path("usage"), body.days))
 
-
-@router.post("/api/daylog")
-def daylog(repo: Repo, body: api.DayLogRequest) -> dict[str, bool]:
-    repo.set_daylog(body.date, body.text)
-    return {"ok": True}
 
 
 @router.post("/api/completion")

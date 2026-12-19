@@ -883,17 +883,6 @@ class Repository:
             (_iso(since), _iso(until)),
         ).fetchone()[0]
 
-    def daylogs(self, limit: int = 180) -> list[d.DayLog]:
-        """Every day log, newest first.
-
-        `daylog(today)` was the only read path in the app: months of writing
-        into a box that nothing would ever show back. This is the other half.
-        """
-        rows = self.conn.execute(
-            "SELECT date, text FROM daylog ORDER BY date DESC LIMIT ?", (limit,)
-        ).fetchall()
-        return [d.DayLog(**dict(r)) for r in rows]
-
     def unmarked_math_dates(self, before: dt.date) -> list[dt.date]:
         """Days whose problem was drawn, never marked, and are now over.
 
@@ -3697,17 +3686,6 @@ class Repository:
     def drop_push_subscription(self, endpoint: str) -> None:
         """A phone that has gone -- the push service answered 404 or 410."""
         self.conn.execute("DELETE FROM push_subscription WHERE endpoint = ?", (endpoint,))
-
-    def daylog(self, date: dt.date) -> str | None:
-        row = self.conn.execute("SELECT text FROM daylog WHERE date = ?", (_iso(date),)).fetchone()
-        return row[0] if row else None
-
-    def set_daylog(self, date: dt.date, text: str) -> None:
-        self.conn.execute(
-            "INSERT INTO daylog (date, text) VALUES (?, ?) "
-            "ON CONFLICT (date) DO UPDATE SET text = excluded.text",
-            (_iso(date), text),
-        )
 
     def set_completion(
         self, date: dt.date, done: int, total: int, bonus: int = 0

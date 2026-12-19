@@ -62,7 +62,7 @@
 //
 // The weights are a judgement call and meant to be edited. The rule they follow
 // is minutes-and-attention, not importance: the ballot is an evening, the chess
-// puzzle and the word are a real sitting each, and a day log is one line.
+// puzzle and the word are a real sitting each, and a feel ping is one tap.
 
 import { squareMeals } from "./logs.js";
 
@@ -308,7 +308,6 @@ export function dayTasks(s) {
       panel: "reading",
       points: 2,
     },
-    { id: "log", label: "day log", done: Boolean(s.daylog), panel: "log", points: 1 },
     // The feel pings, a point each. The log exists to be correlated, and a log
     // answered only on bad afternoons has no baseline to correlate against —
     // so answering on the fine ones is the part worth paying for. A window

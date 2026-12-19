@@ -1120,10 +1120,6 @@ class CampResumeRequest(DateBody):
     is which break they act on."""
 
 
-class DayLogRequest(DateBody):
-    text: str = Field(max_length=2000)
-
-
 class CompletionRequest(DateBody):
     done: int = Field(ge=0)
     total: int = Field(gt=0)
@@ -2364,7 +2360,6 @@ class DashboardState(Base):
     theorems: TheoremsPanel
     papers: PapersPanel
     health: HealthPanel = Field(default_factory=HealthPanel)
-    daylog: str | None = None
     completion: list[DayCompletion] = Field(default_factory=list)
     perfect_day_streak: int = 0
 
@@ -2447,11 +2442,6 @@ class AreaSeries(Base):
     events: int
 
 
-class DayLogEntry(Base):
-    date: dt.date
-    text: str
-
-
 class HistoryResponse(Base):
     """Everything backward-looking that is not already in the boot payload.
 
@@ -2461,7 +2451,6 @@ class HistoryResponse(Base):
     """
 
     areas: list[AreaSeries] = Field(default_factory=list)
-    daylogs: list[DayLogEntry] = Field(default_factory=list)
 
 
 class WordCheckResponse(Base):
