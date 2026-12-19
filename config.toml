@@ -843,16 +843,6 @@ name = "Slippery slope, valid and invalid"
 topic = "reasoning"
 statement = "Valid when a mechanism carries you down the slope — a precedent, an incentive, an institution. Invalid when the slope is asserted. Always ask for the step, not the destination."
 
-[arxiv]
-cache_seconds = 3600
-max_results = 20
-query = """
-(cat:cs.AI OR cat:cs.LG OR cat:cs.CL) AND (abs:"language model" OR abs:JEPA OR \
-abs:"joint embedding" OR abs:"game playing" OR abs:poker OR \
-abs:"imperfect information" OR abs:"branching factor" OR \
-abs:"reinforcement learning" AND abs:game)\
-"""
-
 # Hand-curated theorem lists + free textbook links, so the LLM never has to
 # regenerate them. Unknown topics get generated once and cached in SQLite.
 [topic_library."generating functions"]

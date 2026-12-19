@@ -80,9 +80,8 @@ router = APIRouter()
 def theorem_today(cfg: Cfg, repo: Repo, date: Today) -> api.TheoremsPanel:
     """Today's theorem, drawn on first ask and fixed from then on.
 
-    A GET that writes, like `/api/papers/today` and for the same reason:
-    the draw is the act of surfacing, and surfacing has to be idempotent
-    per day or a reload rerolls it.
+    A GET that writes, because the draw is the act of surfacing, and
+    surfacing has to be idempotent per day or a reload rerolls it.
 
     It is also why the draw does not happen at boot. A day you never
     opened the dashboard is a day no theorem appeared -- so it does not

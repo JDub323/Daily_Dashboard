@@ -263,18 +263,6 @@ class ChessOutcome(StrEnum):
     failed = "failed"
 
 
-class PaperStatus(StrEnum):
-    surfaced = "surfaced"
-    """Today's triage candidate, not yet acted on."""
-
-    queued = "queued"
-    read = "read"
-    skipped = "skipped"
-
-    cleared = "cleared"
-    """Was in the queue, since read out of it."""
-
-
 class HealthMetric(StrEnum):
     """The daily scalars -- one number per metric per day.
 

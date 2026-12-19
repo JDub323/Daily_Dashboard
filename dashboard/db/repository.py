@@ -42,7 +42,6 @@ from ..models.common import (
     ModKind,
     NapAfter,
     NapSleep,
-    PaperStatus,
     PhotoState,
     ProblemKind,
     Provenance,
@@ -2017,8 +2016,6 @@ class Repository:
         ).fetchall()
         return {r[0]: (r[1], r[2]) for r in rows}
 
-    # -- papers -------------------------------------------------------------
-
     # -- seen links ---------------------------------------------------------
 
     def seen_links(self, since: dt.date, before: dt.date | None = None) -> set[str]:
@@ -2064,100 +2061,6 @@ class Repository:
         table would otherwise grow forever to answer a 30-day question."""
         cur = self.conn.execute("DELETE FROM seen_link WHERE last_seen < ?", (_iso(before),))
         return cur.rowcount
-
-    # -- papers -------------------------------------------------------------
-
-    def paper_links(self) -> set[str]:
-        """Every arXiv link ever surfaced, queued or triaged."""
-        return {r[0] for r in self.conn.execute("SELECT link FROM paper")}
-
-    def paper_by_link(self, link: str) -> d.Paper | None:
-        row = self.conn.execute("SELECT * FROM paper WHERE link = ?", (link,)).fetchone()
-        return d.Paper(**dict(row)) if row else None
-
-    def add_paper(self, paper: d.Paper) -> d.Paper:
-        row = self.conn.execute(
-            "INSERT INTO paper "
-            "(title, link, summary, published, status, surfaced_on, added, queue_pos) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
-            (
-                paper.title,
-                str(paper.link),
-                paper.summary,
-                _iso(paper.published),
-                PaperStatus(paper.status).value,
-                _iso(paper.surfaced_on),
-                _iso(paper.added),
-                paper.queue_pos,
-            ),
-        ).fetchone()
-        return d.Paper(**dict(row))
-
-    def surfaced_paper(self, on: dt.date) -> d.Paper | None:
-        row = self.conn.execute(
-            "SELECT * FROM paper WHERE surfaced_on = ? ORDER BY id DESC LIMIT 1", (_iso(on),)
-        ).fetchone()
-        return d.Paper(**dict(row)) if row else None
-
-    def paper(self, paper_id: int) -> d.Paper | None:
-        row = self.conn.execute("SELECT * FROM paper WHERE id = ?", (paper_id,)).fetchone()
-        return d.Paper(**dict(row)) if row else None
-
-    def queue(self) -> list[d.Paper]:
-        rows = self.conn.execute(
-            "SELECT * FROM paper WHERE status = 'queued' ORDER BY queue_pos, id"
-        ).fetchall()
-        return [d.Paper(**dict(r)) for r in rows]
-
-    def cleared_count(self) -> int:
-        return self.conn.execute("SELECT COUNT(*) FROM paper WHERE status = 'cleared'").fetchone()[
-            0
-        ]
-
-    def next_queue_pos(self) -> int:
-        row = self.conn.execute(
-            "SELECT COALESCE(MAX(queue_pos), -1) + 1 FROM paper WHERE status = 'queued'"
-        ).fetchone()
-        return row[0]
-
-    def set_paper_status(
-        self, paper_id: int, status: PaperStatus, queue_pos: int | None = None
-    ) -> d.Paper:
-        row = self.conn.execute(
-            "UPDATE paper SET status = ?, queue_pos = ? WHERE id = ? RETURNING *",
-            (PaperStatus(status).value, queue_pos, paper_id),
-        ).fetchone()
-        if row is None:
-            raise LookupError(f"no paper {paper_id}")
-        return d.Paper(**dict(row))
-
-    def promote_in_queue(self, paper_id: int) -> None:
-        """Swap a queued paper with the one above it.
-
-        Both writes in one transaction: the old client spliced a JS array and
-        saved the whole subtree, so an interleaved save from a second tab
-        could persist half a swap.
-        """
-        with transaction(self.conn):
-            ids = [
-                r[0]
-                for r in self.conn.execute(
-                    "SELECT id FROM paper WHERE status = 'queued' ORDER BY queue_pos, id"
-                )
-            ]
-            if paper_id not in ids:
-                raise LookupError(f"paper {paper_id} is not queued")
-            i = ids.index(paper_id)
-            if i == 0:
-                return
-            ids[i - 1], ids[i] = ids[i], ids[i - 1]
-            # Renumber the whole queue rather than swapping two values:
-            # queue_pos has no uniqueness constraint, so a queue that ever
-            # acquired duplicate positions would make a pairwise swap a no-op.
-            self.conn.executemany(
-                "UPDATE paper SET queue_pos = ? WHERE id = ?",
-                [(pos, pid) for pos, pid in enumerate(ids)],
-            )
 
     # -- health / log / completion -----------------------------------------
 

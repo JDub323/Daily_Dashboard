@@ -77,7 +77,6 @@ from .domain import (
     Macros,
     MathProblem,
     MealLog,
-    Paper,
     PlanGroup,
     PlateItem,
     PracticeNote,
@@ -232,23 +231,6 @@ class CalendarAddRequest(Base):
     Set only when the user cycled the target away from the prediction, which
     is exactly the signal worth learning from -- the route records it.
     """
-
-
-class PaperTriageRequest(DateBody):
-    mark: str = Field(pattern=r"^(read|queued|skipped)$")
-
-
-class PaperQueueRequest(DateBody):
-    url: Url
-    """Was a free-form string interpolated into an href. `javascript:` in the
-    paste box executed; it now fails validation."""
-
-    title: str | None = None
-
-
-class PaperQueueActionRequest(DateBody):
-    paper_id: int
-    action: str = Field(pattern=r"^(up|read|drop)$")
 
 
 class PatternAddRequest(DateBody):
@@ -1298,12 +1280,6 @@ class ChessPanel(Base):
     themes: list[str] = Field(default_factory=list)
     status: str = "open"
     score: Score | None = None
-
-
-class PapersPanel(Base):
-    surfaced: Paper | None = None
-    queue: list[Paper] = Field(default_factory=list)
-    cleared_count: int = 0
 
 
 class TheoremWritten(Base):
@@ -2358,7 +2334,6 @@ class DashboardState(Base):
     tricks: TricksPanel
     word: WordOfDay | None = None
     theorems: TheoremsPanel
-    papers: PapersPanel
     health: HealthPanel = Field(default_factory=HealthPanel)
     completion: list[DayCompletion] = Field(default_factory=list)
     perfect_day_streak: int = 0

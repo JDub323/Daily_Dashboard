@@ -33,7 +33,6 @@ from .common import (
     ModKind,
     NapAfter,
     NapSleep,
-    PaperStatus,
     PhotoState,
     ProblemKind,
     Provenance,
@@ -607,28 +606,6 @@ class RubricItem(Base):
     score: int = Field(ge=0, le=2)
 
     note: str = ""
-
-
-# --- papers ----------------------------------------------------------------
-
-
-class Paper(Base):
-    """One table replacing current/queue/archive -- three states of one
-    entity, previously moved between three lists by hand-rolled splicing."""
-
-    id: int | None = None
-    title: str
-    link: Url
-    summary: str | None = None
-    published: dt.date | None = None
-
-    status: PaperStatus
-    surfaced_on: dt.date | None = None
-    """Set when arXiv served this as the day's triage candidate."""
-
-    added: dt.date
-    queue_pos: int | None = Field(default=None, ge=0)
-    """Ordering within the queue; NULL when not queued."""
 
 
 # --- misc daily ------------------------------------------------------------

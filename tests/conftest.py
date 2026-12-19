@@ -52,10 +52,6 @@ def settings(tmp_path) -> Settings:
                     # here, and these hold hours of typing. A suite run must
                     # not be able to touch the real write-ups.
                     "investigations": str(tmp_path / "investigations"),
-                    # Absent by default, like the real one may be. A test that
-                    # wants a profile writes it here -- pointing at the real
-                    # path let a test create interests.md in the project root.
-                    "interests": str(tmp_path / "interests.md"),
                     # The committed shape, never the real file: athlete.toml
                     # is gitignored and holds weight and injury history, and a
                     # suite that read it would pass in one checkout and fail in

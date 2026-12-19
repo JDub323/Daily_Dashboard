@@ -92,10 +92,6 @@ class PathSettings(Base):
     git -- unlike `problems.json`, nothing ever appends to this, so it stays
     hand-editable without churning."""
 
-    interests: str = "interests.md"
-    """What you want to read, in your own words. Optional -- absent means the
-    arXiv candidate stays in arXiv's own order. See `dashboard/interests.py`."""
-
     rounds: str = "rounds.toml"
     """The round cards: drafted boxing workouts, one focus per round, and any
     timings beyond the bouts'. Hand-edited, read-only, tracked -- the cards are
@@ -1191,12 +1187,6 @@ class NewsSettings(Base):
     """
 
 
-class ArxivSettings(Base):
-    cache_seconds: int = Field(default=3600, ge=0)
-    max_results: int = Field(default=20, ge=1)
-    query: str
-
-
 class TopicEntry(Base):
     """A hand-curated entry in [topic_library]. Same shape as `TopicInfo`
     minus the topic name, which is the table key."""
@@ -1244,7 +1234,6 @@ class Settings(Base):
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
     news: NewsSettings = Field(default_factory=NewsSettings)
-    arxiv: ArxivSettings
     topic_library: dict[str, TopicEntry] = Field(default_factory=dict)
 
     root: Path = Field(default_factory=project_root, exclude=True)

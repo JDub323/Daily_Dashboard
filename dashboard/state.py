@@ -591,14 +591,6 @@ def investigate_panel(
     )
 
 
-def papers_panel(repo: Repository, today: dt.date) -> api.PapersPanel:
-    return api.PapersPanel(
-        surfaced=repo.surfaced_paper(today),
-        queue=repo.queue(),
-        cleared_count=repo.cleared_count(),
-    )
-
-
 def history(cfg: Settings, repo: Repository) -> api.HistoryResponse:
     """The retrospective view: per-area elo lines.
 
@@ -1026,7 +1018,6 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         tricks=tricks_panel(cfg, repo, today),
         word=repo.word(today),
         theorems=theorems_panel(repo, today),
-        papers=papers_panel(repo, today),
         health=health_panel(cfg, repo, today),
         completion=repo.completions(),
         perfect_day_streak=scoring.streak(repo.perfect_days(), today),

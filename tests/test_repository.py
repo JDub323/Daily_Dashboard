@@ -21,7 +21,6 @@ from dashboard.models.common import (
     EntrySource,
     HealthMetric,
     MathOutcome,
-    PaperStatus,
     Provenance,
     SessionKind,
     Track,
@@ -355,49 +354,9 @@ def test_the_schema_rejects_a_win_with_no_guess_count(db):
 # --- papers ----------------------------------------------------------------
 
 
-def paper(repo, title, status=PaperStatus.queued, pos=0):
-    return repo.add_paper(
-        d.Paper(
-            title=title,
-            link=f"https://arxiv.org/abs/{title}",
-            status=status,
-            added=TODAY,
-            queue_pos=pos if status is PaperStatus.queued else None,
-        )
-    )
-
-
-def test_promoting_swaps_with_the_item_above(repo):
-    a = paper(repo, "a", pos=0)
-    b = paper(repo, "b", pos=1)
-    repo.promote_in_queue(b.id)
-    assert [p.id for p in repo.queue()] == [b.id, a.id]
-
-
-def test_promoting_the_top_item_is_a_no_op(repo):
-    a = paper(repo, "a", pos=0)
-    paper(repo, "b", pos=1)
-    repo.promote_in_queue(a.id)
-    assert [p.title for p in repo.queue()] == ["a", "b"]
-
-
-def test_promoting_renumbers_a_queue_with_duplicate_positions(repo):
-    """queue_pos has no uniqueness constraint, so a pairwise swap would be a
-    no-op on a queue that ever acquired duplicates."""
-    a = paper(repo, "a", pos=0)
-    b = paper(repo, "b", pos=0)
-    repo.promote_in_queue(b.id)
-    assert [p.id for p in repo.queue()] == [b.id, a.id]
-    assert [p.queue_pos for p in repo.queue()] == [0, 1]
-
-
-def test_promoting_something_not_queued_raises(repo):
-    read = paper(repo, "done", status=PaperStatus.read)
-    with pytest.raises(LookupError):
-        repo.promote_in_queue(read.id)
-
-
 def test_the_schema_ties_queue_pos_to_the_queued_status(db):
+    """The arXiv panel is gone but the table stays as history, and so does
+    the constraint that kept it consistent."""
     with pytest.raises(Exception, match="CHECK constraint failed"):
         db.conn.execute(
             "INSERT INTO paper (title, link, status, added, queue_pos) "

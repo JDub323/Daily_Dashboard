@@ -2,9 +2,9 @@
 //
 // Two levels, on vim's own distinction between moving between windows and
 // moving inside one. A flat "next focusable thing in the document" cursor was
-// the obvious first design and it is unusable here — the reading panel alone
-// has a dozen links and four buttons, so getting from it to the panel below
-// would be twenty keystrokes.
+// the obvious first design and it is unusable here — one panel can hold a
+// dozen links and four buttons, so getting from it to the panel below would
+// be twenty keystrokes.
 //
 //   panel mode (default)  h/j/k/l move between panels, geometrically.
 //                         Enter presses the panel's only button, or descends.

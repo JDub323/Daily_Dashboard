@@ -29,7 +29,6 @@ import math from "./panels/math.js";
 import { finance, politics } from "./panels/news.js";
 import patterns from "./panels/patterns.js";
 import portfolio from "./panels/portfolio.js";
-import reading from "./panels/reading.js";
 import spelling from "./panels/spelling.js";
 import { activity } from "./panels/stats.js";
 import theorem from "./panels/theorem.js";
@@ -111,11 +110,12 @@ const PANELS = [
   // the frame both are read against.
   investigate, patterns, politics,
   // dailies — no hero: the two vocabulary cells lead as a pair, then the chess
-  // puzzle across a row, and the article across the bottom.
+  // puzzle across the row under them.
   //
   // `metrics` is gone from here, and so are the Wordle/Pokedoku panel it
-  // counted, the piano and the day log: none had been touched in months.
-  spelling, word, chess, reading,
+  // counted, the piano, the day log and the arXiv article: none had been
+  // touched in months.
+  spelling, word, chess,
   // markets — the portfolio is the hero; the movements list is the frame it
   // is read against.
   portfolio, markets, finance,

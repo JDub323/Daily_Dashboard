@@ -102,8 +102,8 @@ STATE = {
             }
         ]
     },
-    # The day log is no longer imported; the key stays to prove a legacy file
-    # carrying it still imports cleanly.
+    # The day log and the papers are no longer imported; the keys stay to
+    # prove a legacy file carrying them still imports cleanly.
     "daylog": {"2026-07-25": "shipped something"},
     "papers": {
         "current": {
@@ -213,12 +213,6 @@ def test_the_free_reference_links_stop_costing_a_hint(imported):
 
     repo, _ = imported
     assert repo.math_attempt(dt.date(2026, 7, 24)).hints_revealed == 0
-
-
-def test_the_three_paper_lists_become_one_table(imported):
-    repo, _ = imported
-    assert len(repo.queue()) == 2  # the queued one plus the triaged current
-    assert repo.cleared_count() == 1
 
 
 def test_stale_problem_keys_are_ignored(imported):

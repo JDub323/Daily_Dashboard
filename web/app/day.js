@@ -301,13 +301,6 @@ export function dayTasks(s) {
       panel: "patterns",
       points: 1,
     },
-    {
-      id: "paper",
-      label: "paper triage",
-      done: Boolean(s.papers.surfaced) && s.papers.surfaced.status !== "surfaced",
-      panel: "reading",
-      points: 2,
-    },
     // The feel pings, a point each. The log exists to be correlated, and a log
     // answered only on bad afternoons has no baseline to correlate against —
     // so answering on the fine ones is the part worth paying for. A window

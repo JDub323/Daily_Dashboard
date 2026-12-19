@@ -35,7 +35,6 @@ from ..models import domain as d
 from ..models.common import (
     HealthMetric,
     MathStatus,
-    PaperStatus,
     Provenance,
     Track,
 )
@@ -214,51 +213,6 @@ def import_state(repo: Repository, state: dict, problems: list[dict]) -> ImportR
         )
         rep.count("theorem_card")
 
-    # -- papers -------------------------------------------------------------
-    P = state.get("papers", {})
-    cur = P.get("current")
-    if cur:
-        marked = cur.get("marked")
-        status = PaperStatus(marked) if marked else PaperStatus.surfaced
-        # `queue_pos` is NOT NULL exactly when the status is `queued`. The old
-        # shape had no positions at all -- the queue was a JS array and its
-        # order was the array's -- so a paper triaged into the queue today
-        # needs one synthesised. It goes on the end, after the existing queue.
-        repo.add_paper(
-            d.Paper(
-                title=cur["title"],
-                link=cur["link"],
-                summary=cur.get("summary"),
-                published=_date(cur["published"]) if cur.get("published") else None,
-                status=status,
-                surfaced_on=_date(cur["date"]),
-                added=_date(cur["date"]),
-                queue_pos=len(P.get("queue", [])) if status is PaperStatus.queued else None,
-            )
-        )
-        rep.count("paper")
-    for i, q in enumerate(P.get("queue", [])):
-        repo.add_paper(
-            d.Paper(
-                title=q["title"],
-                link=q["link"],
-                status=PaperStatus.queued,
-                added=_date(q["added"]),
-                queue_pos=i,
-            )
-        )
-        rep.count("paper")
-    for a in P.get("archive", []):
-        repo.add_paper(
-            d.Paper(
-                title=a["title"],
-                link=a["link"],
-                status=PaperStatus.cleared,
-                added=_date(a.get("added", a.get("cleared"))),
-            )
-        )
-        rep.count("paper")
-
     # -- health / log / completion / topics ---------------------------------
     # state.json spelled the sleep score `sleep`; schema 17 renamed it, so the
     # legacy key is mapped rather than looked up by enum value.
@@ -347,12 +301,6 @@ def verify(repo: Repository, state: dict, problems: list[dict], rep: ImportRepor
 
     eq("deck size", repo.deck_size(), len(state["theorems"].get("cards", [])))
 
-    papers = state.get("papers", {})
-    current = papers.get("current") or {}
-    # The day's paper joins the queue when it was triaged there, so the
-    # expected length is the stored queue plus that one.
-    expected_queue = len(papers.get("queue", [])) + (current.get("marked") == "queued")
-    eq("queue length", len(repo.queue()), expected_queue)
     eq("completions", len(repo.completions()), len(state.get("completion", {})))
 
     for date_str, c in state.get("completion", {}).items():

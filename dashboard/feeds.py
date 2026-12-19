@@ -1,4 +1,4 @@
-"""Everything that reaches outside the process: RSS, Yahoo, arXiv, lichess,
+"""Everything that reaches outside the process: RSS, Yahoo, lichess,
 gcalcli.
 
 The important change here is `cached`. The old one caught *every* exception
@@ -36,7 +36,6 @@ from .models.api import (
     MarketRow,
     NewsItem,
 )
-from .models.common import Base
 from .models.domain import ChessPuzzle
 
 log = logs.get(__name__)
@@ -127,16 +126,6 @@ class FeedError(RuntimeError):
     fetchers when every underlying source failed, which is a real outage
     rather than a bug in the parsing.
     """
-
-
-class ArxivEntry(Base):
-    """A candidate from the arXiv query, before it becomes a stored `Paper`."""
-
-    title: str
-    link: str
-    summary: str
-    published: dt.date | None = None
-    fresh: bool = False
 
 
 def http_get(url: str, headers: dict[str, str] | None = None, timeout: int = 15) -> str:
@@ -636,50 +625,6 @@ class Feeds:
         )
         self.invalidate("calendar")
         return True
-
-    # -- arXiv --------------------------------------------------------------
-
-    def papers(self, today: dt.date) -> Cached[list[ArxivEntry]]:
-        """The whole candidate list, freshest first.
-
-        Was `paper()`, returning only the top one. `max_results` already
-        fetches twenty and threw nineteen away, so the day arXiv has nothing
-        new the top entry is yesterday's -- which is how the same paper came
-        round twice and got marked read twice. Returning the list lets the
-        caller skip the ones already surfaced.
-        """
-        return self.cached(
-            "papers", self.settings.arxiv.cache_seconds, lambda: self._fetch_papers(today)
-        )
-
-    def _fetch_papers(self, today: dt.date) -> list[ArxivEntry]:
-        cfg = self.settings.arxiv
-        url = (
-            "http://export.arxiv.org/api/query?search_query="
-            + urllib.parse.quote(cfg.query)
-            + f"&sortBy=submittedDate&sortOrder=descending&max_results={cfg.max_results}"
-        )
-        ns = {"a": "http://www.w3.org/2005/Atom"}
-        root = ET.fromstring(http_get(url).encode())
-        papers = [
-            ArxivEntry(
-                title=re.sub(r"\s+", " ", e.findtext("a:title", "", ns)).strip(),
-                link=e.findtext("a:id", "", ns),
-                summary=re.sub(r"\s+", " ", e.findtext("a:summary", "", ns)).strip()[:400],
-                published=_maybe_date(e.findtext("a:published", "", ns)[:10]),
-            )
-            for e in root.findall("a:entry", ns)
-        ]
-        if not papers:
-            raise FeedError("arXiv returned nothing")
-        yesterday = today - dt.timedelta(days=1)
-        fresh = {p.link for p in papers if p.published and p.published >= yesterday}
-        # Freshest first, but everything stays in the list: on a quiet day the
-        # caller still needs candidates to fall through to.
-        return sorted(
-            (p.model_copy(update={"fresh": p.link in fresh}) for p in papers),
-            key=lambda p: not p.fresh,
-        )
 
     # -- lichess ------------------------------------------------------------
 

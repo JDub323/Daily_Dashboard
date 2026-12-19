@@ -19,7 +19,6 @@ from . import (
     investigate,
     maths,
     news,
-    papers,
     portfolio,
     quicklogs,
     system,
@@ -36,7 +35,6 @@ ROUTERS = (
     investigate.router,
     games.router,
     theorems.router,
-    papers.router,
     training.router,
     quicklogs.router,
 )

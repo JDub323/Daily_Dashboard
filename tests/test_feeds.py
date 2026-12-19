@@ -383,46 +383,6 @@ def test_a_non_url_is_returned_unchanged_rather_than_raising():
     assert feeds.normalize_link("  not a url  ") == "not a url"
 
 
-# --- arXiv -----------------------------------------------------------------
-
-ATOM = """<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom">
-<entry><title>Old  paper</title><id>http://arxiv.org/abs/1</id>
-<summary>Old   summary</summary><published>2020-01-01T00:00:00Z</published></entry>
-<entry><title>Fresh paper</title><id>http://arxiv.org/abs/2</id>
-<summary>Fresh summary</summary><published>2026-07-26T00:00:00Z</published></entry>
-</feed>"""
-
-
-def test_a_fresh_paper_wins_over_an_older_one(fetcher, monkeypatch):
-    monkeypatch.setattr(feeds, "http_get", lambda *a, **k: ATOM)
-    papers = fetcher._fetch_papers(TODAY)
-    assert papers[0].title == "Fresh paper"
-    assert papers[0].fresh is True
-
-
-def test_every_candidate_is_returned_not_just_the_pick(fetcher, monkeypatch):
-    """The caller skips papers it has already surfaced, so it needs something
-    to fall through to. Returning one entry is what let a quiet day on arXiv
-    re-serve yesterday's paper."""
-    monkeypatch.setattr(feeds, "http_get", lambda *a, **k: ATOM)
-    assert [p.title for p in fetcher._fetch_papers(TODAY)] == ["Fresh paper", "Old paper"]
-
-
-def test_nothing_fresh_falls_back_to_the_newest(fetcher, monkeypatch):
-    monkeypatch.setattr(feeds, "http_get", lambda *a, **k: ATOM)
-    papers = fetcher._fetch_papers(TODAY + dt.timedelta(days=30))
-    assert papers[0].fresh is False
-    assert papers[0].title == "Old paper"  # whitespace collapsed
-
-
-def test_an_empty_arxiv_response_is_a_feed_error(fetcher, monkeypatch):
-    monkeypatch.setattr(
-        feeds, "http_get", lambda *a, **k: '<feed xmlns="http://www.w3.org/2005/Atom"/>'
-    )
-    with pytest.raises(FeedError, match="arXiv returned nothing"):
-        fetcher._fetch_papers(TODAY)
-
-
 # --- lichess ---------------------------------------------------------------
 
 

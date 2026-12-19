@@ -93,7 +93,7 @@ const SAFE_SCHEMES = new Set(["http:", "https:"]);
  * An external link, or plain text if the URL is not http(s).
  *
  * The server already rejects other schemes at the request models, so this is
- * the second lock: feed items arrive from RSS and arXiv, which this app does
+ * the second lock: feed items arrive from RSS, which this app does
  * not control.
  */
 export function link(href, label, props = {}) {

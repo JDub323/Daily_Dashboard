@@ -43,7 +43,7 @@ export let TABS = [
   { id: "health", label: "health", blurb: "the block, and whether you're recovering from it" },
   { id: "math", label: "math", blurb: "problem of the day, and the theorem deck" },
   { id: "politics", label: "politics", blurb: "the week's issue, the prep, and the argument" },
-  { id: "dailies", label: "dailies", blurb: "the word, the bee, the games, the puzzle, the paper" },
+  { id: "dailies", label: "dailies", blurb: "the word, the bee, the puzzle" },
   { id: "markets", label: "markets", blurb: "quotes and the money pages" },
   // Last, at 7, so adding it moved no other tab's digit. Its own tab by his
   // choice (2026-11-18) over a zoom on health or a second section there: the

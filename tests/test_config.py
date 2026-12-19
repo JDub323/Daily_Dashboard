@@ -25,9 +25,6 @@ topic_of_week = "generating functions"
 amc = 1100
 "aime-late" = 1500
 "putnam-late" = 2050
-
-[arxiv]
-query = "cat:cs.AI"
 """
 
 
@@ -156,7 +153,6 @@ def test_settings_can_be_built_without_a_file():
     cfg = Settings(
         llm={"model": "m"},
         math={"topic_of_week": "t", "anchors": {"a": 1500}},
-        arxiv={"query": "q"},
     )
     assert cfg.server.port == 8502
 

@@ -385,9 +385,6 @@ input.minutes { width: 5.5em; flex: 0 0 auto; text-align: right; }
 .stamp { color: var(--faint); font-size: var(--t-meta); margin-top: var(--s2); }
 .stamp.stale { color: var(--bad); }
 
-/* ---- reading panel ---- */
-.paper-title { margin: var(--s2) 0; }
-
 /* ---- spelling bee ----
    One row per word. The box is the widest thing on the line because it is the
    only thing you touch; everything left of it is context. */
