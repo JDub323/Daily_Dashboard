@@ -104,7 +104,6 @@ def test_state_on_an_empty_database_is_a_full_payload(client):
     assert body["math"]["summary"]["rating"] == 1500
     assert body["chess"]["summary"]["rating"] == 1400
     assert body["math"]["problem"] is None
-    assert body["games"]["wordle_streak"] == 0
     assert [s["metric"] for s in body["health"]["series"]] == [m.value for m in HealthMetric]
     assert all(s["points"] == [] for s in body["health"]["series"])
     assert body["health"]["readiness_today"] is None
@@ -318,36 +317,6 @@ def test_sentences_autosave_without_grading(client, repo):
     ).json()
     assert body["sentences"] == ["a", "b", "c"]
     assert body["grade"] is None
-
-
-# --- games -----------------------------------------------------------------
-
-
-def test_logging_wordle_returns_the_refreshed_panel(client):
-    panel = client.post(
-        "/api/games/wordle",
-        json={"date": DATE, "puzzle_no": 1861, "guesses": 4, "won": True, "grid": ["⬛🟨⬛⬛⬛"]},
-    ).json()
-    assert panel["wordle_today"]["puzzle_no"] == 1861
-    assert panel["wordle_streak"] == 1
-    assert panel["wordle_average"] == 4.0
-
-
-def test_a_grid_row_limit_is_enforced(client):
-    response = client.post(
-        "/api/games/wordle",
-        json={"date": DATE, "guesses": 4, "won": True, "grid": ["x"] * 7},
-    )
-    assert response.status_code == 422
-
-
-def test_pokedoku_correct_is_bounded(client):
-    assert (
-        client.post(
-            "/api/games/pokedoku", json={"date": DATE, "correct": 12, "grid": []}
-        ).status_code
-        == 422
-    )
 
 
 # --- news dedupe -----------------------------------------------------------

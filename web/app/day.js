@@ -28,7 +28,7 @@
 //
 // The list used to be eleven things you owed, and the ring was `done/11`. That
 // made every task equally load-bearing, which meant none of them were: a day
-// where the math got done and the Pokedoku did not scored the same as its
+// where the math got done and the spelling bee did not scored the same as its
 // opposite. Worse, it made a perfect day rare enough to stop meaning anything,
 // and the streak counted off it spent most of its life at zero.
 //
@@ -62,7 +62,7 @@
 //
 // The weights are a judgement call and meant to be edited. The rule they follow
 // is minutes-and-attention, not importance: the ballot is an evening, the chess
-// puzzle and the word are a real sitting each, and a Wordle is a Wordle.
+// puzzle and the word are a real sitting each, and a day log is one line.
 
 import { squareMeals } from "./logs.js";
 
@@ -254,7 +254,7 @@ export function dayTasks(s) {
 
     // The training plan's own tasks. Placed here rather than in the list below
     // because the required one belongs beside the other required ones — `n`
-    // walks required first, and a lift you owe should come before a Wordle.
+    // walks required first, and a lift you owe should come before a puzzle.
     ...planTasks(s),
 
     // --- optional: points, not obligations ---------------------------------
@@ -307,23 +307,6 @@ export function dayTasks(s) {
       done: Boolean(s.papers.surfaced) && s.papers.surfaced.status !== "surfaced",
       panel: "reading",
       points: 2,
-    },
-    {
-      // These two are the only things on the list somebody else schedules: the
-      // puzzle exists whether or not it suits your day. That was the argument
-      // for making them optional first, and it survives the split unchanged.
-      id: "wordle",
-      label: "wordle",
-      done: Boolean(s.games.wordle_today),
-      panel: "games",
-      points: 1,
-    },
-    {
-      id: "pokedoku",
-      label: "pokedoku",
-      done: Boolean(s.games.pokedoku_today),
-      panel: "games",
-      points: 1,
     },
     { id: "log", label: "day log", done: Boolean(s.daylog), panel: "log", points: 1 },
     // The feel pings, a point each. The log exists to be correlated, and a log

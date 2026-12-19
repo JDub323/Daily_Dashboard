@@ -415,21 +415,6 @@ class TrickChallengeRequest(DateBody):
     answer: str = Field(min_length=3, max_length=4000)
 
 
-class WordleLogRequest(DateBody):
-    """Parsed client-side from the share text, posted as structured data."""
-
-    puzzle_no: int | None = Field(default=None, ge=1)
-    guesses: int | None = Field(default=None, ge=1, le=6)
-    won: bool
-    grid: list[str] = Field(default_factory=list, max_length=6)
-
-
-class PokedokuLogRequest(DateBody):
-    correct: int = Field(ge=0, le=9)
-    score: int | None = Field(default=None, ge=0)
-    grid: list[str] = Field(default_factory=list, max_length=3)
-
-
 class HealthLogRequest(DateBody):
     metric: HealthMetric
     value: float = Field(gt=0)
@@ -1323,14 +1308,6 @@ class ChessPanel(Base):
     themes: list[str] = Field(default_factory=list)
     status: str = "open"
     score: Score | None = None
-
-
-class GamesPanel(Base):
-    wordle_today: WordleLogRequest | None = None
-    pokedoku_today: PokedokuLogRequest | None = None
-    wordle_streak: int = 0
-    pokedoku_streak: int = 0
-    wordle_average: float | None = None
 
 
 class PapersPanel(Base):
@@ -2390,7 +2367,6 @@ class DashboardState(Base):
     spelling: SpellingPanel
     tricks: TricksPanel
     word: WordOfDay | None = None
-    games: GamesPanel
     theorems: TheoremsPanel
     papers: PapersPanel
     health: HealthPanel = Field(default_factory=HealthPanel)

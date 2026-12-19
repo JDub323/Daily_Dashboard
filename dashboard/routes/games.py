@@ -1,5 +1,5 @@
 """The daily small games: chess, the word of the day, spelling, the trick of
-the day, and the Wordle and PokeDoku results typed in from elsewhere.
+the day.
 """
 
 from __future__ import annotations
@@ -10,17 +10,8 @@ from .. import content, logs, spelling, state, tricks
 from ..deps import Cfg, Fetch, Repo, Today
 from ..models import api
 from ..models.common import Track
-from ..models.domain import PokedokuResult, WordleResult
 
 log = logs.get(__name__)
-
-
-def _domain_wordle(body: api.WordleLogRequest) -> WordleResult:
-    return WordleResult(**body.model_dump())
-
-
-def _domain_pokedoku(body: api.PokedokuLogRequest) -> PokedokuResult:
-    return PokedokuResult(**body.model_dump())
 
 
 router = APIRouter()
@@ -225,17 +216,3 @@ def trick_archive(repo: Repo, date: Today) -> api.TrickArchiveResponse:
     """
     return state.trick_archive(repo, date)
 
-
-# -- games -------------------------------------------------------------
-
-
-@router.post("/api/games/wordle")
-def games_wordle(repo: Repo, body: api.WordleLogRequest) -> api.GamesPanel:
-    repo.upsert_wordle(_domain_wordle(body))
-    return state.games_panel(repo, body.date)
-
-
-@router.post("/api/games/pokedoku")
-def games_pokedoku(repo: Repo, body: api.PokedokuLogRequest) -> api.GamesPanel:
-    repo.upsert_pokedoku(_domain_pokedoku(body))
-    return state.games_panel(repo, body.date)

@@ -562,10 +562,6 @@ select {
 .stat-card { border: 1px solid var(--border-soft); border-radius: var(--r-sm); padding: var(--s3); background: var(--panel); }
 .stat-card .rating { line-height: 1.2; }
 
-/* ---- games: the two boards side by side ---- */
-.game-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--s3); }
-.game-card { border: 1px solid var(--border-soft); border-radius: var(--r-sm); padding: var(--s3); background: var(--panel); }
-
 /* ---- the keyboard help sheet ---- */
 .keys { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s4); align-items: baseline; margin-top: var(--s3); }
 .keycombo { display: flex; gap: var(--s1); }
@@ -931,13 +927,6 @@ svg text { font: var(--t-meta) "Cascadia Code", Consolas, monospace; fill: var(-
    read on a morning something is missing. */
 .foot { margin-top: var(--s3); padding-top: var(--s2);
         border-top: 1px solid var(--border-soft); }
-
-/* ---- wordle / pokedoku trophy grids ---- */
-.wgrid { display: inline-grid; grid-template-columns: repeat(5, 16px); gap: 2px; margin: var(--s1) var(--s2) var(--s1) 0; vertical-align: top; }
-.pgrid { display: inline-grid; grid-template-columns: repeat(3, 16px); gap: 2px; margin: var(--s1) var(--s2) var(--s1) 0; vertical-align: top; }
-.cell { width: 16px; height: 16px; border-radius: var(--r-mark); background: var(--raised); }
-.cell.g { background: #6aaa64; } .cell.y { background: #c9b458; }
-.cell.r { background: #a04652; } .cell.w { background: #4a5165; }
 
 /* ---- piano ---- */
 .piano-item + .piano-item { margin-top: var(--s3); border-top: 1px solid var(--border-soft); padding-top: var(--s2); }

@@ -85,7 +85,8 @@ STATE = {
         }
     },
     "games": {
-        # The puzzle number was stored as the string "1,861".
+        # Wordle and Pokedoku are no longer imported; the key stays to prove
+        # a legacy file carrying it still imports cleanly.
         "wordle": [{"date": "2026-07-25", "n": "1,861", "guesses": 4, "won": True, "grid": []}],
         "pokedoku": [{"date": "2026-07-25", "correct": 7, "score": 41, "grid": []}],
     },
@@ -201,13 +202,6 @@ def test_a_measured_row_chains_off_a_fabricated_predecessor(imported):
 def test_reconstructed_rows_still_count_toward_k(imported):
     repo, _ = imported
     assert repo.event_count(Track.math) == 4
-
-
-def test_the_wordle_number_is_normalised_to_an_integer(imported):
-    import datetime as dt
-
-    repo, _ = imported
-    assert repo.wordle(dt.date(2026, 7, 25)).puzzle_no == 1861
 
 
 def test_the_free_reference_links_stop_costing_a_hint(imported):

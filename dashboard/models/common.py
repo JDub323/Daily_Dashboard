@@ -1097,11 +1097,6 @@ def canonical_feel(words: Iterable[str], enum: type[StrEnum]) -> list:
     return sorted({enum(word) for word in words}, key=order.index)
 
 
-class Game(StrEnum):
-    wordle = "wordle"
-    pokedoku = "pokedoku"
-
-
 # Deliberately absent: `ReviewQuality`, the four SM-2 grades. The theorem
 # self-check is one bit -- you remembered it or you did not -- because nothing
 # reads the grade any more. A four-way scale whose only consumer is a

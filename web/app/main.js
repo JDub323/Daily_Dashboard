@@ -23,7 +23,6 @@ import calendar from "./panels/calendar.js";
 import chess from "./panels/chess.js";
 import daylog from "./panels/daylog.js";
 import deck from "./panels/deck.js";
-import games from "./panels/games.js";
 import health from "./panels/health.js";
 import fighter from "./panels/fighter.js";
 import investigate from "./panels/investigate.js";
@@ -121,13 +120,12 @@ const PANELS = [
   // the frame both are read against.
   investigate, patterns, politics,
   // dailies — no hero, in pairs: the two vocabulary cells lead, then the two
-  // things you sit down and do, then the day's line about itself beside the
-  // games, and the article across the bottom.
+  // things you sit down and do, then the day's line about itself across a
+  // whole row, and the article across the bottom.
   //
-  // `metrics` is gone from here. It was half a row of streak counters beside
-  // the games it counted, and every number on it was either duplicated on the
-  // home tab or a count of a thing that is worth one point.
-  spelling, word, chess, piano, daylog, games, reading,
+  // `metrics` is gone from here, and so is the Wordle/Pokedoku panel it
+  // counted: neither had been touched in months.
+  spelling, word, chess, piano, daylog, reading,
   // markets — the portfolio is the hero; the movements list is the frame it
   // is read against.
   portfolio, markets, finance,

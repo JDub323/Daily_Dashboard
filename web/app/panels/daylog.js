@@ -27,7 +27,8 @@ export default {
   // say in a line before you have worked down the list than after.
   tab: "dailies",
   slot: "grid",
-  span: 3,
+  // A whole row since the games panel that shared it was cut.
+  span: 6,
 
   async render(node) {
     const message = el("div.faint.gap", { text: store.state.daylog ? "saved ✓" : "" });

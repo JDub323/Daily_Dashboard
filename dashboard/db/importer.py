@@ -51,13 +51,6 @@ def _date(value: str) -> dt.date:
     return dt.date.fromisoformat(value)
 
 
-def _wordle_number(raw: Any) -> int | None:
-    """state.json stored the puzzle number as the string "1,861"."""
-    if raw in (None, ""):
-        return None
-    return int(str(raw).replace(",", "").replace(".", ""))
-
-
 class ImportReport:
     def __init__(self) -> None:
         self.counts: dict[str, int] = {}
@@ -204,29 +197,6 @@ def import_state(repo: Repository, state: dict, problems: list[dict]) -> ImportR
             )
         )
         rep.count("word_of_day")
-
-    # -- games --------------------------------------------------------------
-    for w in state["games"].get("wordle", []):
-        repo.upsert_wordle(
-            d.WordleResult(
-                date=_date(w["date"]),
-                puzzle_no=_wordle_number(w.get("n")),
-                guesses=w.get("guesses"),
-                won=w.get("won", False),
-                grid=w.get("grid", []),
-            )
-        )
-        rep.count("wordle_result")
-    for p in state["games"].get("pokedoku", []):
-        repo.upsert_pokedoku(
-            d.PokedokuResult(
-                date=_date(p["date"]),
-                correct=p["correct"],
-                score=p.get("score"),
-                grid=p.get("grid", []),
-            )
-        )
-        rep.count("pokedoku_result")
 
     # -- theorems -----------------------------------------------------------
     # The legacy cards carry SM-2 state (`due`, `interval`, `ease`) that the
@@ -378,15 +348,6 @@ def verify(repo: Repository, state: dict, problems: list[dict], rep: ImportRepor
     for date_str, w in state["word"].get("byDate", {}).items():
         got = repo.word(_date(date_str))
         eq(f"word {date_str}", got.word if got else None, w["word"])
-
-    for w in state["games"].get("wordle", []):
-        got = repo.wordle(_date(w["date"]))
-        eq(f"wordle {w['date']} guesses", got.guesses if got else None, w.get("guesses"))
-        eq(f"wordle {w['date']} number", got.puzzle_no if got else None, _wordle_number(w.get("n")))
-        eq(f"wordle {w['date']} grid", got.grid if got else None, w.get("grid", []))
-    for p in state["games"].get("pokedoku", []):
-        got = repo.pokedoku(_date(p["date"]))
-        eq(f"pokedoku {p['date']} correct", got.correct if got else None, p["correct"])
 
     eq("deck size", repo.deck_size(), len(state["theorems"].get("cards", [])))
 

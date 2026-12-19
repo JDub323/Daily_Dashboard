@@ -19,7 +19,6 @@ from dashboard.models import domain as d
 from dashboard.models.common import (
     ChessOutcome,
     EntrySource,
-    Game,
     HealthMetric,
     MathOutcome,
     PaperStatus,
@@ -342,20 +341,7 @@ def test_chess_double_submit_is_refused(repo, puzzle):
     assert repo.event_count(Track.chess) == 1
 
 
-# --- games -----------------------------------------------------------------
-
-
-def test_logging_the_same_day_twice_upserts(repo):
-    repo.upsert_wordle(d.WordleResult(date=TODAY, puzzle_no=1, guesses=5, won=True))
-    repo.upsert_wordle(d.WordleResult(date=TODAY, puzzle_no=1, guesses=3, won=True))
-    assert repo.wordle(TODAY).guesses == 3
-    assert repo.played_dates(Game.wordle) == [TODAY]
-
-
-def test_a_loss_has_no_guess_count(repo):
-    repo.upsert_wordle(d.WordleResult(date=TODAY, puzzle_no=1, guesses=None, won=False))
-    assert repo.wordle(TODAY).won is False
-    assert repo.wordle(TODAY).guesses is None
+# --- games (tables kept, feature removed) ------------------------------------
 
 
 def test_the_schema_rejects_a_win_with_no_guess_count(db):
@@ -364,13 +350,6 @@ def test_the_schema_rejects_a_win_with_no_guess_count(db):
             "INSERT INTO wordle_result (date, puzzle_no, guesses, won) "
             "VALUES ('2026-07-26', 1, NULL, 1)"
         )
-
-
-def test_the_average_ignores_losses(repo):
-    repo.upsert_wordle(d.WordleResult(date=TODAY, guesses=4, won=True))
-    repo.upsert_wordle(d.WordleResult(date=TODAY - dt.timedelta(days=1), guesses=None, won=False))
-    repo.upsert_wordle(d.WordleResult(date=TODAY - dt.timedelta(days=2), guesses=2, won=True))
-    assert repo.wordle_average() == 3.0
 
 
 # --- papers ----------------------------------------------------------------

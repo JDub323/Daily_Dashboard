@@ -79,7 +79,7 @@ export function completionWrite(state, done, total, bonus = 0) {
   const date = state.date;
   const stored = state.completion.find((row) => row.date === date);
   // `bonus` is compared like the other two, and it has to be: it moves on days
-  // the required count does not — finishing a Wordle after a perfect 4/4 is
+  // the required count does not — finishing the chess puzzle after a perfect 4/4 is
   // the ordinary case — and comparing done/total alone would drop that write
   // on the floor. Rows written before the column existed report 0, so the
   // first optional task of such a day writes once and then settles.

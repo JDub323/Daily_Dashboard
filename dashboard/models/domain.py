@@ -355,29 +355,6 @@ class WordOfDay(Base):
     grade: WordGrade | None = None
 
 
-# --- games -----------------------------------------------------------------
-
-
-class WordleResult(Base):
-    date: dt.date
-
-    puzzle_no: int | None = Field(default=None, ge=1)
-    """Normalised to an int on parse. state.json stored "1,861" as a string."""
-
-    guesses: int | None = Field(default=None, ge=1, le=6)
-    """NULL means lost (the X/6 case)."""
-
-    won: bool
-    grid: list[str] = Field(default_factory=list, max_length=6)
-
-
-class PokedokuResult(Base):
-    date: dt.date
-    correct: int = Field(ge=0, le=9)
-    score: int | None = Field(default=None, ge=0)
-    grid: list[str] = Field(default_factory=list, max_length=3)
-
-
 # --- theorems --------------------------------------------------------------
 
 

@@ -45,7 +45,6 @@ from .models.common import (
     DayMode,
     Deck,
     EntrySource,
-    Game,
     HealthMetric,
     MathOutcome,
     ProblemKind,
@@ -410,18 +409,6 @@ def trick_archive(repo: Repository, today: dt.date) -> api.TrickArchiveResponse:
             )
         )
     return api.TrickArchiveResponse(entries=entries)
-
-
-def games_panel(repo: Repository, today: dt.date) -> api.GamesPanel:
-    wordle = repo.wordle(today)
-    pokedoku = repo.pokedoku(today)
-    return api.GamesPanel(
-        wordle_today=api.WordleLogRequest(**wordle.model_dump()) if wordle else None,
-        pokedoku_today=api.PokedokuLogRequest(**pokedoku.model_dump()) if pokedoku else None,
-        wordle_streak=scoring.streak(repo.played_dates(Game.wordle), today),
-        pokedoku_streak=scoring.streak(repo.played_dates(Game.pokedoku), today),
-        wordle_average=repo.wordle_average(),
-    )
 
 
 class DeckView(NamedTuple):
@@ -1047,7 +1034,6 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         spelling=spelling_panel(cfg, repo, today),
         tricks=tricks_panel(cfg, repo, today),
         word=repo.word(today),
-        games=games_panel(repo, today),
         theorems=theorems_panel(repo, today),
         papers=papers_panel(repo, today),
         health=health_panel(cfg, repo, today),

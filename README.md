@@ -116,8 +116,7 @@ day.
 
 Small things that are worth doing but none of which deserves a tab of its
 own: a word of the day to use in sentences, a spelling drill from a curated
-word list, a lichess puzzle with a self-reported result, Wordle and Pokedoku
-results parsed from their share text, a piano scale or chord played from
+word list, a lichess puzzle with a self-reported result, a piano scale or chord played from
 recorded samples, and one arXiv paper ranked against a plain-text list of my
 interests.
 

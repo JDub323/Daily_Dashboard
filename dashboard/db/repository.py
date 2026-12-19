@@ -31,7 +31,6 @@ from ..models.common import (
     DrinkName,
     DrinkTag,
     EntrySource,
-    Game,
     GapAnswer,
     HealthMetric,
     ItemSource,
@@ -1779,64 +1778,6 @@ class Repository:
             "UPDATE word_of_day SET grade = ? WHERE date = ?",
             (_json(grade) if grade else None, _iso(date)),
         )
-
-    # -- games --------------------------------------------------------------
-
-    def upsert_wordle(self, result: d.WordleResult) -> d.WordleResult:
-        row = self.conn.execute(
-            "INSERT INTO wordle_result (date, puzzle_no, guesses, won, grid) "
-            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (date) DO UPDATE SET "
-            "puzzle_no = excluded.puzzle_no, guesses = excluded.guesses, "
-            "won = excluded.won, grid = excluded.grid RETURNING *",
-            (
-                _iso(result.date),
-                result.puzzle_no,
-                result.guesses,
-                int(result.won),
-                _json(result.grid),
-            ),
-        ).fetchone()
-        out = _unpack(row, "grid")
-        out["won"] = bool(out["won"])
-        return d.WordleResult(**out)
-
-    def upsert_pokedoku(self, result: d.PokedokuResult) -> d.PokedokuResult:
-        row = self.conn.execute(
-            "INSERT INTO pokedoku_result (date, correct, score, grid) VALUES (?, ?, ?, ?) "
-            "ON CONFLICT (date) DO UPDATE SET correct = excluded.correct, "
-            "score = excluded.score, grid = excluded.grid RETURNING *",
-            (_iso(result.date), result.correct, result.score, _json(result.grid)),
-        ).fetchone()
-        return d.PokedokuResult(**_unpack(row, "grid"))
-
-    def wordle(self, date: dt.date) -> d.WordleResult | None:
-        row = self.conn.execute(
-            "SELECT * FROM wordle_result WHERE date = ?", (_iso(date),)
-        ).fetchone()
-        if not row:
-            return None
-        out = _unpack(row, "grid")
-        out["won"] = bool(out["won"])
-        return d.WordleResult(**out)
-
-    def pokedoku(self, date: dt.date) -> d.PokedokuResult | None:
-        row = self.conn.execute(
-            "SELECT * FROM pokedoku_result WHERE date = ?", (_iso(date),)
-        ).fetchone()
-        return d.PokedokuResult(**_unpack(row, "grid")) if row else None
-
-    def played_dates(self, game: Game) -> list[dt.date]:
-        table = "wordle_result" if Game(game) is Game.wordle else "pokedoku_result"
-        return [
-            dt.date.fromisoformat(r[0])
-            for r in self.conn.execute(f"SELECT date FROM {table} ORDER BY date")
-        ]
-
-    def wordle_average(self) -> float | None:
-        row = self.conn.execute(
-            "SELECT AVG(guesses) FROM wordle_result WHERE guesses IS NOT NULL"
-        ).fetchone()
-        return round(row[0], 2) if row[0] is not None else None
 
     # -- theorems -----------------------------------------------------------
 

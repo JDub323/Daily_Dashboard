@@ -83,7 +83,6 @@ function state(pings) {
     investigate: { today: null, day: null },
     patterns: { recalled: null, deck_size: 0 },
     papers: { surfaced: null },
-    games: {},
     daylog: null,
     piano_practiced: false,
     health: {

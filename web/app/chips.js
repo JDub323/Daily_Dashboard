@@ -37,7 +37,7 @@ export function chipTasks() {
  *
  * Required first, and optional only once nothing is owed — so `n` walks the
  * ones you actually owe and only then starts offering points, rather than
- * parking you on Wordle while the math problem is still open.
+ * parking you on the spelling bee while the math problem is still open.
  *
  * False when there is nothing left at all, so the caller can say so rather
  * than silently doing nothing — which is indistinguishable from a broken
@@ -96,9 +96,9 @@ export async function renderChips() {
   //
   // Grouped by *panel* rather than by task, and gold only once every task on
   // it is done. The plan panel needed that rule already — a card still open is
-  // a panel still owed — and the games panel needs it for the same reason: it
-  // draws Wordle and Pokedoku side by side, so a border earned by one of them
-  // is a border that lies about the other.
+  // a panel still owed — and any panel that draws two tasks side by side needs
+  // it for the same reason: a border earned by one of them is a border that
+  // lies about the other.
   const byPanel = new Map();
   for (const task of list) {
     byPanel.set(task.panel, (byPanel.get(task.panel) ?? true) && task.done);
