@@ -4669,7 +4669,7 @@ function lookAtTheWatch() {
 /**
  * What the day is waiting on, as one line under the date.
  *
- * The entrance's day card, moved: the required tasks done of the day's five,
+ * The entrance's day card, moved: the required tasks done of the day's few,
  * the todos due today, and the check-in's tick once it is in — which is also
  * what says the date is a button. Nothing here waits on the laptop; a part
  * that cannot be known is left out rather than printed as a zero.

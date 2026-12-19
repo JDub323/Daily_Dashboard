@@ -34,14 +34,16 @@
 //
 // So the day is layered:
 //
-//   required   the math tab minus the deck — the problem, the trick, the
-//              theorem — plus the morning check-in and three logged meals.
-//              Five things (four while the theorem recall is paused in
-//              config.toml: its task leaves the list rather than sitting
-//              red). This is the ring, this is what `perfect ✦` means, and
-//              this is the only thing the streak is counted off. Small on
-//              purpose: a floor you can hold every day is worth more than a
-//              ceiling you reach twice a month.
+//   required   the morning check-in and three logged meals. Since the
+//              2026-12 redesign the math problem and the trick are worth
+//              points instead: math is a weekly quota now (about two hours a
+//              week), and a daily obligation he was meeting about one day in
+//              five only kept a perfect day out of reach. (The theorem recall
+//              is still required when `[theorems] recall` is on; it is off.)
+//              This is the ring, this is what `perfect ✦` means, and this is
+//              the only thing the streak is counted off. Small on purpose: a
+//              floor you can hold every day is worth more than a ceiling you
+//              reach twice a month.
 //
 //   optional   everything else, worth `points`. Still tracked, still turns its
 //              panel gold, still walked by `n` once the core is clear — what it
@@ -50,7 +52,7 @@
 //              `day_completion.bonus`, so a heavy day is still legible a month
 //              later rather than evaporating at midnight.
 //
-// Why those five. The three math cells are the only ones on the list that
+// Why those five (the layer until 2026-12; kept for the reasoning). The three math cells are the only ones on the list that
 // compound — the problem moves an elo, and the trick and the theorem are the
 // deck that makes the next problem cheaper — so doing them on the days you do
 // not feel like it is the whole point of the app. The check-in is here for the
@@ -193,7 +195,7 @@ export function dayTasks(s) {
   // is for the required ones. For the rest it is about the points: a total
   // whose maximum you cannot reach is a score against a moving target.
   return [
-    { id: "math", label: mathLabel(s.math), done: mathDone(s.math), panel: "math" },
+    { id: "math", label: mathLabel(s.math), done: mathDone(s.math), panel: "math", points: 3 },
     {
       // Done means the *marked set* is submitted. The challenge is optional
       // and deliberately not part of this: a task that only went gold when you
@@ -203,6 +205,7 @@ export function dayTasks(s) {
       label: "math trick",
       done: s.tricks.status === "done",
       panel: "tricks",
+      points: 2,
     },
     {
       // Done means answered, not merely drawn. The boot payload never draws,
