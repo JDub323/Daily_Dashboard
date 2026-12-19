@@ -84,7 +84,6 @@ function state(pings) {
     patterns: { recalled: null, deck_size: 0 },
     papers: { surfaced: null },
     daylog: null,
-    piano_practiced: false,
     health: {
       series: [], readiness_today: null, meals_today: [], sessions_today: [], plan: null,
       feel: { pings },

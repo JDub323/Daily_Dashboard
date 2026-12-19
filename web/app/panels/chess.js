@@ -32,7 +32,9 @@ export default {
   title: "♞ chess puzzle",
   tab: "dailies",
   slot: "grid",
-  span: 3,
+  // A whole row. It shared one with the piano panel, which is gone, and half a
+  // row with nothing beside it reads as a card that failed to load its pair.
+  span: 6,
   // Still folds when it is done, even without the hero's padding: the heading
   // plus "1467 +8 · abc12" is the whole story once the puzzle is reported.
   collapsible: true,

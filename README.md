@@ -116,9 +116,8 @@ day.
 
 Small things that are worth doing but none of which deserves a tab of its
 own: a word of the day to use in sentences, a spelling drill from a curated
-word list, a lichess puzzle with a self-reported result, a piano scale or chord played from
-recorded samples, and one arXiv paper ranked against a plain-text list of my
-interests.
+word list, a lichess puzzle with a self-reported result, and one arXiv paper
+ranked against a plain-text list of my interests.
 
 ### Markets
 
@@ -192,7 +191,7 @@ tests use Node's built-in runner, so there is nothing to `npm install`.
   Every write has its own endpoint, and ratings are derived from an
   append-only event log, so two open tabs can't overwrite each other.
 - **Front end:** plain ES modules with no build step and no runtime npm
-  dependencies. KaTeX, xterm.js, the heading font and the piano samples are
+  dependencies. KaTeX, xterm.js and the heading font are
   vendored with their licences, so the page works offline.
 - **Dates:** the browser decides what day it is, and every dated request
   carries that date. The server never consults its own clock for it.

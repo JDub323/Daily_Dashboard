@@ -153,7 +153,7 @@ def test_the_front_end_is_served(client):
     assert client.get("/vendor/katex/katex.min.css").status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/", "/app/main.js", "/style.css", "/data/piano.json"])
+@pytest.mark.parametrize("path", ["/", "/app/main.js", "/style.css"])
 def test_app_files_must_be_revalidated(client, path):
     """Starlette sends ETag and Last-Modified but no Cache-Control, so a
     browser applies heuristic freshness and serves an edited module from
@@ -889,34 +889,6 @@ def test_completion_rejects_more_done_than_total(client):
 def test_the_daylog_round_trips(client):
     client.post("/api/daylog", json={"date": DATE, "text": "shipped the rewrite"})
     assert client.get("/api/state", params={"date": DATE}).json()["daylog"] == "shipped the rewrite"
-
-
-def test_the_piano_tick_round_trips_and_unticks(client):
-    """Absence is the false, so the untick has to leave the day reading false
-    rather than leaving a row behind that says it happened."""
-
-    def state():
-        return client.get("/api/state", params={"date": DATE}).json()["piano_practiced"]
-
-    assert state() is False
-
-    client.post("/api/piano", json={"date": DATE, "practiced": True})
-    assert state() is True
-
-    # Twice is the same claim, not two of them.
-    client.post("/api/piano", json={"date": DATE, "practiced": True})
-    assert state() is True
-
-    client.post("/api/piano", json={"date": DATE, "practiced": False})
-    assert state() is False
-
-
-def test_the_piano_tick_is_a_day_at_a_time(client):
-    """Yesterday's practice is not today's — the tick keys on the date it was
-    posted with, which is the browser's local day."""
-    client.post("/api/piano", json={"date": DATE, "practiced": True})
-    other = (TODAY - dt.timedelta(days=1)).isoformat()
-    assert client.get("/api/state", params={"date": other}).json()["piano_practiced"] is False
 
 
 def _no_gcalcli(monkeypatch, writable=("Special Events", "Tests", "Homework")):

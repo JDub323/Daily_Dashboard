@@ -928,27 +928,6 @@ svg text { font: var(--t-meta) "Cascadia Code", Consolas, monospace; fill: var(-
 .foot { margin-top: var(--s3); padding-top: var(--s2);
         border-top: 1px solid var(--border-soft); }
 
-/* ---- piano ---- */
-.piano-item + .piano-item { margin-top: var(--s3); border-top: 1px solid var(--border-soft); padding-top: var(--s2); }
-.piano-head { display: flex; justify-content: space-between; align-items: baseline; }
-.piano-name { color: var(--fg); font-weight: 600; }
-.piano-notes { color: var(--dim); font-size: var(--t-meta); }
-/* The play button sits on the spelling line rather than above the keyboard:
-   the keyboard is the picture, and a control floating over it reads as part of
-   the diagram. Margin is zeroed because `.row` adds its own. */
-.piano-controls { margin: var(--s1) 0; }
-.piano-play { font-size: var(--t-meta); padding: var(--s1) var(--s2); flex: 0 0 auto; }
-.piano-song { font-size: var(--t-meta); margin-top: var(--s1); }
-#panel-piano svg { width: 100%; max-width: 280px; height: auto; display: block; margin: var(--s1) 0; }
-/* The tick sits under both keyboards, so it takes the same rule the second
-   item takes off the first: a line, and room to be a separate question. */
-.piano-tick { margin-top: var(--s3); border-top: 1px solid var(--border-soft); padding-top: var(--s2); }
-.pk-white { fill: #e8eaf0; stroke: #1a1f2c; stroke-width: 1; }
-.pk-black { fill: #1a1f2c; stroke: #000; stroke-width: 1; }
-.pk-hl    { fill: var(--accent); }
-.pk-root  { fill: var(--gold); }
-.pk-label { fill: #14171f; font-weight: 700; }
-
 /* inline spinner for the math-problem streaming status */
 .spinner {
   display: inline-block; width: 12px; height: 12px;

@@ -41,7 +41,7 @@ const COL_GAP = 3;
 let drawn = 0;
 const observed = new WeakSet();
 
-/** Local midnight for an ISO date, via noon — see the piano panel's day index. */
+/** Local midnight for an ISO date, via noon, so a DST shift cannot move the day. */
 const at = (iso) => new Date(`${iso}T12:00:00`);
 
 /**

@@ -1,6 +1,6 @@
 """The routes about the dashboard itself: which process is answering, the
 restart control, the boot payload, and the small dated writes (usage, the day
-log, the piano, completion) that belong to no one panel.
+log, completion) that belong to no one panel.
 """
 
 from __future__ import annotations
@@ -310,12 +310,6 @@ def usage_add(cfg: Cfg, body: api.UsageRequest) -> api.UsageReply:
 def daylog(repo: Repo, body: api.DayLogRequest) -> dict[str, bool]:
     repo.set_daylog(body.date, body.text)
     return {"ok": True}
-
-
-@router.post("/api/piano")
-def piano(repo: Repo, body: api.PianoPracticeRequest) -> dict[str, bool]:
-    repo.set_piano_practice(body.date, body.practiced)
-    return {"practiced": body.practiced}
 
 
 @router.post("/api/completion")

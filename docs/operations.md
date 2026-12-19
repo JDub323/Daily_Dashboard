@@ -122,7 +122,6 @@ web/                  the front end — native ES modules, no build step
     nav.js      the focus ring — what h/j/k/l actually move
     keys.js     the bindings, as data; the cheatsheet is generated from them
     nudges.js   what the day is still waiting on, said out loud
-    piano.js    the sampler behind the scale and chord buttons
     logs.js     what the five logs ask — shared with the phone, imports nothing
     panels/     one file per panel
     modals/     theorems, math, tricks, day logs (the archives) + trickset,
@@ -132,34 +131,22 @@ web/                  the front end — native ES modules, no build step
     queue.js    writes that have not reached the server yet
     when.js     the date and the hour, which here are the whole point
     sw.js       caches the shell so it opens with the laptop asleep
-  data/         piano.json — scale/chord content, out of the logic file
   vendor/katex  see PROVENANCE.txt
-  vendor/piano  one mp3 per semitone, C42013Ab6 2014 see PROVENANCE.txt
 
 tests/          pytest, plus tests/js for node --test
 ```
 
-There is no bundler. The front end has no npm dependency at runtime — KaTeX and
-the piano samples are vendored and everything else is hand-written — so native
+There is no bundler. The front end has no npm dependency at runtime — KaTeX is
+vendored and everything else is hand-written — so native
 `<script type="module">` does the whole job, and a build step would only add a
 thing that can break between you and the page.
-
-**The piano is recorded, not synthesised.** `web/vendor/piano` is one mp3 per
-semitone from middle C to Ab6 off the FluidR3 GM grand — 800 KB, MIT, served
-from this origin and cached immutable beside KaTeX. One file per semitone
-rather than the usual handful pitch-shifted to fill the gaps, because
-resampling drags the formants of the body along with the pitch of the string:
-a note shifted up three semitones is not a piano playing higher, it is a
-smaller piano, and the seam is most audible inside a chord, which is the only
-thing that panel plays. At 25 KB a note there is nothing to resample.
 
 UI: six tabs, each a subject with one **hero** panel saying what the tab is for
 and supporting panels under it — home (calendar, what is due, completion
 heatmap, LLM spend) · health · math · politics · dailies · markets. Health sits
 at 2 because it is the one section answered more than once a day. `dailies` is
 the one tab with no hero, deliberately: it holds the day log, the word, the
-bee, the two games and their streaks, the chess puzzle, the piano scale and the
-day's arXiv article, and on a page of equal small obligations nothing is the
+bee, the chess puzzle and the day's arXiv article, and on a page of equal small obligations nothing is the
 point. The content
 column is capped at 1040px and centred, so the margins stay empty on a wide
 screen.

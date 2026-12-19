@@ -30,7 +30,6 @@ import markets from "./panels/markets.js";
 import math from "./panels/math.js";
 import { finance, politics } from "./panels/news.js";
 import patterns from "./panels/patterns.js";
-import piano from "./panels/piano.js";
 import portfolio from "./panels/portfolio.js";
 import reading from "./panels/reading.js";
 import spelling from "./panels/spelling.js";
@@ -59,9 +58,6 @@ import { initModal, onModalClose, toast } from "./ui.js";
  * again when the streaks panel itself went and took `metrics: ["games"]`.
  */
 const WATCHES = {
-  // The tick redraws its own card: the button's label is the state it just
-  // wrote, so the panel has to hear about the write it made itself.
-  piano: ["piano_practiced"],
   // Generating a problem is the one action in the app that spends real money,
   // and the spend strip lives in this panel.
   activity: ["math"],
@@ -119,13 +115,13 @@ const PANELS = [
   // moves is the thing that makes the next one sharper, and the headlines are
   // the frame both are read against.
   investigate, patterns, politics,
-  // dailies — no hero, in pairs: the two vocabulary cells lead, then the two
-  // things you sit down and do, then the day's line about itself across a
-  // whole row, and the article across the bottom.
+  // dailies — no hero: the two vocabulary cells lead as a pair, then the chess
+  // puzzle across a row, then the day's line about itself across a whole row,
+  // and the article across the bottom.
   //
-  // `metrics` is gone from here, and so is the Wordle/Pokedoku panel it
-  // counted: neither had been touched in months.
-  spelling, word, chess, piano, daylog, reading,
+  // `metrics` is gone from here, and so are the Wordle/Pokedoku panel it
+  // counted and the piano: none had been touched in months.
+  spelling, word, chess, daylog, reading,
   // markets — the portfolio is the hero; the movements list is the frame it
   // is read against.
   portfolio, markets, finance,
