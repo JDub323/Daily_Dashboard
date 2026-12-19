@@ -40,6 +40,10 @@
 //              week), and a daily obligation he was meeting about one day in
 //              five only kept a perfect day out of reach. (The theorem recall
 //              is still required when `[theorems] recall` is on; it is off.)
+//              Inside `[break]`'s dated window (winter break, 2026-12-21 to
+//              2027-01-10) two more join it: in bed by 11 and up by 7:30,
+//              both read off the check-in's bed/wake clock — see
+//              `breakTasks`. Outside the window they do not exist.
 //              This is the ring, this is what `perfect ✦` means, and this is
 //              the only thing the streak is counted off. Small on purpose: a
 //              floor you can hold every day is worth more than a ceiling you
@@ -181,6 +185,60 @@ function mathLabel(math) {
   return math.mode === "compute" ? "math problem" : "proof";
 }
 
+/** `2026-12-31` -> `2026-12-30`. Dates as ISO strings, done in UTC so no
+ *  timezone can move the day. */
+function dayBefore(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
+/** `23:00` -> `11`, `07:30` -> `7:30`: how he says it. */
+function clock12(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return m ? `${h12}:${String(m).padStart(2, "0")}` : String(h12);
+}
+
+/**
+ * In bed by eleven, up by half seven — the break's two extra required tasks.
+ *
+ * Both read the morning check-in's clock, so both are about *last night*: the
+ * bed time on today's check-in is when he went to bed yesterday evening. No
+ * check-in yet, or one without the clock, is simply not done — the same as the
+ * check-in task beside them.
+ *
+ * Bed is late after `bed_by` and late after midnight, which is the case the
+ * string comparison alone gets backwards: `00:30` sorts before `23:00`. Any bed
+ * time before noon is read as past midnight. Exempt nights (`bed_exempt`, by
+ * the date the night begins on) drop the bed task off the list rather than
+ * leave it red. Outside `[starts, ends]` neither task exists.
+ */
+function breakTasks(s) {
+  const rules = s.break_rules;
+  const today = String(s.date);
+  if (!rules || today < rules.starts || today > rules.ends) return [];
+
+  const entry = s.health?.readiness_today;
+  const out = [];
+  if (!(rules.bed_exempt ?? []).includes(dayBefore(today))) {
+    const bed = entry?.bed;
+    out.push({
+      id: "bed",
+      label: `in bed by ${clock12(rules.bed_by)}`,
+      done: Boolean(bed) && bed >= "12:00" && bed <= rules.bed_by,
+      panel: "health",
+    });
+  }
+  const woke = entry?.woke;
+  out.push({
+    id: "up",
+    label: `up by ${clock12(rules.up_by)}`,
+    done: Boolean(woke) && woke <= rules.up_by,
+    panel: "health",
+  });
+  return out;
+}
+
 /**
  * Everything today asks for, required first.
  *
@@ -256,6 +314,9 @@ export function dayTasks(s) {
       done: squareMeals(s.health.meals_today).length >= MEALS_A_DAY,
       panel: "health",
     },
+
+    // In bed and up on time, required only inside `[break]`'s window.
+    ...breakTasks(s),
 
     // The training plan's own tasks. Placed here rather than in the list below
     // because the required one belongs beside the other required ones — `n`

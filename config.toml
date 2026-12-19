@@ -609,6 +609,33 @@ gym_calendar = "Training"
 # 0 = Monday. Google's own week view starts on Sunday (6), and so does this.
 week_starts_on = 6
 
+[quotas]
+# The week's quotas: the strip over the home tab's week grid. Weekly rather
+# than daily because the break schedule moves. Each one counts what is done
+# this week (Sunday start) and what is placed on the calendar: an event whose
+# title has a word starting with one of the keywords. A quota shows red when
+# done + what is still placed ahead falls short of the target -- except miles,
+# which only ever shows the count.
+lift = 3              # strength sessions: logged, or a watch strength activity
+math_minutes = 120    # math_attempt.minutes, plus done Sunday reading segments
+miles = 15            # watch runs, distance_m
+lift_keywords = ["lift", "gym", "squat", "deadlift", "bench"]
+math_keywords = ["math"]
+miles_keywords = ["run"]
+
+[break]
+# Winter break. Inside [starts, ends] two more tasks are required: in bed by
+# `bed_by` and up by `up_by`, both read off the morning check-in's bed/wake
+# clock. A bed time after midnight is late. Outside the window neither exists.
+starts = 2026-12-21
+ends = 2027-01-10
+bed_by = "23:00"
+up_by = "07:30"
+# Nights with no bed task, by the date the night begins on. New Year's Eve is
+# 2026-12-31, so it is 2027-01-01's list that loses the task (that morning's
+# check-in is what reports the bed time).
+bed_exempt = [2026-12-31]
+
 [todo]
 class_calendar = "Homework"
 exam_calendar = "Tests"

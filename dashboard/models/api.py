@@ -2105,6 +2105,43 @@ class HealthPanel(Base):
     the week from. See `dashboard/rounds.py`."""
 
 
+class Quota(Base):
+    """One weekly quota: what is done, against what is asked.
+
+    Only the done half is the server's. What is *placed* on the calendar is
+    counted by the week grid off the events it already holds, by `keywords` --
+    see `web/app/quotas.js`."""
+
+    key: Literal["lift", "math", "miles"]
+    done: float
+    target: float
+    unit: str = ""
+    keywords: list[str] = Field(default_factory=list)
+    placed_counts: Literal["events", "minutes", "never"] = "events"
+    """How a placed event still ahead counts toward `target`: one each, its
+    length in minutes, or not at all (miles: shown, never red)."""
+    untimed: int = 0
+    """Math only: worked attempts with no minutes on them (a proof day has no
+    timer), which `done` cannot include."""
+
+
+class QuotaWeek(Base):
+    start: dt.date
+    """The Sunday the week opens on."""
+    quotas: list[Quota] = Field(default_factory=list)
+
+
+class BreakRules(Base):
+    """`[break]` as `web/app/day.js` reads it. The date logic is the client's,
+    beside the tasks it gates."""
+
+    starts: dt.date
+    ends: dt.date
+    bed_by: ClockTime
+    up_by: ClockTime
+    bed_exempt: list[dt.date] = Field(default_factory=list)
+
+
 class DashboardState(Base):
     """The boot payload. A response projection assembled from many tables --
     no longer the storage format, which is what let the old one be
@@ -2121,6 +2158,8 @@ class DashboardState(Base):
     goals: GoalsPanel = Field(default_factory=GoalsPanel)
     completion: list[DayCompletion] = Field(default_factory=list)
     perfect_day_streak: int = 0
+    quotas: QuotaWeek | None = None
+    break_rules: BreakRules | None = None
 
 
 class ConfigResponse(Base):
