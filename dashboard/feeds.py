@@ -25,7 +25,7 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any, Generic, NamedTuple, TypeVar
 
-from . import logs, portfolio
+from . import localcal, logs, portfolio
 from .config import Settings
 from .models.api import (
     CalendarEvent,
@@ -347,6 +347,14 @@ class Feeds:
             raise FeedError(f"{cfg.command[0]} timed out after {limit}s") from e
 
     def calendar(self, start: dt.date, days: int = 7) -> Cached[CalendarResponse]:
+        """One window of the calendar: Google's, plus the hand-kept events of
+        `family_calendar.toml` (see `localcal`), added after every cache so no
+        copy of Google's answer ever holds them."""
+        got = self._google_calendar(start, days)
+        merged = localcal.merge(got.value, self.settings.path("family_calendar"))
+        return got if merged is got.value else got._replace(value=merged)
+
+    def _google_calendar(self, start: dt.date, days: int) -> Cached[CalendarResponse]:
         """One window of the calendar, never an error while any copy covers it.
 
         `cached` already falls back to this process's last copy of the same

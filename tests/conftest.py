@@ -67,6 +67,8 @@ def settings(tmp_path) -> Settings:
                     # The menu cache: a test that wants one writes it here.
                     "dining": str(tmp_path / "dining"),
                     "calendar_cache": str(tmp_path / "calendar_cache.json"),
+                    # His family's plans; a test that wants some writes one.
+                    "family_calendar": str(tmp_path / "family_calendar.toml"),
                 }
             ),
             "server": cfg.server.model_copy(update={"log_file": None, "open_browser": False}),

@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -554,3 +555,78 @@ def test_an_unreadable_disk_copy_is_ignored(settings, monkeypatch):
     _gcalcli_answers(monkeypatch, [False])
     with pytest.raises(FeedError):
         Feeds(settings).calendar(dt.date(2026, 12, 13), 7)
+
+
+# --- events kept in family_calendar.toml (localcal) ---------------------------
+
+_FAMILY = """
+calendar = "Family"
+
+[[event]]
+date = 2026-12-15
+start = "17:00"
+end = "19:00"
+title = "Walnut Room"
+
+[[event]]
+date = 2026-12-13
+until = 2026-12-15
+title = "Stay: hotel"
+
+[[event]]
+date = 2026-12-25
+title = "outside the window"
+"""
+
+
+def _family(fetcher, text: str) -> None:
+    fetcher.settings.path("family_calendar").write_text(text, encoding="utf-8")
+
+
+def test_the_family_file_is_drawn_in_the_window_and_never_cached(fetcher, monkeypatch):
+    _gcalcli_answers(monkeypatch, [True])
+    _family(fetcher, _FAMILY)
+    week = fetcher.calendar(dt.date(2026, 12, 14), 7)
+    family = [(e.date.isoformat(), e.title) for e in week.value.events if e.calendar == "Family"]
+    # The stay began before the window and is drawn on each day it still runs.
+    assert family == [
+        ("2026-12-14", "Stay: hotel"),
+        ("2026-12-15", "Stay: hotel"),
+        ("2026-12-15", "Walnut Room"),
+    ]
+    family_cal = [c for c in week.value.calendars if c.name == "Family"]
+    assert family_cal and not family_cal[0].writable
+    # Google's own copy, in memory and on disk, holds none of it.
+    saved = json.loads(fetcher.settings.path("calendar_cache").read_text(encoding="utf-8"))
+    assert all(
+        e["calendar"] != "Family" for entry in saved.values() for e in entry["value"]["events"]
+    )
+    again = fetcher.calendar(dt.date(2026, 12, 14), 7)
+    assert sum(e.calendar == "Family" for e in again.value.events) == 3
+
+
+def test_a_broken_family_file_leaves_the_calendar_alone(fetcher, monkeypatch):
+    _gcalcli_answers(monkeypatch, [True])
+    _family(fetcher, '[[event]]\ndate = 2026-12-15\nstart = "5pm"\ntitle = "x"\n')
+    week = fetcher.calendar(dt.date(2026, 12, 14), 7)
+    assert [e.title for e in week.value.events] == ["lift", "math", "holiday"]
+
+
+def test_the_family_file_joins_a_stale_copy_too(fetcher, monkeypatch):
+    reachable = [True]
+    _gcalcli_answers(monkeypatch, reachable)
+    fetcher.calendar(dt.date(2026, 12, 14), 7)
+    reachable[0] = False
+    _family(fetcher, _FAMILY)
+    two = fetcher.calendar(dt.date(2026, 12, 15), 2)
+    assert two.stale
+    assert "Walnut Room" in [e.title for e in two.value.events]
+
+
+def test_the_real_family_file_loads_if_there_is_one():
+    from dashboard import localcal
+
+    path = Path(__file__).resolve().parents[1] / "family_calendar.toml"
+    if not path.exists():
+        pytest.skip("no family_calendar.toml on this machine")
+    assert localcal.load(path) is not None

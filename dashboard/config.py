@@ -155,6 +155,11 @@ class PathSettings(Base):
     server restarted while the network is down -- WSL loses DNS after sleep --
     draws the week it last saw, flagged stale, instead of an error card."""
 
+    family_calendar: str = "family_calendar.toml"
+    """Events drawn on the week grid that are on no Google calendar: his
+    family's winter-break plans, copied from screenshots (`dashboard/localcal.py`).
+    Gitignored: it is his family's schedule. No file, no extra events."""
+
     dining: str = "dining"
     """The dining hall menu, one parsed JSON file per day (`dashboard/dining.py`).
     A cache of a public feed, gitignored: deleting it costs one fetch."""

@@ -70,3 +70,4 @@ goals.toml
 # the last good copy of each calendar window, for when gcalcli cannot reach Google
 calendar_cache.json
 calendar_cache.tmp
+family_calendar.toml
