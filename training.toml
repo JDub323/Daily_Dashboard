@@ -360,6 +360,10 @@ days = ["mon", "tue", "wed", "thu"]
 optional_days = ["sat"]
 points = 3
 starts = 2026-11-28
+# Winter break: no club practice Dec 20 - Jan 10. Closed rather than paused --
+# the camp pause would shift every program week. Reopen with a new row once
+# the spring practice days are known.
+ends = 2026-12-19
 extras = ["SPAR", "N"]
 
 # Friday's practice is a run. Priced like the rest of practice.
@@ -377,6 +381,7 @@ do = "RUN"
 days = ["fri"]
 points = 3
 starts = 2026-11-28
+ends = 2026-12-19
 
 
 # --- the schedule ----------------------------------------------------------
