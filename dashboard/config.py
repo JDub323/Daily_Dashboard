@@ -21,9 +21,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from .models.common import Base, DayMode, Rating
+from .models.common import Base, ClockTime, DayMode, Rating
 from .models.domain import Link
 from .todo import RESERVED as _RESERVED_ALIASES
 
@@ -1105,6 +1105,56 @@ class TodoSettings(Base):
         return out
 
 
+class QuotaSettings(Base):
+    """The week's quotas, drawn as the strip over the home tab's week grid.
+
+    Weekly rather than daily because the schedule they live in is not fixed:
+    over winter break the days move, and "three lifts by Saturday" survives a
+    lost Tuesday where "lift on Tuesday" does not. The keywords are how the
+    strip counts what has been *placed* on the calendar -- an event whose title
+    has a word starting with one of them counts toward that quota.
+    """
+
+    lift: int = Field(default=3, ge=0, le=21)
+    """Strength sessions a week -- logged, or recorded on the watch."""
+    math_minutes: int = Field(default=120, ge=0, le=3000)
+    """Minutes of math a week, as the attempts report them."""
+    miles: float = Field(default=15, ge=0, le=200)
+    """Run miles a week, off the watch. Never alarms: see `web/app/quotas.js`."""
+
+    lift_keywords: list[str] = Field(
+        default_factory=lambda: ["lift", "gym", "squat", "deadlift", "bench"]
+    )
+    math_keywords: list[str] = Field(default_factory=lambda: ["math"])
+    miles_keywords: list[str] = Field(default_factory=lambda: ["run"])
+
+
+class BreakSettings(Base):
+    """A dated stretch with two extra required tasks: in bed by, up by.
+
+    Only inside `[starts, ends]` (both inclusive) do the tasks exist at all;
+    outside it the day is what it always was. The window, not the tasks, is
+    what this section switches, so the next break is an edit of two dates.
+    """
+
+    starts: dt.date
+    ends: dt.date
+    bed_by: ClockTime = "23:00"
+    """In bed at or before this, by the check-in's `bed`. After midnight is late."""
+    up_by: ClockTime = "07:30"
+    """Up at or before this, by the check-in's `woke`."""
+    bed_exempt: list[dt.date] = Field(default_factory=list)
+    """Nights with no bed task, by the date the night *begins* on. The bed time
+    is reported by the next morning's check-in, so `2026-12-31` (New Year's
+    Eve) takes the task off 2027-01-01's list."""
+
+    @model_validator(mode="after")
+    def _ordered(self) -> BreakSettings:
+        if self.ends < self.starts:
+            raise ValueError("[break].ends is before [break].starts")
+        return self
+
+
 class TopicEntry(Base):
     """A hand-curated entry in [topic_library]. Same shape as `TopicInfo`
     minus the topic name, which is the table key."""
@@ -1150,6 +1200,12 @@ class Settings(Base):
     ask: AskSettings = Field(default_factory=AskSettings)
     calendar: CalendarSettings = Field(default_factory=CalendarSettings)
     todo: TodoSettings = Field(default_factory=TodoSettings)
+    quotas: QuotaSettings = Field(default_factory=QuotaSettings)
+    break_: BreakSettings | None = Field(default=None, alias="break")
+    """`[break]` -- `break` is a keyword, hence the alias. None: no break on.
+    `populate_by_name` below lets a `model_dump()` round-trip back in."""
+
+    model_config = ConfigDict(populate_by_name=True)
     topic_library: dict[str, TopicEntry] = Field(default_factory=dict)
 
     root: Path = Field(default_factory=project_root, exclude=True)

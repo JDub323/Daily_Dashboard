@@ -35,6 +35,8 @@ import { el, mount } from "../dom.js";
 import { feedStamp, refreshAfter } from "../freshness.js";
 import { openCalendarHelp } from "../modals/calhelp.js";
 import { get as getPanel, rerender } from "../panel.js";
+import { figure, readQuota } from "../quotas.js";
+import { store } from "../store.js";
 import { toast } from "../ui.js";
 
 export { hueMap, outsiders, pack };
@@ -366,7 +368,8 @@ export default {
     const hues = hueMap(week.calendars.map((c) => c.name));
 
     const byDay = new Map(days.map((d) => [isoOf(d), { allDay: [], timed: [] }]));
-    for (const event of withStaged(week.events, this.staged)) {
+    const events = withStaged(week.events, this.staged);
+    for (const event of events) {
       const bucket = byDay.get(event.date);
       if (!bucket) continue;
       // An event with no end, or one ending before it starts (a span that
@@ -399,6 +402,8 @@ export default {
 
     mount(node,
       header(this, node, days),
+      // This week only: the done half is the server's, and it knows one week.
+      this.offset === 0 ? quotaStrip(store.state?.quotas, events) : null,
       el("div.cal-scroll", null,
         el("div.cal",
           {
@@ -512,6 +517,35 @@ function header(panel, node, days) {
       }),
       el("button.ghost", { text: "›", title: "next week", onclick: () => go(1) }),
     ),
+  );
+}
+
+/**
+ * The week's quotas, one line: `LIFT 1 / 3 · 3 on cal`.
+ *
+ * Done comes from the server, placed is counted off the week on screen — see
+ * `quotas.js`. Red when what is done plus what is still placed ahead cannot
+ * reach the target, which is the Sunday-night question: is the week placed?
+ */
+function quotaStrip(week, events) {
+  if (!week?.quotas?.length) return null;
+  const today = api.today();
+  return el("div.quotas", null,
+    ...week.quotas.map((quota) => {
+      const read = readQuota(quota, events, today);
+      const unit = quota.unit ? ` ${quota.unit}` : "";
+      const untimed = quota.untimed ? ` +${quota.untimed} untimed` : "";
+      return el(`div.quota${read.full ? ".full" : ""}${read.short ? ".short" : ""}`, {
+        title: quota.keywords.length ? `on cal: titles starting ${quota.keywords.join(", ")}` : "",
+      },
+        el("span.quota-k", { text: quota.key }),
+        el("span.quota-v", null,
+          el("b", { text: figure(quota.done, quota.unit) }),
+          ` / ${figure(quota.target, quota.unit)}${unit}${untimed}`,
+        ),
+        el("span.quota-p", { text: `${read.onCal} on cal` }),
+      );
+    }),
   );
 }
 

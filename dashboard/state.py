@@ -27,6 +27,7 @@ from . import (
     health,
     menu,
     plates,
+    quotas,
     recall,
     rounds,
     scoring,
@@ -916,4 +917,6 @@ def dashboard_state(cfg: Settings, repo: Repository, today: dt.date) -> api.Dash
         health=health_panel(cfg, repo, today),
         completion=repo.completions(),
         perfect_day_streak=scoring.streak(repo.perfect_days(), today),
+        quotas=quotas.week(cfg, repo, today),
+        break_rules=quotas.break_rules(cfg),
     )

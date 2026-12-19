@@ -1111,6 +1111,21 @@ table.holdings td:first-child .small { max-width: 22ch; overflow-wrap: anywhere;
 .cal-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3);
             flex-wrap: wrap; }
 .cal-span { font-size: var(--t-lede); color: var(--fg); }
+
+/* The week's quotas: one line over the grid. Done / target, then how many are
+   placed. Red is "done + placed ahead cannot reach it"; gold is met. */
+.quotas { display: flex; gap: var(--s2); flex-wrap: nowrap; overflow: hidden;
+          margin: var(--s1) 0 var(--s2); font-size: var(--t-meta); line-height: 1.6; }
+.quota { display: inline-flex; align-items: baseline; gap: var(--s2); white-space: nowrap;
+         border: 1px solid var(--border); padding: 0 var(--s2); }
+.quota-k { font-family: var(--font-display); font-size: 9px; letter-spacing: .18em;
+           text-transform: uppercase; color: var(--faint); }
+.quota-v { color: var(--fg); }
+.quota-v b { color: var(--gold-text); font-weight: 700; }
+.quota-p { color: var(--faint); }
+.quota.full { border-color: var(--gold-dim); }
+.quota.short { border-color: var(--bad); }
+.quota.short .quota-p { color: var(--bad); }
 button.ghost { border-color: transparent; color: var(--faint); padding: var(--s1) var(--s2); }
 button.ghost:hover:not(:disabled) { border-color: var(--border); color: var(--accent); }
 

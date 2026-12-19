@@ -865,6 +865,15 @@ class Repository:
             (_iso(since), _iso(until)),
         ).fetchone()[0]
 
+    def math_attempts_between(self, since: dt.date, until: dt.date) -> list[d.MathAttempt]:
+        """Every attempt dated `[since, until]`, earliest first. The weekly
+        math quota is summed off these."""
+        rows = self.conn.execute(
+            "SELECT * FROM math_attempt WHERE date BETWEEN ? AND ? ORDER BY date, day",
+            (_iso(since), _iso(until)),
+        ).fetchall()
+        return [_attempt(r) for r in rows]
+
     def unmarked_math_dates(self, before: dt.date) -> list[dt.date]:
         """Days whose problem was drawn, never marked, and are now over.
 
