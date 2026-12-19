@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { refreshAfter } from "../../web/app/freshness.js";
+import { refreshAfter, stampTime } from "../../web/app/freshness.js";
 
 const NOW = Date.parse("2026-08-02T12:00:00Z");
 const feed = (secondsAgo, ttl_seconds = 600) => ({
@@ -50,5 +50,17 @@ describe("refreshAfter", () => {
     // has an opinion, and it is a floor rather than a number of its own.
     assert.equal(refreshAfter(feed(0, 30), NOW), 60_000);
     assert.equal(refreshAfter(feed(0, 900), NOW), 905_000);
+  });
+});
+
+describe("stampTime", () => {
+  const now = new Date(2026, 11, 19, 14, 0);
+
+  it("is just the time for a copy from today", () => {
+    assert.ok(!/Dec/.test(stampTime(new Date(2026, 11, 19, 9, 14), now)));
+  });
+
+  it("names the day for an older copy, so a disk fallback is not read as fresh", () => {
+    assert.match(stampTime(new Date(2026, 11, 18, 9, 14), now), /Dec 18/);
   });
 });

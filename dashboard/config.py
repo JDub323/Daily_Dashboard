@@ -149,6 +149,12 @@ class PathSettings(Base):
     the database says which meal a photo belongs to and the folder holds it.
     The photo batch (`./batch.sh --photo-context`) reads them from here."""
 
+    calendar_cache: str = "calendar_cache.json"
+    """The last good copy of every calendar window the grid and the phone have
+    asked for (`Feeds.calendar`). A cache, gitignored: it exists so that a
+    server restarted while the network is down -- WSL loses DNS after sleep --
+    draws the week it last saw, flagged stale, instead of an error card."""
+
     dining: str = "dining"
     """The dining hall menu, one parsed JSON file per day (`dashboard/dining.py`).
     A cache of a public feed, gitignored: deleting it costs one fetch."""

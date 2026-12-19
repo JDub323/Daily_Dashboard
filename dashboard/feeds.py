@@ -17,6 +17,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -150,6 +151,7 @@ class Feeds:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._cache: dict[str, Cached[Any]] = {}
+        self._disk_lock = threading.Lock()
 
     # -- cache --------------------------------------------------------------
 
@@ -345,11 +347,95 @@ class Feeds:
             raise FeedError(f"{cfg.command[0]} timed out after {limit}s") from e
 
     def calendar(self, start: dt.date, days: int = 7) -> Cached[CalendarResponse]:
-        return self.cached(
-            f"calendar:{start.isoformat()}:{days}",
-            self.settings.calendar.cache_seconds,
-            lambda: self._fetch_calendar(start, days),
-        )
+        """One window of the calendar, never an error while any copy covers it.
+
+        `cached` already falls back to this process's last copy of the same
+        window. That left two holes, and both are what "the calendar comes up
+        empty after sleep" was: a server restarted while WSL had no DNS holds
+        nothing at all, and the phone's two-day window (its own cache key)
+        could fail while the grid's week, which contains it, sat in memory.
+
+        So a fresh fetch is also written to disk, and on a failure with no copy
+        of this exact window the newest copy of any window that *covers* it --
+        in memory first, then on disk -- is sliced down and served, stale.
+        """
+        name = f"calendar:{start.isoformat()}:{days}"
+        ttl = self.settings.calendar.cache_seconds
+        before = self._cache.get(name)
+        try:
+            got = self.cached(name, ttl, lambda: self._fetch_calendar(start, days))
+        except (*TRANSPORT_ERRORS, FeedError):
+            fallback = self._calendar_fallback(start, days, ttl)
+            if fallback is None:
+                raise
+            log.warning(
+                "%s unreachable; serving a covering copy from %ss ago",
+                name,
+                int(time.time() - fallback.fetched_at),
+            )
+            # Stored so the next request inside the window sees it, with the old
+            # `fetched_at`, which keeps it expired: the next request still
+            # retries Google first, exactly as `cached` does with its fallback.
+            self._cache[name] = fallback
+            return fallback
+        if got is not before and not got.stale:
+            self._save_calendar(name, got)
+        return got
+
+    def _calendar_fallback(
+        self, start: dt.date, days: int, ttl: int
+    ) -> Cached[CalendarResponse] | None:
+        """The newest held copy whose window covers `[start, start + days)`."""
+        end = start + dt.timedelta(days=days)
+        held: list[Cached[CalendarResponse]] = [
+            entry for key, entry in self._cache.items() if key.startswith("calendar:")
+        ]
+        held += self._load_calendars()
+        covering = [
+            entry
+            for entry in held
+            if entry.value.start is not None
+            and entry.value.start <= start
+            and entry.value.start + dt.timedelta(days=entry.value.days) >= end
+        ]
+        if not covering:
+            return None
+        best = max(covering, key=lambda entry: entry.fetched_at)
+        return Cached(_slice_calendar(best.value, start, days), best.fetched_at, ttl, stale=True)
+
+    def _save_calendar(self, name: str, got: Cached[CalendarResponse]) -> None:
+        """Write one window to the disk copy, keeping the newest few dozen.
+
+        Never raises: the disk copy is a convenience, and a full disk must not
+        turn a successful fetch into an error card.
+        """
+        path = self.settings.path("calendar_cache")
+        try:
+            with self._disk_lock:
+                book = _read_json(path)
+                book[name] = {
+                    "fetched_at": got.fetched_at,
+                    "value": got.value.model_dump(mode="json", round_trip=True),
+                }
+                newest = sorted(book.items(), key=lambda kv: kv[1].get("fetched_at", 0))[-40:]
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(dict(newest)), encoding="utf-8")
+                os.replace(tmp, path)
+        except OSError as e:
+            log.warning("could not save the calendar copy: %s", e)
+
+    def _load_calendars(self) -> list[Cached[CalendarResponse]]:
+        path = self.settings.path("calendar_cache")
+        with self._disk_lock:
+            book = _read_json(path)
+        out: list[Cached[CalendarResponse]] = []
+        for entry in book.values():
+            try:
+                value = CalendarResponse.model_validate(entry["value"])
+                out.append(Cached(value, float(entry["fetched_at"]), 0, stale=True))
+            except (KeyError, TypeError, ValueError):
+                continue  # a copy from an older model shape is just skipped
+        return out
 
     def _fetch_calendar(self, start: dt.date, days: int) -> CalendarResponse:
         # One agenda call, not two. The old pair asked for today and then for
@@ -543,6 +629,32 @@ def _maybe_date(value: str) -> dt.date | None:
         return dt.date.fromisoformat(value)
     except ValueError:
         return None
+
+
+def _read_json(path: Any) -> dict[str, Any]:
+    """A JSON object from disk, or {} for a missing or unreadable file."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _slice_calendar(value: CalendarResponse, start: dt.date, days: int) -> CalendarResponse:
+    """`value` cut down to `[start, start + days)`.
+
+    An event belongs to the window if it starts inside it, or -- an all-day
+    event, half-open `[date, end_date)` -- if it began earlier and is still
+    running on `start`.
+    """
+    end = start + dt.timedelta(days=days)
+    events = [
+        e
+        for e in value.events
+        if start <= e.date < end
+        or (e.date < start and e.end_date is not None and e.end_date > start)
+    ]
+    return value.model_copy(update={"start": start, "days": days, "events": events})
 
 
 def _is_stale_cache(message: str) -> bool:

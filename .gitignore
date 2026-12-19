@@ -66,3 +66,7 @@ athlete-handoffs.md
 # the goals board's goals -- personal ambitions, and the repo has a public
 # remote. `goals.example.toml` is the committed shape; progress is in the db.
 goals.toml
+
+# the last good copy of each calendar window, for when gcalcli cannot reach Google
+calendar_cache.json
+calendar_cache.tmp

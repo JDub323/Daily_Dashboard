@@ -467,3 +467,90 @@ def test_a_delete_is_refused_when_the_search_matches_more_than_its_event(fetcher
             event_id="rl0lrl4pdf14idhvmt7h60e3os",
         )
     assert not any("delete" in call for call in calls)
+
+
+# --- the calendar's covering and on-disk fallbacks -------------------------
+
+_WEEK_TSV = (
+    "start_date\tstart_time\tend_date\tend_time\ttitle\tcalendar\n"
+    "2026-12-14\t09:00\t2026-12-14\t10:00\tlift\tTraining\n"
+    "2026-12-16\t13:00\t2026-12-16\t14:00\tmath\tBreak\n"
+    "2026-12-18\t\t2026-12-19\t\tholiday\tHolidays\n"
+)
+
+
+def _gcalcli_answers(monkeypatch, reachable: list[bool]):
+    """gcalcli that is up or down per call, as `reachable[0]` says right now."""
+
+    def run(self, args, *, timeout=None):
+        if args and args[0] == "list":
+            return subprocess.CompletedProcess(list(args), 0, " owner  Training\n", "")
+        if not reachable[0]:
+            return subprocess.CompletedProcess(
+                list(args), 1, "", "Unable to find the server at oauth2.googleapis.com"
+            )
+        return subprocess.CompletedProcess(list(args), 0, _WEEK_TSV, "")
+
+    monkeypatch.setattr(feeds.Feeds, "_run_gcalcli", run)
+
+
+def test_a_narrower_window_borrows_a_held_week(fetcher, monkeypatch):
+    """The phone's two-day window failed on Dec 18 while the grid's week, which
+    contains it, was in memory."""
+    reachable = [True]
+    _gcalcli_answers(monkeypatch, reachable)
+    week = fetcher.calendar(dt.date(2026, 12, 13), 7)
+    assert not week.stale
+
+    reachable[0] = False
+    two = fetcher.calendar(dt.date(2026, 12, 16), 2)
+    assert two.stale
+    assert two.value.start == dt.date(2026, 12, 16)
+    assert [e.title for e in two.value.events] == ["math"]
+    assert two.fetched_at == week.fetched_at
+
+
+def test_an_all_day_event_still_running_is_kept_in_the_slice(fetcher, monkeypatch):
+    reachable = [True]
+    _gcalcli_answers(monkeypatch, reachable)
+    fetcher.calendar(dt.date(2026, 12, 13), 7)
+    reachable[0] = False
+    sliced = fetcher.calendar(dt.date(2026, 12, 18), 1)
+    assert [e.title for e in sliced.value.events] == ["holiday"]
+
+
+def test_a_restarted_server_draws_the_copy_on_disk(settings, monkeypatch):
+    reachable = [True]
+    _gcalcli_answers(monkeypatch, reachable)
+    first = Feeds(settings)
+    fetched = first.calendar(dt.date(2026, 12, 13), 7)
+
+    reachable[0] = False
+    restarted = Feeds(settings)  # nothing in memory
+    got = restarted.calendar(dt.date(2026, 12, 13), 7)
+    assert got.stale
+    assert len(got.value.events) == 3
+    assert got.fetched_at == pytest.approx(fetched.fetched_at)
+
+
+def test_no_covering_copy_still_raises(fetcher, monkeypatch):
+    reachable = [False]
+    _gcalcli_answers(monkeypatch, reachable)
+    with pytest.raises(FeedError):
+        fetcher.calendar(dt.date(2026, 12, 13), 7)
+
+
+def test_a_wider_window_is_not_faked_from_a_narrow_one(fetcher, monkeypatch):
+    reachable = [True]
+    _gcalcli_answers(monkeypatch, reachable)
+    fetcher.calendar(dt.date(2026, 12, 16), 2)
+    reachable[0] = False
+    with pytest.raises(FeedError):
+        fetcher.calendar(dt.date(2026, 12, 13), 7)
+
+
+def test_an_unreadable_disk_copy_is_ignored(settings, monkeypatch):
+    settings.path("calendar_cache").write_text("{not json", encoding="utf-8")
+    _gcalcli_answers(monkeypatch, [False])
+    with pytest.raises(FeedError):
+        Feeds(settings).calendar(dt.date(2026, 12, 13), 7)

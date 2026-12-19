@@ -50,9 +50,23 @@ export function refreshAfter(feed, now = Date.now()) {
 export function feedStamp(feed) {
   if (!feed?.fetched_at) return null;
   const at = new Date(feed.fetched_at);
-  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const when = stampTime(at);
   return el(`div.stamp${feed.stale ? ".stale" : ""}`, {
-    text: feed.stale ? `stale — source unreachable, last good fetch ${time}` : `as of ${time}`,
+    text: feed.stale ? `stale — source unreachable, last good copy ${when}` : `as of ${when}`,
     title: at.toLocaleString(),
   });
+}
+
+/**
+ * `09:14` for today, `Dec 18 09:14` for anything older.
+ *
+ * The calendar now falls back to a copy kept on disk, which can be days old
+ * after a restart with no network; a bare time would pass it off as this
+ * morning's.
+ */
+export function stampTime(at, now = new Date()) {
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (at.toDateString() === now.toDateString()) return time;
+  const day = at.toLocaleDateString([], { month: "short", day: "numeric" });
+  return `${day} ${time}`;
 }
