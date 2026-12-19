@@ -24,6 +24,16 @@ item waits for its trigger. Nothing here is decided in detail.
   - Replace the fall `[todo.subjects]`. They were left in over break because
     `tests/test_api.py` reads the real `fpm` / `os` aliases, so those tests
     change in the same commit.
+  - The spring classes are already on the Classes calendar, imported
+    2026-12-19 from his registrar ICS, MW/TTh weekly from Jan 11 to Apr 28:
+    - CSE 40567 Computer Security (MW 2:00)
+    - MUS 10090 Music Fundamentals (MW 9:30)
+    - CSE 40625 Machine Learning (TTh 9:30)
+    - CSE 40175 Ethical and Professional Issues (TTh 11:00)
+    - MATH 40530 Elliptic Curves and Cryptography (TTh 2:00)
+    - ACMS 46800 Directed Readings (F 3:30)
+
+    The aliases still need choosing with him.
   - Reopen spring practice with new `[[recurring]]` rows in `training.toml`.
   - Turn `[dining]` back on.
 - **Steps from Garmin.** Only if he wants them. Nothing collects `totalSteps`
