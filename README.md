@@ -27,9 +27,9 @@ A few rules shaped every feature:
   there is enough history for it to mean something, and the panel says *which*
   input is missing rather than drawing a zero.
 - **Cheap to run.** Expensive generation, such as the week's math problems,
-  happens in an overnight batch on a Claude subscription. The live API calls
-  are a few small requests, each logged with its cost, so the daily spend is
-  recorded.
+  happens in an overnight batch on a Claude subscription. The few live calls
+  go through Claude Code on the same subscription, and each one is logged, so
+  every call is on record.
 
 ## What's in it
 
@@ -42,11 +42,16 @@ The week grid is drawn from Google Calendar through
 [gcalcli](https://github.com/insanum/gcalcli). Under it is a quick-add box
 that takes plain lines of text, one item per line, and works out the title,
 day, time and recurrence locally. I made this wrapper since the gcalcli commands
-were too janky/boilerplate in my experience. A small scikit-learn classifier, trained on
-the account's own event history, suggests which calendar each item belongs
-on. Items in the "homework" and "test" calendars become a due list, and
-ticking one off deletes its event, but only when exactly one event matches. A
-year heatmap shows which days were completed.
+were too janky/boilerplate in my experience. A line's calendar comes from how
+it is written, not from a guess: a backslash keyword or a quoted calendar
+name picks it, a line naming a class goes to Homework (or Tests if it says
+exam or quiz), and anything else is an event. Items in the "homework" and "test" calendars become a due list, and
+ticking one off deletes its event, but only when exactly one event matches.
+
+Beside the grid sit the week's quotas (lifting sessions, minutes of math,
+miles run), counted from what was logged and what the watch recorded, and a
+goals board for the season, where each goal shows its deadline and the next
+step it is waiting on.
 
 Reminders in the corner cover things still outstanding: an unlogged meal,
 the morning check-in, an overdue assignment. Each one has a cooldown so it
@@ -91,9 +96,9 @@ shape:
   single harder problem, and its hints unlock only after a day without one.
 - **Sunday:** reading, not rated.
 
-Alongside the problem are a "trick of the day" (one technique with a set of
-problems that use it) and a theorem-recall deck that I build by adding
-theorems as I meet them.
+Alongside the problem is a "trick of the day": one technique with a set of
+problems that use it. A theorem-recall deck, built by adding theorems as I
+meet them, is paused until I am learning new ones again.
 
 *Why:* I'm preparing for the Putnam, and without a rating it is easy to
 drift toward problems that feel productive but are too easy. Proofs are rated
@@ -106,6 +111,13 @@ Small things that are worth doing but none of which deserves a tab of its
 own: a word of the day to use in sentences, a spelling drill from a curated
 word list, and a lichess puzzle with a self-reported result.
 
+### Fighter
+
+The athlete profile for a boxing season: weight class, fight dates, the
+injuries and history that shape training, and a pair of six-stat hexes fed
+partly by a weekly test day. The tab shows facts only; each number says where
+it came from.
+
 ### Markets
 
 A watchlist of quotes, plus an optional portfolio panel. The portfolio reads a
@@ -116,17 +128,21 @@ Windows Hello through WebAuthn until it is unlocked for a few minutes.
 
 An installable web app for the logging that happens away from the desk:
 the morning check-in, meals, drinks, bathroom visits, training sessions and a
-twice-daily "how do you feel" prompt. Every entry is saved on the phone first
-and sent when I press *send*, so a gym with no signal loses nothing. It
+"how do you feel" prompt three times a day. Every entry is saved on the phone
+first and sent on its own a moment later. If the laptop does not answer, the
+entry stays on the phone and the app says how many are waiting, so a gym with
+no signal loses nothing. It
 reaches the laptop over [Tailscale](https://tailscale.com/), never over the
 public internet. The phone and the laptop share one definition of every log,
 so the two cannot drift apart.
 
 ### What counts as a finished day
 
-The day has two layers. Five items are **required**: the day's math (problem,
-trick and theorem recall), the morning check-in, and three logged meals.
-Those drive the streak. Everything else is **optional** and earns points.
+The day has two layers. A few items are **required**: the morning check-in
+and three logged meals, plus bed and wake times on a school break. Those
+drive the streak. Everything else is **optional** and earns points, the math
+problem and the trick included. Math is held to a weekly quota instead of a
+daily one.
 I'd rather have a floor I can hold every day than a ceiling I reach twice a
 month.
 
@@ -146,9 +162,11 @@ Optional pieces:
 
 - **Google Calendar:** install and authenticate `gcalcli` in the same
   environment the server runs in.
-- **Anthropic API:** put `ANTHROPIC_API_KEY=...` in `.env` for the few live
-  calls: picking the word of the day, grading its sentences and theorem
-  recall, and checking the level of a problem you bring yourself.
+- **Claude:** the few live calls (picking the word of the day, grading its
+  sentences, checking the level of a problem you bring yourself, meal
+  questions) run `claude -p` in the server's environment, so Claude Code has
+  to be installed and signed in there. Set `[llm] backend = "api"` and put
+  `ANTHROPIC_API_KEY=...` in `.env` to use the paid API instead.
 - **Garmin:** `pip install -e '.[garmin]'`, then
   `python -m dashboard.garmin login` once. The server works from the saved
   tokens and never holds your password.
@@ -160,7 +178,7 @@ anchors, tickers, feeds, calendars, todo aliases and the port. A typo there
 fails at startup with the name of the field. This is built around one
 person's routine, so expect to edit that file before it fits yours.
 
-Personal data stays out of the repository. The database, logs, API keys,
+Personal data stays out of the repository. The database, logs, any API keys,
 brokerage exports and textbook PDFs are all gitignored.
 
 ### Tests

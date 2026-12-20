@@ -1,9 +1,10 @@
 # Winter break: what changes in the dashboard (Dec 21 – Jan 10)
 
-**Status (2026-12-18): these are all scratch ideas. Nothing is decided or built.**
-Your goal list will grow, so treat every line here as a draft. The demo is
-`web/_break-mock.html` (open http://localhost:8502/_break-mock.html). It has four
-views: home over break, how the calendar fills, what gets cut, and the phone.
+**Status (2026-12-20): approved 2026-12-18 and built 2026-12-19** (prune, fix,
+quotas, goals; commits 5b234b3 to b025ee5). What it deferred is in
+[TODO.md](TODO.md). The demo, `web/_break-mock.html`, was deleted on 2026-12-20
+once the real thing shipped; it is in git at 13485e5. It had four views: home
+over break, how the calendar fills, what gets cut, and the phone.
 
 **Verdict.** Don't pause the dashboard. Retarget it for three weeks instead:
 fill the calendar from the box, cut or park the features you won't use, and put

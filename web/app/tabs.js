@@ -41,7 +41,7 @@ export let TABS = [
   // now the only tab that says how the last few weeks have actually gone, and
   // that is worth the same seat.
   { id: "health", label: "health", blurb: "the block, and whether you're recovering from it" },
-  { id: "math", label: "math", blurb: "problem of the day, and the theorem deck" },
+  { id: "math", label: "math", blurb: "problem of the day, and the trick" },
   { id: "dailies", label: "dailies", blurb: "the word, the bee, the puzzle" },
   { id: "markets", label: "markets", blurb: "the portfolio and the quotes" },
   // Last, so adding it moved no other tab's digit. It was 7 until the politics

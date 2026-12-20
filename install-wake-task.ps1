@@ -58,7 +58,14 @@ $trigger.Repetition = $repeat.Repetition
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" `
     -LogonType Interactive -RunLevel Limited
 
+# -StartWhenAvailable since 2026-12-20. The 15-minute repeats hang off the
+# daily 8:30 start: on a morning the laptop slept through 8:30 the start was
+# missed and no repeat ran all day (wake.log went silent from 00:15 to 18:28
+# on 12-20 while the laptop was in use), and on a late start the 14 hours ran
+# from whenever it began (runs at 23:30-00:15 on 12-19). With this, a missed
+# start fires as soon as the laptop is up, and the day's repeats follow it.
 $settings = New-ScheduledTaskSettingsSet `
+    -StartWhenAvailable `
     -WakeToRun `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `

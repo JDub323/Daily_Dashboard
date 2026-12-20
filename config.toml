@@ -93,13 +93,15 @@ web_search_cost_usd = 0.01
 [llm.models]
 theorem-grade = "claude-haiku-4-5"
 # Rating a problem you brought yourself: one statement in, a tier out. The only
-# paid call the math problem still makes, and it fires when you paste something
+# live call the math problem still makes, and it fires when you paste something
 # rather than when a page loads -- which is the property that made the old
 # $0.15-0.80 generation worth deleting.
 own-problem = "claude-haiku-4-5"
 
-# Approx $/token for the retrieval-efficiency log. Sonnet 5 is at intro
-# pricing through 2026-08-31; update when it reverts to $3/$15.
+# Approx $/token for the retrieval-efficiency log. Read only when
+# `backend = "api"`: claude-code calls are on the plan and log $0. The Sonnet 5
+# figures are its intro pricing, which ended 2026-08-31 -- check the current
+# prices before switching back to the API.
 [llm.pricing.claude-sonnet-5]
 input = 2e-6
 output = 10e-6
